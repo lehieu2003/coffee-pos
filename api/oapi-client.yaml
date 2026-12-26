@@ -1,0 +1,9 @@
+package: client
+output: client/client.gen.go
+generate:
+  models: true
+  client: true
+compatibility:
+  # Trường readOnly bắt buộc vẫn là giá trị thường, không thành con trỏ.
+  disable-required-readonly-as-pointer: true
+  always-prefix-enum-values: true
