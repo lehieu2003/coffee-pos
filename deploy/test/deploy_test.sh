@@ -707,8 +707,7 @@ part_stuck() {
   kill -9 "$pid"
   wait "$pid" 2>/dev/null
   lock_is_free "tiến trình con không giữ khóa khi script bị kill -9"
-  # shellcheck disable=SC2086 # Danh sách PID.
-  kill -9 $ids 2>/dev/null
+  same "tiến trình con tự dừng khi script bị kill -9" "$(until_true 15 none_alive && echo hết)" hết
   write_env "$work/target"
 
   stub_docker "up -d --no-deps server" "exit 0"

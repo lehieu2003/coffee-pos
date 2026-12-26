@@ -62,19 +62,26 @@ logged() {
 # limit <số giây> <lệnh hoặc hàm...>: chạy có thời hạn, quá hạn thì dừng cả nhóm tiến trình và trả về 124.
 # Lệnh chạy nền còn script đứng chờ bằng wait, nên tín hiệu gửi cho script có tác dụng ngay. Nó không giữ khóa
 # (fd 9), nên script chết thì khóa được nhả.
+# Mỗi giây watchdog xem script còn sống không: script bị kill -9 thì lệnh cũng bị dừng ngay, không chờ hết hạn.
 child=''
 watchdog=''
 limit() {
-  local seconds=$1 status=0 started=$SECONDS
+  local seconds=$1 status=0 started=$SECONDS i
   shift
   # Mỗi lệnh nền có nhóm tiến trình riêng.
   set -m
   "$@" <&0 9>&- &
   child=$!
   {
-    sleep "$seconds"
+    for ((i = 0; i < seconds; i++)); do
+      sleep 1
+      kill -0 "$$" || break
+    done
     kill -TERM -- "-$child"
-    sleep "$stop_grace"
+    for ((i = 0; i < stop_grace; i++)); do
+      kill -0 -- "-$child" || exit 0
+      sleep 1
+    done
     kill -KILL -- "-$child"
   } >/dev/null 2>&1 </dev/null 9>&- &
   watchdog=$!

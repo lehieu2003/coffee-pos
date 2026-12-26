@@ -225,7 +225,7 @@ Muốn dừng sớm hơn:
 
 4. Đã đến bước `Đổi sang bản mới` hoặc `Đổi sang database đã khôi phục` thì script cố ý bỏ qua lệnh dừng. Hãy chờ: các bước này đều có thời hạn.
 
-5. Chỉ khi đã quá 2 phút mà không ở hai bước trên, dùng `kill -9` rồi triển khai lại image trong `current` để dọn:
+5. Chỉ khi đã quá 2 phút mà không ở hai bước trên, dùng `kill -9`, chờ 15 giây để các lệnh con tự dừng, rồi triển khai lại image trong `current` để dọn:
 
    ```sh
    kill -9 "$(cat /opt/coffee-pos/staging/lock)"
