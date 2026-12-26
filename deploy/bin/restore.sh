@@ -19,9 +19,11 @@ usage="cách dùng: restore.sh [--confirm-overwrite] [--identity <khóa age>] <f
 cleanup() {
   local status=$?
   trap '' HUP INT TERM
+  stop_child
   rm -rf "${work:?}"
   if [ "$finished" = false ]; then
     [ "$status" != 0 ] || status=1
+    stop_migrations
     if postgres_running; then
       logged sql postgres "DROP DATABASE IF EXISTS coffee_restore WITH (FORCE)" || true
     fi
@@ -59,17 +61,17 @@ main() {
   trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
 
-  cat "$source" >"$work/input"
+  limit "$transfer_timeout" cat "$source" >"$work/input" || die 1 "không đọc được bản sao lưu"
   if [ "$(head -c 21 "$work/input")" = age-encryption.org/v1 ]; then
     [ -n "$identity" ] || die 2 "bản sao lưu đã mã hóa, cần --identity"
-    age -d -i "$identity" -o "$work/plain.dump" "$work/input" || die 1 "không giải mã được"
+    limit "$dump_timeout" age -d -i "$identity" -o "$work/plain.dump" "$work/input" || die 1 "không giải mã được"
   else
     mv "$work/input" "$work/plain.dump"
   fi
 
-  check_postgres_version
+  check_compose
   # Không thay container đang chạy: việc đó thuộc về deploy.sh, sau khi sao lưu.
-  logged compose up -d --wait --no-recreate postgres caddy || die 1 "PostgreSQL hoặc Caddy không khởi động được"
+  run "$pull_timeout" compose up -d --wait --no-recreate postgres caddy || die 1 "PostgreSQL hoặc Caddy không khởi động được"
   tables=$(count_tables) || die 1 "không đọc được database"
   if [ "$tables" != 0 ] && [ "$confirm" = false ]; then
     die 1 "database đang có dữ liệu; thêm --confirm-overwrite nếu chắc chắn muốn thay"
@@ -79,13 +81,11 @@ main() {
   step "Khôi phục vào database tạm"
   logged sql postgres "DROP DATABASE IF EXISTS coffee_restore WITH (FORCE)"
   logged sql postgres "CREATE DATABASE coffee_restore TEMPLATE template0"
-  compose exec -T postgres pg_restore -U coffee -d coffee_restore --exit-on-error <"$work/plain.dump" ||
+  limit "$transfer_timeout" compose exec -T postgres pg_restore -U coffee -d coffee_restore --exit-on-error <"$work/plain.dump" ||
     die 1 "pg_restore thất bại"
   # Bản sao lưu có thể cũ hơn schema mà bản server đang dùng cần.
   if [ -n "$(current_image)" ]; then
-    logged compose run --rm --no-deps -T \
-      -e "DATABASE_URL=postgres://coffee@postgres:5432/coffee_restore?sslmode=disable" server migrate ||
-      die 1 "migration trên bản khôi phục thất bại"
+    migrate coffee_restore || die 1 "migration trên bản khôi phục thất bại"
   fi
   kept=coffee_before_$(date -u +%Y%m%d%H%M%S)
   if [ "$(sql postgres "SELECT count(*) FROM pg_database WHERE datname = 'coffee'")" != 0 ]; then
@@ -96,7 +96,7 @@ main() {
   trap '' HUP INT TERM
   step "Đổi sang database đã khôi phục"
   server_stopped=true
-  logged compose stop server || die 1 "không dừng được server; dữ liệu cũ còn nguyên"
+  run "$up_timeout" compose stop server || die 1 "không dừng được server; dữ liệu cũ còn nguyên"
   logged sql postgres "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
     WHERE datname IN ('coffee', 'coffee_restore')" || die 1 "không ngắt được kết nối; dữ liệu cũ còn nguyên"
   # Một chuỗi -c chạy trong một transaction: đổi cả hai tên hoặc không đổi gì.

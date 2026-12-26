@@ -11,6 +11,9 @@ set -euo pipefail
 
 keep_days=30
 keep_count=7
+# Tên này giúp tìm và dừng các lệnh còn sót của lượt trước.
+app_name=coffee-pos-backup
+stop_grace=5
 
 # rclone <tham số...>: thư mục tạm là /backup, đích là remote "target".
 # Bí mật truyền qua môi trường, không nằm trên dòng lệnh.
@@ -21,7 +24,8 @@ rclone() (
   RCLONE_CONFIG_TARGET_SECRET_ACCESS_KEY=$(setting BACKUP_S3_SECRET_ACCESS_KEY)
   export RCLONE_CONFIG_TARGET_ENDPOINT RCLONE_CONFIG_TARGET_REGION
   export RCLONE_CONFIG_TARGET_ACCESS_KEY_ID RCLONE_CONFIG_TARGET_SECRET_ACCESS_KEY
-  docker run --rm -v "$work:/backup:ro" \
+  docker rm -f "$project-rclone" >/dev/null 2>&1 || true
+  docker run --rm --name "$project-rclone" -v "$work:/backup:ro" \
     -e RCLONE_CONFIG_TARGET_TYPE=s3 -e RCLONE_CONFIG_TARGET_PROVIDER=Other \
     -e RCLONE_CONFIG_TARGET_NO_CHECK_BUCKET=true \
     -e RCLONE_CONFIG_TARGET_ENDPOINT -e RCLONE_CONFIG_TARGET_REGION \
@@ -58,15 +62,25 @@ upload() {
 }
 
 # Xóa bản quá hạn, trừ các bản mới nhất. Tuổi tính theo giờ trong tên file.
+# Bản trống không được tính là bản mới nhất. Bản có giờ ở tương lai cũng vậy, và không bị xóa: đồng hồ của máy đã
+# sai lúc đó hoặc đang sai lúc này.
 delete_expired() {
-  local cutoff prefix=coffee-pos-$COFFEE_ENV- old
+  local cutoff now prefix=coffee-pos-$COFFEE_ENV- old
   # GNU, rồi BSD.
   cutoff=$(date -u -d "$keep_days days ago" +%Y%m%dT%H%M%SZ 2>/dev/null ||
     date -u -v "-${keep_days}d" +%Y%m%dT%H%M%SZ) || return 1
+  now=$(date -u +%Y%m%dT%H%M%SZ)
   list_backups >"$work/all" || return 1
-  awk -v keep="$keep_count" -v cutoff="$cutoff" -v at="$((${#prefix} + 1))" '
-    { names[NR] = $0 }
-    END { for (i = 1; i <= NR - keep; i++) if (substr(names[i], at, 16) < cutoff) print names[i] }
+  awk -v at="$((${#prefix} + 1))" -v now="$now" 'substr($0, at, 16) > now' "$work/all" >"$work/future" || return 1
+  if [ -s "$work/future" ]; then
+    step "Cảnh báo: có bản sao lưu với giờ ở tương lai, hãy kiểm tra đồng hồ của máy: $(xargs <"$work/future")"
+  fi
+  awk -v keep="$keep_count" -v cutoff="$cutoff" -v now="$now" -v at="$((${#prefix} + 1))" '
+    { stamp = substr($0, at, 16) }
+    stamp > now { next }
+    /-empty\.dump\.age$/ { if (stamp < cutoff) print; next }
+    { names[++count] = $0 }
+    END { for (i = 1; i <= count - keep; i++) if (substr(names[i], at, 16) < cutoff) print names[i] }
   ' "$work/all" >"$work/expired" || return 1
   [ -s "$work/expired" ] || return 0
   if [ -n "$remote" ]; then
@@ -83,43 +97,68 @@ count_staff() {
   if [ "$table" = t ]; then sql coffee "SELECT count(*) FROM users"; else echo 0; fi
 }
 
+# pg_dump bị ngắt giữa chừng có thể còn chạy trong container và giữ khóa trên các bảng.
+stop_dumps() {
+  logged sql postgres "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+    WHERE application_name = '$app_name'" || true
+}
+
+cleanup() {
+  local status=$?
+  trap '' HUP INT TERM
+  stop_child
+  rm -rf "${work:?}"
+  if [ "$finished" = false ]; then
+    if [ -n "$remote" ]; then run "$query_timeout" docker rm -f "$project-rclone" || true; fi
+    stop_dumps
+    [ "$status" != 0 ] || status=1
+  fi
+  exit "$status"
+}
+
 main() {
-  local name staff suffix='' existing remote=''
+  local name staff suffix=''
   [ $# = 0 ] || die 2 "backup.sh không nhận tham số"
   load_env
   load_backup_config
   take_lock
   start_log backup
+  finished=false
+  remote=''
   if [[ $target == s3://* ]]; then
     remote=target:${target#s3://}
     remote=${remote%/}
   fi
 
   make_work_dir
-  trap 'rm -rf "${work:?}"' EXIT
+  trap cleanup EXIT
   trap 'exit 1' HUP INT TERM
 
-  compose exec -T postgres pg_dump -U coffee -Fc coffee >"$work/plain.dump" </dev/null || die 1 "pg_dump thất bại"
+  stop_dumps
+  limit "$dump_timeout" compose exec -T -e "PGAPPNAME=$app_name" postgres \
+    pg_dump -U coffee -Fc --lock-wait-timeout=60s coffee >"$work/plain.dump" </dev/null ||
+    die 1 "pg_dump thất bại hoặc quá thời hạn"
   check_dump "$work/plain.dump" || die 1 "bản sao lưu hỏng hoặc không có bảng nào"
 
   # Database mất dữ liệu mà vẫn sao lưu đều thì các bản trống sẽ dần thay hết bản tốt.
   staff=$(count_staff) || die 1 "không đọc được database"
   if [ "$staff" = 0 ]; then
     suffix=-empty
-    existing=$(list_backups) || die 1 "không đọc được danh sách bản sao lưu ở $target"
-    if grep -qv -e '-empty\.dump\.age$' <<<"${existing:--empty.dump.age}"; then
+    limit "$pull_timeout" list_backups >"$work/all" || die 1 "không đọc được danh sách bản sao lưu ở $target"
+    if grep -qv -e '-empty\.dump\.age$' "$work/all"; then
       die 1 "database không có nhân viên nào, nhưng ở $target có bản sao lưu có dữ liệu. Khôi phục bằng restore.sh; nếu đây là hệ thống mới thì dùng BACKUP_TARGET khác"
     fi
   fi
 
   name=coffee-pos-$COFFEE_ENV-$(date -u +%Y%m%dT%H%M%SZ)$suffix.dump.age
-  age -r "$recipient" -o "$work/$name" "$work/plain.dump" || die 1 "mã hóa thất bại"
+  limit "$dump_timeout" age -r "$recipient" -o "$work/$name" "$work/plain.dump" || die 1 "mã hóa thất bại"
   rm -f "${work:?}/plain.dump"
   [ "$(head -c 21 "$work/$name")" = age-encryption.org/v1 ] || die 1 "file mã hóa không hợp lệ"
 
-  upload || die 1 "không gửi được bản sao lưu đến $target; giữ nguyên các bản cũ"
+  limit "$transfer_timeout" upload || die 1 "không gửi được bản sao lưu đến $target; giữ nguyên các bản cũ"
   # Khóa S3 có thể không được phép xóa; khi đó bucket phải tự xóa bản cũ.
-  delete_expired || step "Cảnh báo: không xóa được bản quá $keep_days ngày"
+  limit "$pull_timeout" delete_expired || step "Cảnh báo: không xóa được bản quá $keep_days ngày"
+  finished=true
   step "Đã sao lưu: $target/$name"
 }
 

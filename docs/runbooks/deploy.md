@@ -80,9 +80,13 @@ Script tải image, sao lưu, chạy migration, đổi image rồi chờ `/ready
 | Mã thoát | Ý nghĩa | Việc cần làm |
 |---|---|---|
 | 0 | Bản mới đã sẵn sàng | Không |
-| 1 | Không triển khai được; bản trước vẫn phục vụ hoặc đã được đưa trở lại | Đọc `deploy.log` |
+| 1 | Không triển khai được; bản trước (nếu có) vẫn phục vụ hoặc đã được đưa trở lại | Đọc `deploy.log` |
 | 2 | Tham số, cấu hình hoặc dữ liệu không phù hợp; chưa đổi server và database | Sửa theo thông báo |
 | 3 | Không bản nào sẵn sàng | Xử lý ngay, xem [Khi server không lên](#khi-server-không-lên) |
+
+SSH rớt trước bước `Đổi sang bản mới` thì lượt triển khai có thể dừng, bản trước vẫn phục vụ và chỉ cần chạy lại. Từ bước đó trở đi script chạy đến cùng dù mất kết nối; xem kết quả trong `deploy.log`.
+
+Migration chỉ chờ khóa của một bảng 5 giây, để không làm nghẽn quán. Nếu `deploy.log` có `lock timeout` thì đang có giao dịch dài; triển khai lại sau ít phút.
 
 CD gọi script này qua khóa SSH chỉ chạy được một lệnh. Trong `authorized_keys`, dấu nháy quanh `$SSH_ORIGINAL_COMMAND` là bắt buộc:
 
@@ -108,7 +112,8 @@ COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh "$(cat /opt/coffee-pos/staging/
 
 Khi thất bại, thông báo lỗi ra stderr và cron gửi qua email nếu máy đã cấu hình `MAILTO`. Chưa có cảnh báo tự động thì mỗi tuần kiểm tra đích sao lưu có bản mới.
 
-- File có tên `coffee-pos-<môi trường>-<giờ UTC>.dump.age`. Sau khi bản mới đã gửi xong, bản quá 30 ngày bị xóa, nhưng luôn giữ ít nhất 7 bản mới nhất.
+- File có tên `coffee-pos-<môi trường>-<giờ UTC>.dump.age`. Sau khi bản mới đã gửi xong, bản quá 30 ngày bị xóa, nhưng luôn giữ ít nhất 7 bản mới nhất. Bản `-empty` không được tính vào 7 bản này.
+- Bản có giờ ở tương lai cũng không được tính, và không bao giờ bị xóa tự động. Khi thấy cảnh báo, kiểm tra đồng hồ của máy bằng `timedatectl` rồi tự xóa file đặt sai giờ.
 - Database chưa có nhân viên nào thì bản sao lưu có thêm đuôi `-empty`. Nếu ở đích đã có bản có dữ liệu, script báo lỗi thay vì sao lưu, vì database có thể đã mất dữ liệu.
 - Kho S3 nên có khóa riêng chỉ dùng được bucket này. Nếu khóa không được phép xóa, script vẫn chạy và in cảnh báo; khi đó đặt quy tắc tự xóa trên bucket.
 
@@ -176,6 +181,55 @@ Hay gặp: đầy ổ đĩa, PostgreSQL không khởi động, sai `POSTGRES_PAS
 COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh "$(cat /opt/coffee-pos/staging/current)"
 ```
 
-Lệnh này cũng là cách dọn khi một script bị `kill -9` hoặc máy mất điện giữa chừng: nó bật lại server, xóa container dở dang và file tạm. Riêng `restore.sh` bị ngắt như vậy có thể để lại `plain.dump` **chưa mã hóa** trong `/opt/coffee-pos/staging/tmp.*`, nên phải chạy ngay.
+Lệnh này cũng là cách dọn khi một script bị `kill -9` hoặc máy mất điện giữa chừng: nó bật lại server, xóa container dở dang, file tạm và database `coffee_restore` còn sót. Riêng `restore.sh` bị ngắt như vậy có thể để lại `plain.dump` **chưa mã hóa** trong `/opt/coffee-pos/staging/tmp.*`, nên phải chạy ngay.
+
+## Khi một script bị treo
+
+Mọi lệnh có thể treo đều có thời hạn. Quá hạn thì lệnh bị dừng, script báo lỗi và nhả khóa:
+
+| Việc | Thời hạn |
+|---|---|
+| Chờ script khác nhả khóa | 10 phút (`LOCK_TIMEOUT`) |
+| Tải image; khởi động PostgreSQL và Caddy | 10 phút mỗi lệnh (`PULL_TIMEOUT`) |
+| Migration | 10 phút (`MIGRATE_TIMEOUT`), chờ khóa của bảng 5 giây |
+| `pg_dump`, kiểm tra, mã hóa, giải mã | 30 phút mỗi lệnh (`DUMP_TIMEOUT`) |
+| Gửi bản sao lưu; nhận bản sao lưu; `pg_restore` | 60 phút mỗi lệnh |
+| Liệt kê và xóa bản cũ ở đích | 10 phút mỗi lệnh |
+| Bật hoặc dừng server | 3 phút |
+| Chờ `/readyz` | 60 giây (`READY_TIMEOUT`) |
+| Câu SQL và lệnh Docker ngắn | 60 đến 90 giây |
+
+Đổi thời hạn bằng biến môi trường, tính bằng giây, như `DUMP_TIMEOUT=7200` trước tên script.
+
+Muốn dừng sớm hơn:
+
+1. Tìm script đang giữ khóa. Không in ra dòng nào, hoặc dòng không phải script trong `/opt/coffee-pos/bin/`, nghĩa là không có gì đang chạy:
+
+   ```sh
+   ps -o pid,etime,args -p "$(cat /opt/coffee-pos/staging/lock)"
+   ```
+
+2. Xem nó đang ở bước nào. Đọc file log cùng tên với script:
+
+   ```sh
+   tail -n 20 /opt/coffee-pos/staging/deploy.log
+   ```
+
+3. Dừng nó:
+
+   ```sh
+   kill "$(cat /opt/coffee-pos/staging/lock)"
+   ```
+
+   Script dừng các lệnh con, xóa container migrate, file tạm rồi nhả khóa, thường trong vài giây và tối đa 2 phút. Chạy lại lệnh ở bước 1 để biết nó đã dừng.
+
+4. Đã đến bước `Đổi sang bản mới` hoặc `Đổi sang database đã khôi phục` thì script cố ý bỏ qua lệnh dừng. Hãy chờ: các bước này đều có thời hạn.
+
+5. Chỉ khi đã quá 2 phút mà không ở hai bước trên, dùng `kill -9` rồi triển khai lại image trong `current` để dọn:
+
+   ```sh
+   kill -9 "$(cat /opt/coffee-pos/staging/lock)"
+   COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh "$(cat /opt/coffee-pos/staging/current)"
+   ```
 
 Hai môi trường trên cùng một VPS không thể cùng mở cổng 80 và 443. Trước khi thêm môi trường thứ hai phải đặt `HTTP_PORT`, `HTTPS_PORT` khác, hoặc dùng một proxy chung ở phía trước.

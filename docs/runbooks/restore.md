@@ -19,7 +19,7 @@ Làm trên máy của người giữ khóa, để khóa không nằm trên VPS.
 
 Script kiểm tra bản sao lưu, khôi phục vào một database tạm, chạy migration, rồi mới dừng server và đổi tên. Bản sao lưu hỏng không đụng đến dữ liệu đang có.
 
-Nếu SSH rớt sau khi server đã dừng, script vẫn chạy đến cùng. Kết nối lại và đọc `/opt/coffee-pos/staging/restore.log`; dòng cuối là `Đã khôi phục` thì đã xong. Nếu script bị `kill -9` hoặc máy mất điện, triển khai lại image trong `current` theo [deploy.md](deploy.md#khi-server-không-lên): lệnh đó bật lại server và xóa bản dump chưa mã hóa còn sót.
+Nếu SSH rớt trước khi server dừng, script có thể dừng theo; dữ liệu cũ còn nguyên, chỉ cần chạy lại. Nếu SSH rớt sau khi server đã dừng, script vẫn chạy đến cùng. Kết nối lại và đọc `/opt/coffee-pos/staging/restore.log`; dòng cuối là `Đã khôi phục` thì đã xong. Nếu script bị `kill -9` hoặc máy mất điện, triển khai lại image trong `current` theo [deploy.md](deploy.md#khi-server-không-lên): lệnh đó bật lại server, xóa bản dump chưa mã hóa và database tạm `coffee_restore` còn sót.
 
 | Mã thoát | Ý nghĩa |
 |---|---|

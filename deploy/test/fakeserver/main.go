@@ -12,6 +12,9 @@ import (
 
 func main() {
 	if len(os.Args) != 2 || os.Args[1] != "serve" {
+		if os.Getenv("FAKE_MIGRATE") == "hang" {
+			time.Sleep(time.Hour)
+		}
 		if os.Getenv("FAKE_MIGRATE") == "fail" {
 			fmt.Fprintln(os.Stderr, "Lỗi: migrate hỏng có chủ đích")
 			os.Exit(1)

@@ -4,10 +4,11 @@
 #
 # Mã thoát:
 #   0  bản mới đã sẵn sàng
-#   1  không triển khai được; bản trước vẫn phục vụ hoặc đã được đưa trở lại
+#   1  không triển khai được; bản trước (nếu có) vẫn phục vụ hoặc đã được đưa trở lại
 #   2  tham số, cấu hình hoặc dữ liệu không phù hợp; chưa đổi server và database
 #   3  không bản nào sẵn sàng; cần người xử lý ngay
 #
+# HUP, INT và TERM dừng được script cho đến bước "Đổi sang bản mới"; từ đó script chạy đến cùng.
 # Được gọi qua khóa SSH giới hạn lệnh, nên tham số là dữ liệu không tin cậy, và kết quả in ra có thể
 # nằm trong log công khai của CI. Chi tiết chỉ ghi vào $COFFEE_ROOT/$COFFEE_ENV/deploy.log.
 set -euo pipefail
@@ -38,22 +39,31 @@ save_state() {
 # discard <image>: xóa image không còn dùng để không đầy ổ đĩa.
 discard() {
   if [ -n "$1" ] && [ "$1" != "$(current_image)" ] && [ "$1" != "$(cat "$state/previous" 2>/dev/null)" ]; then
-    logged docker image rm "$1" || true
+    run "$query_timeout" docker image rm "$1" || true
   fi
 }
 
 # Dừng khi server chưa bị đụng đến.
 abort() {
+  local effect="bản đang chạy không đổi"
+  if [ -z "$running" ]; then effect="chưa có bản nào đang chạy"; fi
   discard "$image"
-  die 1 "$1; bản đang chạy không đổi. Chi tiết trong deploy.log trên máy chủ"
+  die 1 "$1; $effect. Chi tiết trong deploy.log trên máy chủ"
+}
+
+interrupted() {
+  trap '' HUP INT TERM
+  stop_child
+  stop_migrations
+  abort "bị dừng trước khi đổi bản"
 }
 
 # roll_back <lý do>
 roll_back() {
   local failed_image=$image
-  logged compose logs --no-color --tail 200 server || true
+  run "$query_timeout" compose logs --no-color --tail 200 server || true
   if [ -z "$running" ]; then
-    logged compose rm -sf server || true
+    run "$up_timeout" compose rm -sf server || true
     discard "$failed_image"
     die 1 "$1; chưa có bản trước để quay lại"
   fi
@@ -65,11 +75,12 @@ roll_back() {
 }
 
 backup_database() {
-  local tables
+  # backup.sh cần thời gian để dừng các lệnh của nó và xóa bản chưa mã hóa.
+  local tables stop_grace=100
   tables=$(count_tables 2>>"$log") || abort "không đọc được database"
   if [ "$tables" != 0 ]; then
     step "Sao lưu"
-    logged "$deploy_dir/bin/backup.sh" || abort "sao lưu thất bại"
+    run $((2 * (dump_timeout + transfer_timeout))) "$deploy_dir/bin/backup.sh" || abort "sao lưu thất bại"
   elif [ -n "$running" ]; then
     # Migrate lúc này sẽ tạo một quán trống và che mất việc dữ liệu đã biến mất.
     discard "$image"
@@ -86,15 +97,14 @@ main() {
   image=$1
   load_backup_config
 
-  # Mất kết nối SSH không được làm dở lượt triển khai.
-  trap '' HUP INT TERM
   take_lock
   start_log deploy
   running=$(current_image)
-  check_postgres_version
+  trap interrupted HUP INT TERM
+  check_compose
 
   step "Tải $image"
-  logged docker pull "$image" || abort "không tải được image"
+  run "$pull_timeout" docker pull "$image" || abort "không tải được image"
 
   # Lệnh up có thể thay container PostgreSQL khi cấu hình đổi, nên sao lưu trước nếu được.
   if postgres_running; then
@@ -102,22 +112,25 @@ main() {
     backed_up=true
   fi
   step "Khởi động database"
-  if ! logged compose up -d --wait postgres caddy; then
+  if ! run "$pull_timeout" compose up -d --wait postgres caddy; then
     if [ -n "$running" ] && ! READY_TIMEOUT=10 wait_ready; then
       die 3 "PostgreSQL hoặc Caddy không khởi động được và server không phục vụ; cần xử lý ngay"
     fi
     abort "PostgreSQL hoặc Caddy không khởi động được"
   fi
   if [ "$backed_up" = false ]; then backup_database; fi
+  # restore.sh bị kill -9 thì để lại database tạm.
+  logged sql postgres "DROP DATABASE IF EXISTS coffee_restore WITH (FORCE)" || true
 
   # Migration tương thích với bản liền trước, nên bản trước vẫn phục vụ trong lúc này và sau khi quay lại.
   step "Chạy migration"
-  remove_leftovers
-  logged compose run --rm --no-deps -T server migrate || abort "migration thất bại"
+  migrate coffee || abort "migration thất bại"
 
   if [ "$running" != "$image" ]; then
     prepare_state 2>/dev/null || abort "không ghi được vào thư mục trạng thái"
   fi
+  # Từ đây server ngừng phục vụ trong chốc lát, nên không gì được ngắt script.
+  trap '' HUP INT TERM
   step "Đổi sang bản mới"
   start_server || roll_back "bản mới không sẵn sàng"
 
