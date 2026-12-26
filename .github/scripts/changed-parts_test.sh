@@ -48,19 +48,21 @@ changed() {
   expect "$1" "$base" "$3"
 }
 
-all="api server desktop"
+all="api server desktop deploy"
 
-changed "chỉ server/" server/main.go "server"
+changed "server/ chạy cả deploy vì image đổi" server/main.go "server deploy"
 changed "chỉ docs/" docs/a.md ""
 changed "chỉ desktop/" desktop/main.go "desktop"
+changed "chỉ deploy/" deploy/compose.yaml "deploy"
+changed ".dockerignore ảnh hưởng image" .dockerignore "deploy"
 changed "api/ chạy tất cả" api/openapi.yaml "$all"
 changed ".github/ chạy tất cả" .github/workflows/ci.yml "$all"
 changed "Makefile chạy tất cả" Makefile "$all"
 changed ".golangci.yml chạy tất cả" .golangci.yml "$all"
-changed "tên có dấu" server/món.sql "server"
-changed "tên có dấu nháy" 'server/a"b.sql' "server"
-changed "tên có tab" $'server/a\tb.sql' "server"
-changed "tên có xuống dòng" $'server/a\nb.sql' "server"
+changed "tên có dấu" server/món.sql "server deploy"
+changed "tên có dấu nháy" 'server/a"b.sql' "server deploy"
+changed "tên có tab" $'server/a\tb.sql' "server deploy"
+changed "tên có xuống dòng" $'server/a\nb.sql' "server deploy"
 changed "dòng sau trong tên không phải đường dẫn" $'docs/a\nserver/b.sql' ""
 changed "tên gần giống" serverless/a.go ""
 
@@ -68,7 +70,7 @@ git reset -q --hard "$base"
 mkdir -p docs
 git mv server/old.sql docs/old.sql
 git commit -qm move
-expect "chuyển từ server/ sang docs/" "$base" "server"
+expect "chuyển từ server/ sang docs/" "$base" "server deploy"
 
 expect "before toàn số 0" 0000000000000000000000000000000000000000 "$all"
 
