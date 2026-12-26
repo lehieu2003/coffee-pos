@@ -50,8 +50,17 @@ expect "nhánh đích chưa có migration" "$empty" 0
 echo "-- mới" >"$dir/00010_c.sql"
 expect "thêm migration" "$base" 0
 
-echo x >"$dir/README.md"
-expect "thêm file không phải migration" "$base" 0
+# Các tên phải bị từ chối. Tên có dấu kiểm tra cả việc Git đổi tên file thành chuỗi trong dấu nháy.
+for name in abc.sql 00002x.sql 00012x.sql 00012_món.sql 00012_Ten.sql 0012_c.sql 00012_.sql README.md \
+  $'00012_a\n.sql' sub/00012_c.sql; do
+  mkdir -p "$(dirname "$dir/$name")"
+  echo "-- mới" >"$dir/$name"
+  expect "tên sai $(printf %q "$name")" "$base" 1
+done
+
+echo "-- mới" >"$dir/00010_c.sql"
+echo "-- mới" >"$dir/00012_món.sql"
+expect "một tên đúng, một tên sai" "$base" 1
 
 echo "-- sửa" >>"$dir/00001_init.sql"
 expect "sửa migration đã merge" "$base" 1
@@ -69,5 +78,10 @@ echo "-- mới" >"$dir/00008_c.sql"
 expect "số nhỏ hơn migration đã merge" "$base" 1
 
 expect "base không phải commit" khong-co 2
+
+# Commit có thật nhưng thiếu tree, nên lệnh git lỗi.
+broken=$(git cat-file commit "$base" | sed '1s/.*/tree 1111111111111111111111111111111111111111/' |
+  git hash-object -t commit -w --stdin --literally)
+expect "git lỗi thì script lỗi" "$broken" 128
 
 exit "$failed"

@@ -51,11 +51,12 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 
 // Migrate đưa database lên schema mới nhất. Nhiều tiến trình gọi cùng lúc thì chạy lần lượt.
 func Migrate(ctx context.Context, url string) error {
-	cfg, err := pgx.ParseConfig(url)
+	// Đọc như Open, để tham số của pool trong URL không bị gửi đến PostgreSQL.
+	cfg, err := pgxpool.ParseConfig(url)
 	if err != nil {
 		return errInvalidURL
 	}
-	conn := stdlib.OpenDB(*cfg)
+	conn := stdlib.OpenDB(*cfg.ConnConfig)
 	defer func() { _ = conn.Close() }()
 
 	files, err := fs.Sub(migrations, "migrations")

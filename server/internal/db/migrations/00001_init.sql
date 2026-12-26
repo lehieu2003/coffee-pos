@@ -52,11 +52,12 @@ CREATE TABLE login_attempts (
 CREATE INDEX login_attempts_lookup_idx ON login_attempts (kind, username, ip, created_at);
 CREATE INDEX login_attempts_created_at_idx ON login_attempts (created_at);
 
--- name_key là tên đã chuẩn hóa để so trùng, do server tính.
+-- name_key là tên đã chuẩn hóa để so trùng, do server tính. Chỉ so bằng, nên dùng COLLATE "C"
+-- để index không phụ thuộc bản glibc.
 CREATE TABLE categories (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100 AND name = btrim(name)),
-  name_key text NOT NULL CONSTRAINT categories_name_key UNIQUE CHECK (name_key <> ''),
+  name_key text COLLATE "C" NOT NULL CONSTRAINT categories_name_key UNIQUE CHECK (name_key <> ''),
   position integer NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 10000),
   active boolean NOT NULL DEFAULT true,
   version bigint NOT NULL DEFAULT 1 CHECK (version >= 1),
@@ -67,7 +68,7 @@ CREATE TABLE products (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   category_id uuid NOT NULL REFERENCES categories,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100 AND name = btrim(name)),
-  name_key text NOT NULL CHECK (name_key <> ''),
+  name_key text COLLATE "C" NOT NULL CHECK (name_key <> ''),
   description text NOT NULL DEFAULT '' CHECK (char_length(description) <= 500),
   position integer NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 10000),
   active boolean NOT NULL DEFAULT true,
@@ -85,7 +86,7 @@ CREATE TABLE product_variants (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   product_id uuid NOT NULL REFERENCES products,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100 AND name = btrim(name)),
-  name_key text NOT NULL CHECK (name_key <> ''),
+  name_key text COLLATE "C" NOT NULL CHECK (name_key <> ''),
   price bigint NOT NULL CHECK (price BETWEEN 0 AND 100000000),
   position integer NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 10000),
   active boolean NOT NULL DEFAULT true,
@@ -96,7 +97,7 @@ CREATE TABLE product_variants (
 CREATE TABLE modifier_groups (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100 AND name = btrim(name)),
-  name_key text NOT NULL CONSTRAINT modifier_groups_name_key UNIQUE CHECK (name_key <> ''),
+  name_key text COLLATE "C" NOT NULL CONSTRAINT modifier_groups_name_key UNIQUE CHECK (name_key <> ''),
   min_select integer NOT NULL CHECK (min_select BETWEEN 0 AND 50),
   max_select integer NOT NULL CHECK (max_select BETWEEN 0 AND 50),
   active boolean NOT NULL DEFAULT true,
@@ -110,7 +111,7 @@ CREATE TABLE modifiers (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   group_id uuid NOT NULL REFERENCES modifier_groups,
   name text NOT NULL CHECK (char_length(name) BETWEEN 1 AND 100 AND name = btrim(name)),
-  name_key text NOT NULL CHECK (name_key <> ''),
+  name_key text COLLATE "C" NOT NULL CHECK (name_key <> ''),
   price bigint NOT NULL CHECK (price BETWEEN 0 AND 100000000),
   position integer NOT NULL DEFAULT 0 CHECK (position BETWEEN 0 AND 10000),
   active boolean NOT NULL DEFAULT true,

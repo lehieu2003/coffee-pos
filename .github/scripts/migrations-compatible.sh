@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Kiểm tra nâng cấp được từ commit gốc và quay lại được mà không cần đảo database:
 #   1. migrate bằng code của commit gốc, rồi bằng code đang có;
-#   2. chạy migrate và serve của commit gốc trên schema mới, /readyz phải trả 200.
+#   2. chạy migrate của commit gốc trên schema mới;
+#   3. chạy test của commit gốc với migration đang có, để biết câu SQL của bản cũ còn chạy được;
+#   4. chạy serve của commit gốc trên schema mới, /readyz phải trả 200.
 # Phần nào commit gốc chưa có lệnh thì bỏ qua. Cần Docker và Go.
 # Cách dùng: migrations-compatible.sh <commit gốc>
 set -euo pipefail
@@ -77,6 +79,16 @@ echo "ok      migrate của code mới"
 if [ "$has_migrate" = true ]; then
   "$tmp/server-base" migrate || fail "migrate của commit gốc trên schema mới"
   echo "ok      migrate của commit gốc trên schema mới"
+
+  # Binary của commit gốc đã build xong, nên thay migration trong cây này không ảnh hưởng đến nó.
+  migrations=server/internal/db/migrations
+  rm -rf "${tmp:?}/base/$migrations"
+  cp -R "$root/$migrations" "$tmp/base/$migrations"
+  (cd "$tmp/base/server" && env -u DATABASE_URL go test -count=1 ./internal/...) >"$tmp/log" 2>&1 || {
+    cat "$tmp/log" >&2
+    fail "test của commit gốc trên schema mới"
+  }
+  echo "ok      test của commit gốc trên schema mới"
 fi
 
 port=$((20000 + RANDOM % 20000))

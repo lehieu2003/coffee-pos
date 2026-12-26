@@ -41,16 +41,36 @@ func TestMigrateFromEmpty(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	rows, err := pool.Query(ctx, "SELECT name FROM roles ORDER BY name")
+	// CI chạy test này với migration của bản sau, nên vai trò mới không được làm test lỗi.
+	if n := queryInt(t, pool, "SELECT count(*) FROM roles WHERE name IN ('cashier', 'barista', 'server', 'manager')"); n != 4 {
+		t.Errorf("có %d/4 vai trò", n)
+	}
+}
+
+// Server và lệnh migrate dùng chung DATABASE_URL, có thể kèm tham số của pool.
+func TestMigrateAcceptsPoolOptions(t *testing.T) {
+	t.Parallel()
+	if err := db.Migrate(t.Context(), dbtest.NewEmpty(t)+"&pool_max_conns=4"); err != nil {
+		t.Error(err)
+	}
+}
+
+// name_key chỉ dùng để so bằng, nên index không được phụ thuộc bản glibc.
+func TestNameKeysUseCCollation(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+
+	rows, err := pool.Query(t.Context(), `SELECT table_name FROM information_schema.columns
+		WHERE table_schema = 'public' AND column_name = 'name_key' AND collation_name IS DISTINCT FROM 'C'`)
 	if err != nil {
 		t.Fatal(err)
 	}
-	roles, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := strings.Join(roles, " "); got != "barista cashier manager server" {
-		t.Errorf("roles = %q", got)
+	if len(tables) != 0 {
+		t.Errorf("name_key chưa dùng COLLATE \"C\": %v", tables)
 	}
 }
 
