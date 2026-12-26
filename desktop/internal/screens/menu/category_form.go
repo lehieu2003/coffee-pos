@@ -28,7 +28,7 @@ func (m *model) categoryForm(c *client.Category) *form {
 	active := ui.NewSignal(old.Active)
 
 	f.inputs = func() []*input { return []*input{name, position} }
-	f.state = func() string { return fmt.Sprintf("%q %q %v", name.text(), position.text(), active.Peek()) }
+	f.state = func() string { return fmt.Sprintf("%q %q %v", name.now(), position.now(), active.Get()) }
 	f.latest = func(v client.Menu) (*form, bool) {
 		now, ok := categoryIn(v, f.id)
 		if !ok {
@@ -47,12 +47,12 @@ func (m *model) categoryForm(c *client.Category) *form {
 		}, func(c client.Category) string { m.putCategory(c); return "" })
 	}
 	f.body = func() {
-		name.line("Tên danh mục", nil, name.leave)
+		f.line(name, "Tên danh mục", nil, name.leave)
 		if f.id == (client.ID{}) {
 			name.el.Focus()
 		}
-		position.line("Thứ tự", nil, position.leave)
-		ui.Checkbox(active, "Đang dùng").Style(look.Control)
+		f.line(position, "Thứ tự", nil, position.leave)
+		ui.Checkbox(active, "Đang bán").Style(look.Control)
 		selling := func() int {
 			n := 0
 			for _, p := range m.menu.Get().Products {

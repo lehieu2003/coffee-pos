@@ -31,7 +31,7 @@ var (
 func sample() client.Menu {
 	return client.Menu{
 		Categories: []client.Category{
-			{Id: coffee, Name: "Cà phê", Position: 0, Active: true, Version: 1},
+			{Id: coffee, Name: "Cà phê", Position: 0, Active: true, Version: 3},
 			{Id: tea, Name: "Trà", Position: 1, Active: true, Version: 1},
 			{Id: seasonal, Name: "Theo mùa", Position: 2, Active: false, Version: 1},
 		},
@@ -393,15 +393,15 @@ func TestInactiveGroupLinkKept(t *testing.T) {
 
 func TestInactiveMarked(t *testing.T) {
 	_, tt := open(t, client.RoleManager)
-	shows(t, tt, "Ngừng dùng", "Ẩn theo danh mục")
+	shows(t, tt, "Ngừng bán", "Đang ẩn: danh mục ngừng bán")
 	edit(t, tt, "Trà đào")
-	shows(t, tt, "Theo mùa (ngừng dùng)", "món này đang bị ẩn")
+	shows(t, tt, "Theo mùa (ngừng bán)", "món này đang bị ẩn")
 	show(tt, "Thêm nhóm tùy chọn")
 	uitest.Open(t, tt, "Thêm nhóm tùy chọn")
 	shows(t, tt, "Đá (ngừng dùng)")
 	tt.Key(0, ui.KeyEscape)
 	uitest.Open(t, tt, "Danh mục")
-	shows(t, tt, "Theo mùa (ngừng dùng)")
+	shows(t, tt, "Theo mùa (ngừng bán)")
 }
 
 // Lưu xong mà tải lại lỗi thì phải thấy là đã lưu, và danh sách dùng kết quả của lần lưu.
@@ -490,6 +490,7 @@ func TestUnchangedClosesAtOnce(t *testing.T) {
 func TestServerFieldErrors(t *testing.T) {
 	f, tt := open(t, client.RoleManager)
 	edit(t, tt, "Bạc xỉu")
+	enter(t, tt, "Mô tả", "Ít sữa")
 	for field, want := range map[string]string{
 		"name": "Tên món", "category_id": "Danh mục", "description": "Mô tả",
 		"variants[1].price": "Giá size 2", "variants[0].name": "Tên size 1", "variants[1].id": "Tên size 2",
@@ -511,8 +512,10 @@ func TestServerFieldErrors(t *testing.T) {
 	}
 
 	click(t, tt, "Đóng")
+	click(t, tt, "Bỏ thay đổi")
 	editGroup(t, tt, "Topping")
-	f.Fail("UpdateModifierGroup", &backend.Error{Code: "duplicate_name", Message: "Tên bị trùng", Field: "modifiers[0].name"})
+	enter(t, tt, "Chọn nhiều nhất", "2")
+	f.Fail("UpdateModifierGroup", &backend.Error{Code: "invalid_request", Message: "Tên bị trùng", Field: "modifiers[0].name"})
 	click(t, tt, "Lưu")
 	uitest.WaitText(t, tt, "Tên bị trùng")
 	tt.Frame()
@@ -630,7 +633,7 @@ func TestGroupSaveAndReadded(t *testing.T) {
 	editGroup(t, tt, "Topping")
 	click(t, tt, "Thêm tùy chọn")
 	enter(t, tt, "Tên tùy chọn 3", "Kem cheese")
-	enter(t, tt, "Giá tùy chọn 3", "10.000")
+	enter(t, tt, "Giá thêm tùy chọn 3", "10.000")
 	enter(t, tt, "Chọn nhiều nhất", "2")
 	click(t, tt, "Lưu")
 	body := waitCalls(t, tt, f, "UpdateModifierGroup", 1)[0].Body.(client.ModifierGroupUpdate)
@@ -677,13 +680,13 @@ func TestCategories(t *testing.T) {
 	uitest.WaitText(t, tt, "Đã lưu Bánh")
 	click(t, tt, "Cà phê")
 	click(t, tt, "Sửa danh mục")
-	click(t, tt, "Đang dùng")
+	click(t, tt, "Đang bán")
 	shows(t, tt, "2 món đang bán sẽ bị ẩn")
 	click(t, tt, "Lưu")
-	if body := waitCalls(t, tt, f, "UpdateCategory", 1)[0].Body.(client.CategoryUpdate); body.Active || body.Version != 1 {
+	if body := waitCalls(t, tt, f, "UpdateCategory", 1)[0].Body.(client.CategoryUpdate); body.Active || body.Version != 3 {
 		t.Errorf("gửi %+v", body)
 	}
-	uitest.WaitFor(t, tt, "món bị ẩn", func() bool { return tt.HasText("Ẩn theo danh mục") })
+	uitest.WaitFor(t, tt, "món bị ẩn", func() bool { return tt.HasText("Đang ẩn: danh mục ngừng bán") })
 }
 
 func TestStates(t *testing.T) {
@@ -854,6 +857,7 @@ func TestFocusReturnsToList(t *testing.T) {
 func TestFormMessageScrollsIntoView(t *testing.T) {
 	f, tt := open(t, client.RoleManager)
 	edit(t, tt, "Bạc xỉu")
+	enter(t, tt, "Mô tả", "Ít sữa")
 	visible := func(text string) bool {
 		for _, a := range tt.AccessAll() {
 			if a.Role == ui.RoleStatus && strings.Contains(a.Name+a.Value, text) {

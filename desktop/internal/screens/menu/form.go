@@ -1,6 +1,7 @@
 package menu
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -35,7 +36,7 @@ type form struct {
 	body func()
 	// inputs là các ô theo thứ tự mắt nhìn, dựng lại mỗi lần vì số dòng thay đổi.
 	inputs func() []*input
-	// state là nội dung đang nhập, để biết có gì chưa lưu.
+	// state là nội dung đang nhập, để biết có gì chưa lưu. Đọc signal bằng Get, vì unsaved theo dõi nó.
 	state   func() string
 	initial string
 	send    func()
@@ -45,6 +46,8 @@ type form struct {
 	busy     *ui.Signal[bool]
 	failure  *ui.Signal[string]
 	conflict *ui.Signal[string]
+	// sending là busy vì đang lưu, không phải vì đang tải bản mới. Đặt trước busy.
+	sending bool
 	// uncertain là lần lưu trước không có câu trả lời, nên có thể server đã ghi.
 	uncertain bool
 	refocus   func()
@@ -62,7 +65,7 @@ func (m *model) newForm(id client.ID, title, subject, discard string) *form {
 
 // ready ghi nhớ nội dung ban đầu. Gọi khi đã điền xong mọi ô.
 func (f *form) ready() *form {
-	f.initial = f.state()
+	f.initial = ui.Untrack(f.state)
 	return f
 }
 
@@ -75,7 +78,9 @@ type input struct {
 	value   *ui.Signal[string]
 	failure *ui.Signal[string]
 	check   func() string // Câu báo lỗi, rỗng khi đúng.
-	el      ui.Element
+	// duplicate là câu thay cho lỗi trùng tên của server khi form biết rõ hơn, rỗng thì dùng câu của server.
+	duplicate func() string
+	el        ui.Element
 }
 
 func newInput(path, value string, check func(string) string) *input {
@@ -86,15 +91,18 @@ func newInput(path, value string, check func(string) string) *input {
 
 func (in *input) text() string { return strings.TrimSpace(in.value.Peek()) }
 
+// now là text cho binding: nơi gọi nó chạy lại khi ô đổi.
+func (in *input) now() string { return strings.TrimSpace(in.value.Get()) }
+
 // watch xóa lỗi khi người dùng sửa ô.
 func (in *input) watch() { ui.Watch(in.value.Get, func(string, string) { in.failure.Set("") }) }
 
-// line dựng ô một dòng. label là chữ phía trên; name là tên đầy đủ cho trình đọc màn hình khi các dòng trùng nhãn, nil thì
-// dùng label. onBlur chạy khi rời ô.
-func (in *input) line(label string, name func() string, onBlur func()) {
+// line dựng ô một dòng; Enter trong ô là "Lưu". label là chữ phía trên; name là tên đầy đủ cho trình đọc màn hình khi
+// các dòng trùng nhãn, nil thì dùng label. onBlur chạy khi rời ô.
+func (f *form) line(in *input, label string, name func() string, onBlur func()) {
 	in.watch()
 	look.Field(label, in.failure, func() ui.Element {
-		el := ui.TextInput(in.value).Autocorrect(false)
+		el := ui.TextInput(in.value).Autocorrect(false).OnSubmit(f.submit)
 		el.Style(look.Input).Ref(&in.el)
 		el.OnFocus(func(on bool) {
 			if !on {
@@ -127,9 +135,14 @@ func checkName(empty string) func(string) string {
 	}
 }
 
+// checkPrice chặn cả giá từ 1đ đến 999đ: gần như luôn là gõ thiếu ba số 0. 0đ thì hợp lệ.
 func checkPrice(text string) string {
-	if _, err := money.Parse(text); err != nil {
+	n, err := money.Parse(text)
+	switch {
+	case err != nil:
 		return err.Error()
+	case 0 < n && n < 1000:
+		return fmt.Sprintf("Giá này là %s. Nếu là %d nghìn, hãy nhập %s", money.Format(n), n, priceText(n*1000))
 	}
 	return ""
 }
@@ -188,6 +201,11 @@ func (f *form) submit() {
 	if f.busy.Peek() {
 		return
 	}
+	// Không sửa gì thì không gửi, để version không tăng và người khác không gặp xung đột vô cớ.
+	if f.id != (client.ID{}) && !f.dirty() {
+		f.m.leaveForm()
+		return
+	}
 	f.failure.Set("")
 	var first *input
 	for _, in := range f.inputs() {
@@ -207,6 +225,7 @@ func (f *form) submit() {
 // save gửi nội dung của f. done nhận kết quả trước khi form đóng và trả về phần nói thêm của lời báo.
 // Lần tải lại chạy riêng, nên lỗi của nó không bị hiểu thành chưa lưu.
 func save[T any](f *form, name string, call func(context.Context) (T, error), done func(T) string) {
+	f.sending = true
 	f.busy.Set(true)
 	backend.Run(f.m.c, call, func(v T, err error) {
 		if err != nil {
@@ -227,10 +246,14 @@ func (f *form) failed(err error) {
 		f.m.c.After(0, func() { f.notices.ScrollIntoView(ui.ScrollIntoViewOptions{}) })
 	}
 	var e *backend.Error
+	if errors.As(err, &e) && (e.Code == string(client.ErrorCodeVersionConflict) || e.Code == string(client.ErrorCodeNotFound)) {
+		// Form giữ nội dung và version của nó; danh sách cần bản mới để đóng form rồi mở lại là sửa được.
+		f.m.load()
+	}
 	switch {
 	case errors.Is(err, backend.ErrOffline):
 		f.uncertain = true
-		f.m.stale.Set(true)
+		f.m.reload(err)
 		f.failure.Set("Không nhận được trả lời của máy chủ nên chưa chắc đã lưu. Hãy kiểm tra mạng rồi bấm Lưu lại.")
 	case errors.As(err, &e) && e.Code == string(client.ErrorCodeVersionConflict):
 		reason := " vừa được người khác sửa."
@@ -245,7 +268,7 @@ func (f *form) failed(err error) {
 			path = row + ".name"
 		}
 		if in, ok := find(f.inputs(), func(in *input) bool { return in.path == path }); ok {
-			in.failure.Set(e.Message)
+			in.failure.Set(f.explain(e, in))
 			f.refocus = func() { in.el.Focus() }
 			break
 		}
@@ -256,12 +279,29 @@ func (f *form) failed(err error) {
 	f.busy.Set(false)
 }
 
+// explain là câu báo lỗi e ngay dưới ô in.
+func (f *form) explain(e *backend.Error, in *input) string {
+	if e.Code != string(client.ErrorCodeDuplicateName) {
+		return e.Message
+	}
+	if f.uncertain && f.id == (client.ID{}) && in.path == "name" {
+		f.m.load()
+		return "Tên này đã có, có thể lần lưu trước đã xong. Hãy xem lại danh sách."
+	}
+	if in.duplicate != nil {
+		return cmp.Or(in.duplicate(), e.Message)
+	}
+	return e.Message
+}
+
 // replace tải bản mới của mục đang sửa và bỏ nội dung đang nhập. Tải lỗi thì nội dung còn nguyên.
 func (f *form) replace() {
 	f.failure.Set("")
 	f.refocus = nil
+	f.sending = false
 	f.busy.Set(true)
 	m := f.m
+	m.later()
 	m.loads++ // Lần tải nào đang chạy thì cũ hơn lần này.
 	m.steps++
 	step := m.steps
@@ -269,6 +309,8 @@ func (f *form) replace() {
 		if err != nil {
 			f.failure.Set(err.Error())
 			f.busy.Set(false)
+			// Lần tải bị bỏ ở trên có thể là lần duy nhất sẽ làm mới danh sách.
+			m.reload(err)
 			return
 		}
 		m.setMenu(v, step)
@@ -295,9 +337,11 @@ type row struct {
 
 // rows là danh sách size hoặc tùy chọn đang sửa. Dòng bị bỏ thì không gửi, và server cho ngừng dùng.
 type rows struct {
-	c *ui.Context
+	f *form
 	// noun là "size" hoặc "tùy chọn"; path là tên danh sách trong hợp đồng.
 	noun, path string
+	// retired là cách gọi dòng đã bỏ, "ngừng bán" hoặc "ngừng dùng". priceLabel là nhãn của ô giá.
+	retired, priceLabel string
 	// price là giá điền sẵn của dòng mới, rỗng khi phải nhập.
 	price string
 	limit int
@@ -307,18 +351,38 @@ type rows struct {
 	some *input
 }
 
-func newRows(c *ui.Context, noun, path string, limit int) *rows {
-	r := &rows{c: c, noun: noun, path: path, limit: limit, list: ui.NewSignalFunc[[]*row](nil, slices.Equal)}
+func newRows(f *form, noun, path string, limit int) *rows {
+	r := &rows{f: f, noun: noun, path: path, limit: limit, list: ui.NewSignalFunc[[]*row](nil, slices.Equal)}
 	r.some = &input{path: path, failure: ui.NewSignal(""), check: func() string { return "" }}
 	return r
 }
 
 func (r *rows) append(id *client.ID, name, price string, soldOut, focus bool) {
 	r.last++
-	r.list.Set(append(slices.Clone(r.list.Peek()), &row{
+	x := &row{
 		key: r.last, id: id, soldOut: soldOut, focus: focus,
 		name: newInput("", name, checkName("Nhập tên "+r.noun)), price: newInput("", price, checkPrice),
-	}))
+	}
+	x.name.duplicate = func() string { return r.duplicate(x) }
+	r.list.Set(append(slices.Clone(r.list.Peek()), x))
+}
+
+// duplicate giải thích lỗi trùng tên ở dòng x. Không dòng nào đang hiện có tên đó thì tên thuộc về một dòng đã bỏ, mà
+// form không hiện; server chỉ cho dùng lại nó bằng một dòng mới.
+func (r *rows) duplicate(x *row) string {
+	if x.id == nil {
+		return ""
+	}
+	name := x.name.text()
+	key := func(o *row) string {
+		return strings.ToLower(strings.Join(strings.Fields(norm.NFC.String(o.name.text())), " "))
+	}
+	for _, o := range r.list.Peek() {
+		if o != x && key(o) == key(x) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("%s %q đã %s. Hãy bỏ dòng này rồi thêm %s mới tên %q", capitalize(r.noun), name, r.retired, r.noun, name)
 }
 
 func (r *rows) inputs() []*input {
@@ -332,12 +396,12 @@ func (r *rows) inputs() []*input {
 
 func (r *rows) state() string {
 	var b strings.Builder
-	for _, x := range r.list.Peek() {
-		price := x.price.text()
+	for _, x := range r.list.Get() {
+		price := x.price.now()
 		if n, err := money.Parse(price); err == nil {
 			price = strconv.FormatInt(n, 10) // Viết 35.000 hay 35000 thì vẫn là một giá.
 		}
-		fmt.Fprintf(&b, "%d %q %q\n", x.key, x.name.text(), price)
+		fmt.Fprintf(&b, "%d %q %q\n", x.key, x.name.now(), price)
 	}
 	return b.String()
 }
@@ -366,23 +430,24 @@ func (r *rows) view() {
 					}
 				})
 				mover{
-					label: func(verb string) func() string { return label(verb + " %s %d") }, c: r.c, up: &x.up, down: &x.down,
+					label: func(verb string) func() string { return label(verb + " %s %d") }, c: r.f.m.c, up: &x.up, down: &x.down,
 					index: func() int { return r.index(x) }, count: func() int { return len(r.list.Get()) },
 					move: func(to int) { r.list.Set(moved(r.list.Peek(), slices.Index(r.list.Peek(), x), to)) },
 					remove: func() {
 						r.list.Set(slices.DeleteFunc(slices.Clone(r.list.Peek()), func(o *row) bool { return o == x }))
-						r.c.After(0, func() { r.some.el.Focus() })
+						r.f.m.c.After(0, func() { r.some.el.Focus() })
 					},
 				}.view()
 			})
 			ui.Row().Style(s.Width(s.Fill), s.Gap(look.Space12), s.Align(s.Start)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { x.name.line("Tên", label("Tên %s %d"), x.name.leave) })
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { r.f.line(x.name, "Tên", label("Tên %s %d"), x.name.leave) })
 				ui.Column().Style(s.Width(140), s.NoShrink(true)).Children(func() {
-					x.price.line("Giá", label("Giá %s %d"), func() {
-						if n, err := money.Parse(x.price.text()); err == nil {
+					r.f.line(x.price, r.priceLabel, label(r.priceLabel+" %s %d"), func() {
+						x.price.leave()
+						// Giá sai thì giữ nguyên chữ đã gõ: viết lại cũng xóa mất lời báo lỗi, xem watch.
+						if n, err := money.Parse(x.price.text()); err == nil && x.price.check() == "" {
 							x.price.value.Set(priceText(n))
 						}
-						x.price.leave()
 					})
 					x.price.el.Style(look.Digits, s.TextAlign(s.End))
 				})
@@ -442,5 +507,5 @@ func (v mover) view() {
 	*v.up = look.IconButton(icon.ArrowUp, suffix(v.label("Chuyển"), " lên"), step(-1)).Disabled(func() bool { return v.index() <= 0 })
 	*v.down = look.IconButton(icon.ArrowDown, suffix(v.label("Chuyển"), " xuống"), step(1)).
 		Disabled(func() bool { return v.index() >= v.count()-1 })
-	look.IconButton(icon.Trash, v.label("Bỏ"), v.remove)
+	look.Secondary(look.Action{Label: "Bỏ", OnClick: v.remove}).Label(v.label("Bỏ")).Style(s.NoShrink(true))
 }

@@ -58,7 +58,7 @@ func selectRule(g client.ModifierGroup) string {
 func (m *model) groupList() {
 	items := ui.NewMemoFunc(func() []entry { return entries(m.menu.Get()) }, nil)
 	ui.Show(func() bool { return len(items.Get()) == 0 }, func() {
-		m.empty("Chưa có nhóm tùy chọn", "Thêm nhóm", func() { m.guard(func() { m.open(m.groupForm(nil)) }) })
+		m.empty("Chưa có nhóm tùy chọn", "Ví dụ: Đường, đá, topping", "Thêm nhóm", func() { m.guard(func() { m.open(m.groupForm(nil)) }) })
 	}, func() {
 		// Tiêu đề cột nói công tắc bên dưới để làm gì; trình đọc màn hình đã có nhãn đầy đủ ở từng công tắc.
 		ui.Row().AccessHidden(true).Style(s.Width(s.Fill), s.MaxWidth(groupsWidth), s.NoShrink(true), s.Gap(look.Space12),
@@ -126,7 +126,8 @@ func (m *model) groupForm(g *client.ModifierGroup) *form {
 		return checkLeast()
 	}
 	active := ui.NewSignal(old.Active)
-	options := newRows(m.c, "tùy chọn", "modifiers", maxModifiers)
+	options := newRows(f, "tùy chọn", "modifiers", maxModifiers)
+	options.retired, options.priceLabel = "ngừng dùng", "Giá thêm"
 	options.price = "0" // Phần lớn tùy chọn không cộng tiền.
 	before := map[client.ID]bool{}
 	for _, x := range old.Modifiers {
@@ -141,7 +142,7 @@ func (m *model) groupForm(g *client.ModifierGroup) *form {
 
 	f.inputs = func() []*input { return append([]*input{name, least, most}, options.inputs()...) }
 	f.state = func() string {
-		return fmt.Sprintf("%q %q %q %v\n%s", name.text(), least.text(), most.text(), active.Peek(), options.state())
+		return fmt.Sprintf("%q %q %q %v\n%s", name.now(), least.now(), most.now(), active.Get(), options.state())
 	}
 	f.latest = func(v client.Menu) (*form, bool) {
 		now, ok := groupIn(v, f.id)
@@ -182,14 +183,14 @@ func (m *model) groupForm(g *client.ModifierGroup) *form {
 		})
 	}
 	f.body = func() {
-		name.line("Tên nhóm", nil, name.leave)
+		f.line(name, "Tên nhóm", nil, name.leave)
 		name.el.Focus()
 		ui.Row().Style(s.Width(s.Fill), s.Gap(look.Space12), s.Align(s.Start)).Children(func() {
 			for _, x := range []struct {
 				label string
 				in    *input
 			}{{"Chọn ít nhất", least}, {"Chọn nhiều nhất", most}} {
-				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { x.in.line(x.label, nil, x.in.leave) })
+				ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() { f.line(x.in, x.label, nil, x.in.leave) })
 			}
 		})
 		ui.Checkbox(active, "Đang dùng").Style(look.Control)

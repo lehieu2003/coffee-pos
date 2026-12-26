@@ -60,12 +60,6 @@ func View(api backend.API, session *backend.Session) func() {
 				}
 			})
 		})
-		look.Confirm(m.asking, func() look.Confirmation {
-			return look.Confirmation{
-				Title: m.form.Peek().discard, Message: "Nội dung chưa lưu sẽ mất.", Dangerous: true,
-				Action: look.Action{Label: "Bỏ thay đổi", OnClick: func() { m.afterward() }},
-			}
-		})
 	}
 }
 
@@ -98,9 +92,12 @@ func (m *model) main(a look.Action, keep *ui.Element) {
 	})
 }
 
-// empty là trạng thái trống, có nút thêm khi người dùng được sửa menu.
-func (m *model) empty(text, label string, add func()) {
+// empty là trạng thái trống, có nút thêm khi người dùng được sửa menu. example là ví dụ nên thêm gì, rỗng thì không có.
+func (m *model) empty(text, example, label string, add func()) {
 	look.Empty(text, func() {
+		if example != "" {
+			ui.Text(example).Style(look.Small)
+		}
 		ui.Show(m.manage, func() { m.main(look.Action{Label: label, Icon: icon.Plus, OnClick: add}, &m.add) })
 	})
 }
@@ -134,14 +131,14 @@ func (m *model) addCategory() { m.guard(func() { m.open(m.categoryForm(nil)) }) 
 // products là tab món: danh mục bên trái, bảng món bên phải.
 func (m *model) products() {
 	ui.Show(func() bool { return len(m.menu.Get().Categories) == 0 }, func() {
-		m.empty("Chưa có danh mục", "Thêm danh mục", m.addCategory)
+		m.empty("Chưa có danh mục", "", "Thêm danh mục", m.addCategory)
 	}, func() {
 		ui.Row().Style(fill, s.Gap(look.Space24)).Children(func() {
 			// Khung chi tiết cần chỗ, nên danh mục chuyển thành ô chọn ở hàng tìm kiếm.
 			ui.Show(func() bool { return m.form.Get() == nil }, m.rail)
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0), s.Height(s.Fill), s.Gap(look.Space16)).Children(func() {
 				ui.Show(func() bool { return len(m.menu.Get().Products) == 0 }, func() {
-					m.empty("Chưa có món", "Thêm món", m.addProduct)
+					m.empty("Chưa có món", "", "Thêm món", m.addProduct)
 				}, func() {
 					m.filters()
 					m.table()
@@ -186,7 +183,7 @@ func (m *model) railItem(c client.Category) {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(look.Space4)).Children(func() {
 			ui.Text(c.Name)
 			if !c.Active {
-				look.Status(look.Neutral, "Ngừng dùng")
+				look.Status(look.Neutral, "Ngừng bán")
 			}
 		})
 	})
@@ -218,7 +215,7 @@ func (m *model) filters() {
 					return ids
 				}, func(id client.ID) string {
 					if c, ok := categoryIn(m.menu.Peek(), id); ok {
-						return marked(c.Name, c.Active)
+						return marked(c.Name, c.Active, "ngừng bán")
 					}
 					return "Tất cả"
 				})
@@ -232,7 +229,7 @@ func (m *model) filters() {
 type item struct {
 	id          client.ID
 	name, price string
-	// hidden là món đang bán nhưng không ai thấy, vì danh mục ngừng dùng.
+	// hidden là món đang bán nhưng không ai thấy, vì danh mục ngừng bán.
 	active, hidden bool
 }
 
@@ -289,7 +286,7 @@ func (m *model) rows(items *ui.Memo[[]item], compact, manage bool) {
 					ui.Text(x.price).Style(look.Small, look.Digits)
 				}
 				if x.hidden {
-					look.Status(look.Warning, "Ẩn theo danh mục")
+					look.Status(look.Warning, "Đang ẩn: danh mục ngừng bán")
 				} else if !x.active {
 					look.Status(look.Neutral, "Ngừng bán")
 				}

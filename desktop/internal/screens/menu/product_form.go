@@ -45,7 +45,8 @@ func (m *model) productForm(p *client.Product) *form {
 		return ""
 	}}
 	active := ui.NewSignal(old.Active)
-	sizes := newRows(m.c, "size", "variants", maxVariants)
+	sizes := newRows(f, "size", "variants", maxVariants)
+	sizes.retired, sizes.priceLabel = "ngừng bán", "Giá"
 	sizes.some.check = func() string {
 		if len(sizes.list.Peek()) == 0 {
 			return "Món cần ít nhất một size"
@@ -64,7 +65,7 @@ func (m *model) productForm(p *client.Product) *form {
 
 	f.inputs = func() []*input { return append([]*input{name, picked, description}, sizes.inputs()...) }
 	f.state = func() string {
-		return fmt.Sprintf("%q %v %q %v %v\n%s", name.text(), category.Peek(), description.text(), active.Peek(), groups.Peek(), sizes.state())
+		return fmt.Sprintf("%q %v %q %v %v\n%s", name.now(), category.Get(), description.now(), active.Get(), groups.Get(), sizes.state())
 	}
 	f.latest = func(v client.Menu) (*form, bool) {
 		now, ok := productIn(v, f.id)
@@ -100,7 +101,7 @@ func (m *model) productForm(p *client.Product) *form {
 		})
 	}
 	f.body = func() {
-		name.line("Tên món", nil, name.leave)
+		f.line(name, "Tên món", nil, name.leave)
 		if f.id == (client.ID{}) {
 			name.el.Focus()
 		}
@@ -117,13 +118,13 @@ func (m *model) productForm(p *client.Product) *form {
 				if !ok {
 					return "Chọn danh mục"
 				}
-				return marked(c.Name, c.Active)
+				return marked(c.Name, c.Active, "ngừng bán")
 			})
 			ui.Show(func() bool {
 				c, ok := categoryIn(m.menu.Get(), category.Get())
 				return ok && !c.Active && active.Get()
 			}, func() {
-				look.Notice(look.Warning, icon.EyeSlash, "Danh mục ngừng dùng nên món này đang bị ẩn")
+				look.Notice(look.Warning, icon.EyeSlash, "Danh mục ngừng bán nên món này đang bị ẩn")
 			})
 		})
 		description.watch()
@@ -153,12 +154,12 @@ func section(title string, body func()) {
 	})
 }
 
-// marked ghi thêm "(ngừng dùng)" sau tên của mục không còn dùng.
-func marked(name string, active bool) string {
+// marked ghi thêm retired, là "ngừng bán" hoặc "ngừng dùng", sau tên của mục không còn dùng.
+func marked(name string, active bool, retired string) string {
 	if active {
 		return name
 	}
-	return name + " (ngừng dùng)"
+	return name + " (" + retired + ")"
 }
 
 // groupLinks là các nhóm tùy chọn của món, theo thứ tự khách chọn.
@@ -206,7 +207,7 @@ func (m *model) groupLinks(groups *ui.Signal[[]client.ID]) {
 				return "Chọn nhóm"
 			}
 			g, _ := groupIn(m.menu.Peek(), id)
-			return marked(g.Name, g.Active)
+			return marked(g.Name, g.Active, "ngừng dùng")
 		})
 	})
 }

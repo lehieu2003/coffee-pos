@@ -15,10 +15,14 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 // errorToast là thời gian hiện lời báo lỗi, dài hơn lời báo thành công để người đang vội kịp thấy.
 const errorToast = 8 * time.Second
+
+// reloadEvery là thời gian chờ trước khi tự tải lại, tính từ lúc lần tải trước bị lỗi.
+const reloadEvery = 5 * time.Second
 
 // Các tab của màn hình.
 const (
@@ -30,6 +34,7 @@ const (
 type model struct {
 	c      *ui.Context
 	api    backend.API
+	online func() bool
 	manage *ui.Memo[bool]
 	adjust *ui.Memo[bool]
 
@@ -38,6 +43,7 @@ type model struct {
 	failure *ui.Signal[string] // Lỗi của lần tải đầu tiên.
 	stale   *ui.Signal[bool]   // Lần tải gần nhất lỗi, hoặc có việc không rõ đã xong chưa.
 	loads   int                // Chỉ lần tải mới nhất được dùng.
+	later   func()             // Hủy lần tự tải lại đã hẹn.
 
 	soldOut *ui.Signal[map[client.ID]bool] // Trạng thái đang hiện của món và tùy chọn.
 	taps    map[client.ID]*tap             // Các lần bấm công tắc đang gửi.
@@ -50,9 +56,7 @@ type model struct {
 	query         *ui.Signal[string]
 	picked        *ui.Signal[client.ID] // Hàng đang chọn trong bảng món.
 
-	form      *ui.Signal[*form]
-	asking    *ui.Signal[bool]
-	afterward func() // Việc làm sau khi người dùng đồng ý bỏ nội dung.
+	form *ui.Signal[*form]
 
 	list, add ui.Element
 }
@@ -63,7 +67,7 @@ type tap struct {
 
 func newModel(api backend.API, session *backend.Session) *model {
 	m := &model{
-		c: ui.Current(), api: api,
+		c: ui.Current(), api: api, online: session.Online.Peek,
 		manage:   ui.NewMemo(func() bool { return session.Can(string(client.PermissionMenuManage)) }),
 		adjust:   ui.NewMemo(func() bool { return session.Can(string(client.PermissionMenuAvailability)) }),
 		menu:     ui.NewSignalFunc(client.Menu{}, nil),
@@ -79,8 +83,10 @@ func newModel(api backend.API, session *backend.Session) *model {
 		query:    ui.NewSignal(""),
 		picked:   ui.NewSignal(client.ID{}),
 		form:     ui.NewSignal[*form](nil),
-		asking:   ui.NewSignal(false),
+		later:    func() {},
 	}
+	ui.OnCleanup(func() { m.later() })
+	unsaved.Declare(m.unsaved)
 	// Chạy ngay một lần, là lần tải đầu tiên.
 	ui.Watch(m.manage.Get, func(manage, _ bool) {
 		if !manage {
@@ -89,35 +95,42 @@ func newModel(api backend.API, session *backend.Session) *model {
 		m.load()
 	})
 	ui.Watch(session.Online.Get, func(online, _ bool) {
-		switch {
-		case !online:
-		case m.failure.Peek() != "":
-			m.retry()
-		case m.stale.Peek():
+		if online && (m.stale.Peek() || m.failure.Peek() != "") {
 			m.load()
 		}
 	})
 	return m
 }
 
-// load tải menu. Đã có dữ liệu thì dữ liệu đó còn hiện trong lúc tải và khi tải lỗi.
+// load tải menu. Đã có dữ liệu thì dữ liệu đó còn hiện trong lúc tải và khi tải lỗi. Tải lỗi thì tự tải lại sau
+// reloadEvery; lần sau chỉ được hẹn khi lần này đã xong, nên các lần tải không dồn lại.
 func (m *model) load() {
+	m.later()
 	m.loads++
 	m.steps++
 	load, step, all := m.loads, m.steps, m.manage.Peek()
 	backend.Run(m.c, func(ctx context.Context) (client.Menu, error) { return m.api.GetMenu(ctx, all) }, func(v client.Menu, err error) {
-		switch {
-		case load != m.loads:
-		case err == nil:
+		if load != m.loads {
+			return
+		}
+		if err == nil {
 			m.stale.Set(false)
 			m.failure.Set("")
 			m.setMenu(v, step)
 			m.loaded.Set(true)
-		case m.loaded.Peek():
+			return
+		}
+		if m.loaded.Peek() {
 			m.stale.Set(true)
-		default:
+		} else {
 			m.failure.Set(err.Error())
 		}
+		m.later = m.c.After(reloadEvery, func() {
+			// Đang mất mạng thì chờ có mạng lại, xem newModel.
+			if m.online() {
+				m.load()
+			}
+		})
 	})
 }
 
@@ -127,14 +140,16 @@ func (m *model) retry() {
 	m.load()
 }
 
-// setMenu hiện v, đọc từ server ở bước step. Công tắc bấm sau bước đó thì giữ trạng thái đang hiện.
+// setMenu hiện v, đọc từ server ở bước step. Công tắc bấm hoặc được server xác nhận sau bước đó thì giữ trạng thái
+// đang hiện.
 func (m *model) setMenu(v client.Menu, step int) {
 	shown, soldOut := m.soldOut.Peek(), map[client.ID]bool{}
 	put := func(id client.ID, now bool) {
-		if t := m.taps[id]; t != nil {
+		t, newer := m.taps[id], m.settled[id] > step
+		if t != nil && !newer {
 			t.before = now
 		}
-		if m.taps[id] != nil || m.settled[id] > step {
+		if t != nil || newer {
 			now = shown[id]
 		}
 		soldOut[id] = now
@@ -156,8 +171,8 @@ func (m *model) change(edit func(*client.Menu)) {
 	v := m.menu.Peek()
 	v.Categories, v.Products, v.ModifierGroups = slices.Clone(v.Categories), slices.Clone(v.Products), slices.Clone(v.ModifierGroups)
 	edit(&v)
-	m.steps++
-	m.setMenu(v, m.steps)
+	// Trạng thái hết hàng trong v còn từ lần tải trước, cũ hơn mọi công tắc đã được xác nhận.
+	m.setMenu(v, 0)
 }
 
 // put thay phần tử cùng ID hoặc thêm vào cuối, rồi xếp lại.
@@ -240,6 +255,8 @@ func (m *model) sendSoldOut(id client.ID, name string, t *tap, send func(context
 	backend.Run(m.c, func(ctx context.Context) (bool, error) { return send(ctx, sent) }, func(now bool, err error) {
 		if err == nil && t.want != sent {
 			t.before = now
+			m.steps++
+			m.settled[id] = m.steps
 			m.sendSoldOut(id, name, t, send)
 			return
 		}
@@ -249,7 +266,7 @@ func (m *model) sendSoldOut(id client.ID, name string, t *tap, send func(context
 			m.showSoldOut(id, t.before)
 			m.c.AddToast(ui.Toast{Title: "Chưa đổi được " + name, Description: err.Error(), Type: "error", Timeout: errorToast})
 			// Không rõ server đã ghi chưa, hoặc món vừa bị người khác đổi: đọc lại mới biết.
-			m.reloadAfter(err)
+			m.reload(err)
 			return
 		}
 		m.settled[id] = m.steps
@@ -257,11 +274,14 @@ func (m *model) sendSoldOut(id client.ID, name string, t *tap, send func(context
 	})
 }
 
-// reloadAfter đọc lại menu sau một việc bị lỗi. Đang mất mạng thì chờ có mạng lại, xem newModel.
-func (m *model) reloadAfter(err error) {
+// reload đọc lại menu sau khi một việc bị lỗi err. Một yêu cầu rơi chưa phải là mất mạng, nên vẫn tải ngay; đang mất
+// mạng thật thì chờ có mạng lại, xem newModel.
+func (m *model) reload(err error) {
 	if errors.Is(err, backend.ErrOffline) {
 		m.stale.Set(true)
-		return
+		if !m.online() {
+			return
+		}
 	}
 	m.load()
 }
@@ -269,13 +289,23 @@ func (m *model) reloadAfter(err error) {
 // guard chạy next ngay, hoặc sau khi người dùng đồng ý bỏ nội dung chưa lưu. Đang lưu thì không rời form được,
 // vì server có thể đã ghi. Chỉ gọi từ handler, vì nó mở hộp thoại.
 func (m *model) guard(next func()) {
-	switch f := m.form.Peek(); {
-	case f == nil || !f.busy.Peek() && !f.dirty():
-		next()
-	case !f.busy.Peek():
-		m.afterward = next
-		m.asking.Set(true)
+	if f := m.form.Peek(); f == nil || !f.busy.Peek() {
+		unsaved.Ask(m.c, next)
 	}
+}
+
+// unsaved là câu hỏi trước khi bỏ nội dung của form đang mở.
+func (m *model) unsaved() unsaved.Question {
+	f := m.form.Get()
+	switch {
+	case f == nil:
+		return unsaved.Question{}
+	case f.busy.Get() && f.sending:
+		return unsaved.Question{Title: "Rời đi khi đang lưu?", Message: "Rời đi lúc này thì không biết đã lưu được chưa.", Action: "Vẫn rời đi"}
+	case f.dirty():
+		return unsaved.Question{Title: f.discard}
+	}
+	return unsaved.Question{}
 }
 
 func (m *model) open(f *form) {
