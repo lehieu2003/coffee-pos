@@ -17,6 +17,19 @@ import (
 
 const newPassword = "mật-khẩu-mới" //nolint:gosec // mật khẩu giả cho test
 
+// newPool có đủ kết nối cho mọi yêu cầu đang chờ khóa và cho câu kiểm tra của test. Mặc định là số CPU, tối thiểu 4.
+func newPool(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	cfg := dbtest.New(t).Config()
+	cfg.MaxConns = 10
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
 func addUser(t *testing.T, pool *pgxpool.Pool, username string, roles ...string) uuid.UUID {
 	t.Helper()
 	var id uuid.UUID
@@ -113,7 +126,7 @@ func TestConcurrentManagerRemoval(t *testing.T) {
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			pool := dbtest.New(t)
+			pool := newPool(t)
 			s := NewService(pool)
 			a, b := addUser(t, pool, "an", "manager"), addUser(t, pool, "binh", "manager")
 			firstTarget, secondTarget := b, a
@@ -153,7 +166,7 @@ func TestRemovedManagerCannotFinishRequest(t *testing.T) {
 	for name, removal := range removals {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			pool := dbtest.New(t)
+			pool := newPool(t)
 			s := NewService(pool)
 			boss, removed := addUser(t, pool, "boss", "manager"), addUser(t, pool, "removed", "manager")
 			addUser(t, pool, "khac", "manager")
@@ -182,7 +195,7 @@ func TestRemovedManagerCannotFinishRequest(t *testing.T) {
 
 func TestChangesNeedCaller(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	id := addUser(t, pool, "lan", "manager")
 	_, err := NewService(pool).Update(t.Context(), id, Changes{DisplayName: new("Lan")})
 	wantCode(t, err, apierr.CodeUnauthenticated)
@@ -203,7 +216,7 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 	for name, change := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			pool := dbtest.New(t)
+			pool := newPool(t)
 			s := NewService(pool)
 			boss, lan := addUser(t, pool, "boss", "manager"), addUser(t, pool, "lan", "cashier")
 
@@ -239,7 +252,7 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 
 func TestConcurrentCreateSameUsername(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	s := NewService(pool)
 	ctx := as(t, addUser(t, pool, "boss", "manager"))
 	create := func(username string) func() error {
@@ -256,7 +269,7 @@ func TestConcurrentCreateSameUsername(t *testing.T) {
 // Hợp đồng không có version cho nhân viên: hai người sửa hai trường khác nhau thì cả hai thay đổi được giữ.
 func TestConcurrentUpdatesKeepOtherFields(t *testing.T) {
 	t.Parallel()
-	pool := dbtest.New(t)
+	pool := newPool(t)
 	s := NewService(pool)
 	ctx, lan := as(t, addUser(t, pool, "boss", "manager")), addUser(t, pool, "lan", "cashier")
 	var last Staff
