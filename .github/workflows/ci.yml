@@ -164,7 +164,8 @@ jobs:
           go-version-file: server/go.mod
           # Go chỉ dùng để cài age cho test.
           cache: false
-      - run: make check MODULES=deploy
+      # Lint, test và build image không phụ thuộc nhau, nên chạy song song.
+      - run: make -j4 --output-sync=target check MODULES=deploy
 
   # Điều kiện duy nhất để merge.
   ci-ok:

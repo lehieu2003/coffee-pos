@@ -79,9 +79,10 @@ build-desktop:
 	cd desktop && go build -trimpath -o build/ .
 
 # Kiểm tra image build được cho cả hai kiến trúc, không lưu image lại.
-build-deploy:
-	docker buildx build --platform linux/amd64 --output type=cacheonly -f server/Dockerfile .
-	docker buildx build --platform linux/arm64 --output type=cacheonly -f server/Dockerfile .
+build-deploy: build-deploy-amd64 build-deploy-arm64
+
+build-deploy-amd64 build-deploy-arm64:
+	docker buildx build --platform linux/$(@:build-deploy-%=%) --output type=cacheonly -f server/Dockerfile .
 
 build-%:
 	@$(call has_go,$*); cd $* && go build ./...
