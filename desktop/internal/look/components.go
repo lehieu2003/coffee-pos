@@ -25,19 +25,24 @@ type Action struct {
 
 var (
 	button = s.Of(Control, s.Radius(Radius), s.Padding(0, Space16), s.Gap(Space8), s.FontWeight(s.Semibold))
+	// danger là nút nền đặc, chỉ có trong Confirm.
 	danger = s.Of(button, s.Background(s.Palette.Danger), s.TextColor(OnDanger), s.BorderColor(s.Palette.Danger),
 		s.Hover(s.Background(DangerHover)), s.Pressed(s.Background(DangerPressed)))
+	dangerOutline = s.Of(button, s.Background(s.Transparent), s.TextColor(s.Palette.Danger), s.BorderWidth(1), s.BorderColor(s.Palette.Danger),
+		s.Hover(s.Background(DangerTint)), s.Pressed(s.Background(s.Palette.Danger), s.TextColor(OnDanger)))
 	center = s.Of(s.Width(s.Fill), s.Grow(1), s.Align(s.Center), s.Justify(s.Center), s.Padding(Space24), s.Gap(Space16))
 )
 
-// Primary là nút chính. Mỗi màn hình có đúng một nút.
+// Primary là nút chính. Mỗi màn hình có đúng một nút: khung chi tiết đang mở thì đó là "Lưu", và nút ở đầu màn hình
+// chuyển sang Secondary.
 func Primary(a Action) ui.Element { return a.build(ui.PrimaryButton(""), button) }
 
 // Secondary là nút phụ.
 func Secondary(a Action) ui.Element { return a.build(ui.Button(""), button) }
 
-// Danger là nút của việc nguy hiểm. Label ghi đúng việc, như "Khóa tài khoản"; đặt cách xa nút chính.
-func Danger(a Action) ui.Element { return a.build(ui.Button(""), danger) }
+// DangerOutline là nút mở việc nguy hiểm, như "Khóa tài khoản", đặt cách xa nút chính. Bấm nó thì hỏi lại bằng Confirm;
+// chỉ nút xác nhận ở đó mới có nền đặc màu nguy hiểm.
+func DangerOutline(a Action) ui.Element { return a.build(ui.Button(""), dangerOutline) }
 
 func (a Action) build(el ui.Element, st s.Attr) ui.Element {
 	c := ui.Current()

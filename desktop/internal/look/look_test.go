@@ -49,6 +49,8 @@ func TestContrast(t *testing.T) {
 		{"nhãn thành công", p.Success, look.SuccessTint, text},
 		{"nhãn cảnh báo", p.Warning, look.WarningTint, text},
 		{"nhãn nguy hiểm", p.Danger, look.DangerTint, text},
+		{"lựa chọn đang có", p.Accent, p.Background, text},
+		{"lựa chọn đang có khi focus", p.Accent, p.SurfaceHover, text},
 		{"mục đang chọn", p.Accent, look.AccentTint, text},
 		{"mục đang chọn khi nhấn", p.Accent, p.SurfacePressed, text},
 		{"chú thích", p.InverseText, p.Inverse, text},
@@ -57,6 +59,7 @@ func TestContrast(t *testing.T) {
 		pairs = append(pairs, pair{"chữ trên " + name, p.Text, bg, text}, pair{"chữ phụ trên " + name, p.TextMuted, bg, text})
 	}
 	// Chữ màu chỉ nằm trên nền và bề mặt đứng yên. Ô nhập có nền là bề mặt, đặt trên một trong hai nền.
+	// Nút viền nguy hiểm và ô chọn cũng đặt trên hai nền này.
 	for _, name := range []string{"nền", "bề mặt"} {
 		bg := surfaces[name]
 		pairs = append(pairs,
@@ -88,7 +91,7 @@ func bounds(t *testing.T, tt *ui.Tester, name string) ui.Rect {
 
 func TestActionKeepsWidthWhileBusy(t *testing.T) {
 	for name, button := range map[string]func(look.Action) ui.Element{
-		"chính": look.Primary, "phụ": look.Secondary, "nguy hiểm": look.Danger,
+		"chính": look.Primary, "phụ": look.Secondary, "nguy hiểm": look.DangerOutline,
 	} {
 		busy, clicks := ui.NewSignal(false), 0
 		tt := uitest.New(t, func() {

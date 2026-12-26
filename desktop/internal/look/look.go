@@ -73,13 +73,13 @@ var (
 // Kiểu của vùng bấm và khung.
 var (
 	// Control dành cho mọi vùng bấm đứng riêng: ô đánh dấu, công tắc, tab, danh sách thả, thanh trượt.
-	// Nút thì dùng Primary, Secondary, Danger; ô nhập thì dùng Input.
+	// Nút thì dùng Primary, Secondary, DangerOutline; ô nhập thì dùng Input; ô chọn thì dùng Select.
 	Control = s.Of(s.MinHeight(Touch), s.FontSize(16))
 	// Input dành cho ô nhập, đặt trong Field. Ô đang nhập có viền focus cả khi mở bằng chuột và khi đang báo lỗi.
 	Input = s.Of(Control, s.Radius(Radius), s.BorderColor(FieldBorder), s.Hover(s.BorderColor(s.Palette.Text)),
 		s.Focused(s.BorderColor(s.Palette.Accent), s.Shadow(s.BoxShadow{Spread: 2, Color: s.Palette.Focus})), s.Invalid(s.BorderColor(s.Palette.Danger)))
-	// Option dành cho mục liền nhau: hàng bấm được, lựa chọn của ui.SelectBase, mục của menu vẽ trong cửa sổ.
-	// ui.Select, ui.MultiSelect và ui.Combobox không cho đổi chiều cao lựa chọn, nên dùng bản ...Base.
+	// Option dành cho mục liền nhau: hàng bấm được, lựa chọn của ui.ComboboxBase, mục của menu vẽ trong cửa sổ.
+	// ui.MultiSelect và ui.Combobox không cho đổi chiều cao lựa chọn, nên dùng bản ...Base.
 	Option = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.MinHeight(Touch), s.Padding(0, Space12), s.Gap(Space12), s.FontSize(16))
 	// Card là thẻ và hộp thoại. Không lồng thẻ trong thẻ.
 	Card = s.Of(s.Padding(Space32), s.Gap(Space16), s.Radius(RadiusLarge), s.Background(s.Palette.Background),

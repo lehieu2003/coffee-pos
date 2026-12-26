@@ -10,7 +10,7 @@ Không dùng từ kết quả của skill: bố cục landing page, nền đen n
 ## 1. Nguyên tắc
 
 1. Người dùng đang đứng, vội, và dùng một tay. Việc hay làm phải xong trong ít lần chạm nhất.
-2. Mỗi màn có đúng một nút chính. Nút khác dùng kiểu phụ.
+2. Mỗi màn có đúng một nút chính. Nút khác dùng kiểu phụ. Khung chi tiết đang mở thì nút chính là "Lưu", và nút ở đầu màn hình chuyển sang kiểu phụ.
 3. Màu nhấn chỉ dành cho nút chính, mục đang chọn và focus. Không tô màu để trang trí.
 4. Trạng thái luôn có chữ hoặc biểu tượng, không chỉ dựa vào màu.
 5. Không viết câu giải thích giao diện. Nhãn phải tự rõ.
@@ -26,7 +26,6 @@ Khai báo trong package `look`, các màn không tự viết mã hex. `look.Them
 | Thành công | `#166534` | `#86EFAC` |
 | Cảnh báo, hết hàng | `#92400E` | `#FCD34D` |
 | Nguy hiểm, lỗi | `#B91C1C` | `#FCA5A5` |
-
 | Chữ phụ | `#52525B` | `#B8B8C0` |
 | Viền ô nhập (`look.FieldBorder`) | `#71717A` | `#8E8E98` |
 | Nền mục đang chọn (`look.AccentTint`) | `#F0E4DC` | `#453A33` |
@@ -67,14 +66,22 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 ## 6. Thành phần
 
 - **Bảng:** hàng cao tối thiểu 48, cả hàng bấm được khi có thao tác chính, tiêu đề cột cố định. Dưới 1024 thì bỏ cột phụ, không thu nhỏ chữ. Không cho sắp xếp bằng tiêu đề cột: MyGo khóa tiêu đề ở chiều cao 32, thấp hơn mức 44; cần sắp xếp thì đặt nút ở hàng bộ lọc.
-- **Danh sách thả, ô tìm và chọn, menu trong cửa sổ:** `ui.Select`, `ui.MultiSelect` và `ui.Combobox` khóa lựa chọn ở chiều cao 28. Dùng `ui.SelectBase`, `ui.ComboboxBase` với `look.Option` cho từng lựa chọn.
+- **Không dùng trực tiếp**, vì vùng bấm của chúng thấp hơn 44:
+
+  | Của MyGo | Dùng thay |
+  |---|---|
+  | `ui.AlertDialog` | `look.Confirm` |
+  | `ui.Select`, `ui.SelectNamed` | `look.Select` |
+  | `ToastAction`, `Toast` có `Action` | `c.Toast` chỉ có chữ; cần nút thì đặt `look.Notice` và một nút trong màn hình |
+  | `ui.MultiSelect`, `ui.Combobox` | `ui.SelectBaseMultiple`, `ui.ComboboxBase` với `look.Option` cho từng lựa chọn |
 - **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên.
 - **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Đang có nội dung chưa lưu thì hỏi trước khi đóng. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc đăng xuất khi app đã quá cũ.
-- **Việc nguy hiểm:** màu nguy hiểm, cách xa nút chính, nút xác nhận ghi đúng việc ("Khóa tài khoản", không phải "OK").
+- **Hộp xác nhận:** `look.Confirm`. Tiêu đề là câu hỏi có tên đối tượng ("Khóa tài khoản Lan?"), nội dung nói điều sẽ xảy ra. Có "Hủy" và một nút hành động; Esc là "Hủy". Đang gửi thì cả hai nút khóa và Esc không đóng. Lỗi hiện trong hộp.
+- **Việc nguy hiểm:** mở bằng `look.DangerOutline` (chữ và viền màu nguy hiểm, nền trong suốt), cách xa nút chính, rồi hỏi lại bằng `look.Confirm` với `Dangerous`. Focus nằm sẵn ở "Hủy". Nút nền đặc màu nguy hiểm chỉ có trong hộp đó và ghi đúng việc ("Khóa tài khoản", không phải "OK").
 - **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm.
 - **Mật khẩu:** có nút hiện/ẩn, dán được.
 
-Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `Danger`, `IconButton`, `Field`, `Password`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
+Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
 
 ## 7. Trạng thái và chuyển động
 
@@ -97,4 +104,4 @@ Mỗi màn phải có đủ: đang tải, trống, lỗi, mất mạng, bình th
 - [ ] Mọi ô, nút và biểu tượng có nhãn cho trình đọc màn hình
 - [ ] Tên dài 100 ký tự và giá 100.000.000đ không vỡ bố cục
 - [ ] Không có mã hex, cỡ chữ hay khoảng cách ngoài hệ này
-- [ ] Mỗi màn chỉ có một nút chính
+- [ ] Mỗi màn chỉ có một nút chính, kể cả khi khung chi tiết đang mở

@@ -172,6 +172,31 @@ func Click(t *testing.T, tt *ui.Tester, label string) {
 	checkTouch(t, tt) // Menu và danh sách thả chỉ có trong lúc mở.
 }
 
+// Open mở ô chọn label.
+func Open(t *testing.T, tt *ui.Tester, label string) {
+	t.Helper()
+	// Không dùng Click: nó bấm vào nhãn phía trên, còn danh sách chỉ mở khi bấm đúng ô.
+	a, ok := tt.AccessByRole(ui.RolePopUpButton, label)
+	if !ok {
+		t.Fatalf("không có ô chọn %q; đang có %q", label, tt.Texts())
+	}
+	tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+	checkTouch(t, tt)
+}
+
+// Choose chọn option trong ô chọn label.
+func Choose(t *testing.T, tt *ui.Tester, label, option string) {
+	t.Helper()
+	Open(t, tt, label)
+	for _, a := range tt.AccessAll() {
+		if a.Selectable && a.Name == option {
+			tt.ClickAt(ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2})
+			return
+		}
+	}
+	t.Fatalf("ô %q không có lựa chọn %q; đang có %q", label, option, tt.Texts())
+}
+
 // Fill thay nội dung ô nhập label bằng text.
 func Fill(t *testing.T, tt *ui.Tester, label, text string) {
 	t.Helper()

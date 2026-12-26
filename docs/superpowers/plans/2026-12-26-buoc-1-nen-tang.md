@@ -262,7 +262,7 @@ Giá trị đã chốt:
   - `backend.New(serverURL string, secrets SecretStore) (*Backend, error)` hiện thực `API`; `backend.Fake` cho test, có thể đặt lỗi và giữ yêu cầu chưa trả lời.
   - `backend.Error{Code, Message, Field string}`, `backend.ErrOffline`, `backend.ErrUnauthenticated`.
   - `backend.Session{Staff *ui.Signal[*client.Staff]; Online *ui.Signal[bool]; NeedsLogin *ui.Signal[bool]}`.
-  - `backend.Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(T, error))`: chạy ngoài luồng chính, trả kết quả qua `c.Post`, hủy khi màn hình đóng.
+  - `backend.Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(T, error))`: chạy ngoài luồng chính, trả kết quả qua `c.Post`, hủy khi màn hình đóng. `call` chỉ chạy một lần; từng yêu cầu bên trong tự gửi lại sau khi đăng nhập lại.
   - `shell.Screen{ID, Title, Permission string; View func()}`; `shell.View(session *backend.Session, screens []shell.Screen) func()`.
 
 - [ ] **Step 1: Viết test:**
@@ -297,7 +297,7 @@ Giá trị đã chốt:
 - [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Icon `icon.Users`.
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`; lưu xong thì tải lại danh sách trong cùng `call`. Icon `icon.Users`.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 
@@ -318,12 +318,12 @@ Giá trị đã chốt:
   - `TestCreateProduct`: "Bạc xỉu", M 35.000, L 45.000, `Fake` nhận đúng số nguyên.
   - `TestInvalidPriceStaysInForm`: lỗi hiện ở ô giá và không gửi yêu cầu.
   - `TestVersionConflict`: hiện "Món này vừa được người khác sửa", nội dung đang nhập còn nguyên, có nút "Tải bản mới".
-  - `TestSessionExpiryKeepsForm`: phiên hết hạn lúc đang lưu; đăng nhập lại thì `backend.Run` tự gửi lại yêu cầu, form còn nội dung và lưu được, không có hộp thoại nào đè lên hộp đăng nhập lại.
+  - `TestSessionExpiryKeepsForm`: phiên hết hạn lúc đang lưu; đăng nhập lại thì yêu cầu lưu tự gửi lại đúng một lần, form còn nội dung và lưu được, không có hộp thoại nào đè lên hộp đăng nhập lại.
   - `TestBaristaSeesOnlyAvailability`: có công tắc "Hết hàng", không có nút "Sửa".
   - `TestSearchIgnoresDiacritics`: gõ `bac xiu` ra "Bạc xỉu"; gõ `den da` ra "Đen đá".
   - `TestInactiveGroupLinkKept`: món có nhóm đang ngừng dùng, đổi tên món rồi lưu, `Fake` vẫn nhận ID của nhóm đó.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn. Form đọc bằng `include_inactive=true`, nằm trong `look.Detail`. Icon `icon.Coffee`.
+- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn. Form đọc bằng `include_inactive=true`, nằm trong `look.Detail`; chọn danh mục bằng `look.Select` (test dùng `uitest.Choose`), xác nhận bằng `look.Confirm`. Khung chi tiết đang mở thì nút ở đầu màn hình dùng `look.Secondary`. Icon `icon.Coffee`.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS. Chụp màn hình thật ở 1280×800.
 - [ ] **Step 5: Commit** `feat(desktop): add menu screen`
 
