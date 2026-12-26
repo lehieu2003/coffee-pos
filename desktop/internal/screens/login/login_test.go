@@ -13,6 +13,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/uitest"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 const password = "mat-khau-dai" //nolint:gosec // Mật khẩu giả của test.
@@ -478,5 +479,33 @@ func TestLoginButtonKeepsPlaceWhileBusy(t *testing.T) {
 	after, ok := tt.AccessByRole(ui.RoleButton, "Đang đăng nhập…")
 	if !ok || !after.Disabled || after.Bounds != before.Bounds {
 		t.Errorf("nút khi đang gửi: %+v, trước đó ở %v", after, before.Bounds)
+	}
+}
+
+// Đăng xuất ở hộp đăng nhập lại bỏ nội dung đang nhập mà không hỏi thêm, nên hộp phải nói trước.
+func TestLogoutOverUnsavedSaysSo(t *testing.T) {
+	const said = "Đăng xuất sẽ bỏ nội dung chưa lưu."
+	for _, dirty := range []bool{true, false} {
+		f := newFake()
+		tt := uitest.New(t, View(Options{API: f, Session: f.Session}, func() {
+			unsaved.Host(f.Session)
+			ui.Text("Danh sách món")
+			question := ui.NewSignal(unsaved.Question{})
+			if dirty {
+				question = ui.NewSignal(unsaved.Question{Title: "Bỏ thay đổi của Trà?"})
+			}
+			unsaved.Declare(question.Get)
+		}))
+		signIn(t, tt, "lan", password)
+		uitest.WaitText(t, tt, "Danh sách món")
+		f.SetMinDesktopVersion("0.2.0")
+		tt.Advance(checkEvery)
+		expire(t, tt, f)
+		uitest.WaitText(t, tt, "Cần cập nhật ứng dụng")
+		if got := tt.HasText(said); got != dirty {
+			t.Errorf("chưa lưu = %v mà có lời báo = %v", dirty, got)
+		}
+		uitest.Click(t, tt, "Đăng xuất")
+		uitest.WaitFor(t, tt, "đăng xuất", func() bool { return f.Session.Staff.Peek() == nil })
 	}
 }

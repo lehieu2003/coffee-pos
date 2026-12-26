@@ -14,8 +14,10 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/login"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/menu"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/shell"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/staff"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 const (
@@ -44,6 +46,10 @@ type app struct {
 	configPath, version string
 	secrets             backend.SecretStore
 	backend             *ui.Signal[*backend.Backend]
+	// window là cửa sổ đang hiện view, nil trước khi view được dựng.
+	window *ui.Context
+	// leaving là người dùng vừa đồng ý bỏ nội dung chưa lưu, nên lần đóng kế tiếp không hỏi nữa.
+	leaving bool
 }
 
 func newApp(defaultURL, configPath string, secrets backend.SecretStore, version string) (*app, error) {
@@ -82,8 +88,29 @@ func (a *app) setServer(url string) error {
 	return nil
 }
 
+// closing chạy khi cửa sổ sắp đóng, kể cả vì thoát app. Có nội dung chưa lưu thì prevent giữ cửa sổ lại, và again đóng
+// lại lần nữa sau khi người dùng đồng ý bỏ.
+func (a *app) closing(prevent, again func()) {
+	if a.leaving {
+		a.leaving = false
+		return
+	}
+	if a.window == nil || !unsaved.Pending(a.window) {
+		return
+	}
+	prevent()
+	// Post để hộp hỏi được mở như từ một handler, sau khi MyGo xử lý xong lần đóng này.
+	a.window.Post(func() {
+		unsaved.Ask(a.window, func() {
+			a.leaving = true
+			again()
+		})
+	})
+}
+
 func (a *app) view() {
-	look.Theme(ui.Current())
+	a.window = ui.Current()
+	look.Theme(a.window)
 	ui.DynamicOn(a.backend.Get, func(b *backend.Backend) {
 		login.View(login.Options{
 			API: b, Session: b.Session, Restore: b.Restore,
@@ -96,6 +123,7 @@ func (a *app) view() {
 // binding, để đổi vai trò có hiệu lực mà không phải dựng lại màn đang mở.
 func screens(api backend.API, session *backend.Session) []shell.Screen {
 	return []shell.Screen{
+		{ID: "menu", Title: "Menu", Permission: string(client.PermissionMenuRead), Icon: icon.Coffee, View: menu.View(api, session)},
 		{ID: "staff", Title: "Nhân viên", Permission: string(client.PermissionStaffManage), Icon: icon.Users, View: staff.View(api, session)},
 	}
 }
@@ -110,7 +138,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		mygo.NewWindow(mygo.WindowOptions{
+		w := mygo.NewWindow(mygo.WindowOptions{
 			Title:     "Coffee POS",
 			Width:     windowWidth,
 			Height:    windowHeight,
@@ -118,6 +146,21 @@ func main() {
 			MinHeight: 720,
 			StateKey:  "main",
 			Content:   ui.View(a.view),
+		})
+		w.OnClose(func(e *mygo.CloseEvent) {
+			a.closing(func() {
+				e.PreventDefault()
+				if w.IsMinimized() {
+					w.Restore()
+				}
+				w.Show()
+			}, func() {
+				if e.Quitting {
+					mygo.App.Quit()
+					return
+				}
+				w.Close()
+			})
 		})
 	})
 	if err := mygo.App.Run(); err != nil {

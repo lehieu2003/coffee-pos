@@ -28,10 +28,18 @@ const (
 
 var ip = netip.MustParseAddr("192.0.2.1")
 
-// cheapHash băm nhanh để test không tốn thời gian. Tham số nằm trong chuỗi băm nên vẫn kiểm tra được.
+// cheapParams băm nhanh để test không tốn thời gian. Tham số nằm trong chuỗi băm nên vẫn kiểm tra được.
+var cheapParams = HashParams{Memory: 64, Time: 1, Threads: 1}
+
+// newHasher tạo bộ băm nhanh, riêng cho một test.
+func newHasher(limit int, wait time.Duration) *Hasher { return NewHasher(cheapParams, limit, wait) }
+
+// newService không dùng bộ băm chung của tiến trình: nó chỉ chờ 5 giây, nên các test sẽ làm nhau hỏng trên máy chậm.
+func newService(pool *pgxpool.Pool) *Service { return NewService(pool, newHasher(4, time.Minute)) }
+
 func cheapHash(t *testing.T, password string) string {
 	t.Helper()
-	hash, err := params{memory: 64, time: 1, threads: 1}.hash(password)
+	hash, err := cheapParams.hash(password)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -111,14 +119,17 @@ func together(n int, fn func(i int) error) map[string]int {
 
 func TestHashPassword(t *testing.T) {
 	t.Parallel()
-	a, err := HashPassword(t.Context(), password)
+	a, err := DefaultHasher().Hash(t.Context(), password)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(a, "$argon2id$v=19$m=65536,t=3,p=2$") {
-		t.Errorf("tham số băm sai: %s", a)
+	// Mã băm giả phải tốn công như mã băm thật.
+	for name, hash := range map[string]string{"mật khẩu": a, "tên không tồn tại": DefaultHasher().dummy} {
+		if !strings.HasPrefix(hash, "$argon2id$v=19$m=65536,t=3,p=2$") {
+			t.Errorf("%s: tham số băm sai: %s", name, hash)
+		}
 	}
-	b, err := HashPassword(t.Context(), password)
+	b, err := DefaultHasher().Hash(t.Context(), password)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,17 +156,17 @@ func TestHashingIsBounded(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	_, err = h.hash(t.Context(), password)
+	_, err = h.Hash(t.Context(), password)
 	wantCode(t, err, apierr.CodeUnavailable)
 
 	canceled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := h.hash(canceled, password); !errors.Is(err, context.Canceled) {
+	if _, err := h.Hash(canceled, password); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v, cần dừng theo context", err)
 	}
 
 	release()
-	if _, err := h.hash(t.Context(), password); err != nil {
+	if _, err := h.Hash(t.Context(), password); err != nil {
 		t.Errorf("có chỗ trống mà vẫn lỗi: %v", err)
 	}
 }
@@ -185,7 +196,7 @@ func TestLoginAndAuthenticate(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	id := addUser(t, pool, "Lan", "manager", "barista")
-	s := NewService(pool)
+	s := newService(pool)
 
 	got, err := s.Login(t.Context(), "LAN", password, ip)
 	if err != nil {
@@ -223,7 +234,7 @@ func TestEveryFailedLoginHashes(t *testing.T) {
 	addUser(t, pool, "lan")
 	addUser(t, pool, "khoa")
 	exec(t, pool, "UPDATE users SET active = false WHERE username = 'khoa'")
-	s := NewService(pool)
+	s := newService(pool)
 	s.hasher = newHasher(1, 10*time.Millisecond)
 	names := []string{"lan", "khoa", "khong-co"}
 
@@ -253,7 +264,7 @@ func TestConcurrentWrongLoginsAreLimited(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
-	services := []*Service{NewService(pool), NewService(pool)}
+	services := []*Service{newService(pool), newService(pool)}
 	for _, s := range services {
 		s.ips.wait = time.Minute
 	}
@@ -273,7 +284,7 @@ func TestConcurrentCorrectLoginsAllSucceed(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
-	s := NewService(pool)
+	s := newService(pool)
 	s.ips.wait = time.Minute
 
 	counts := together(20, func(int) error {
@@ -292,7 +303,7 @@ func TestOldAttemptsDoNotCount(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
-	s := NewService(pool)
+	s := newService(pool)
 	exec(t, pool, `INSERT INTO login_attempts (kind, username, ip, created_at)
 		SELECT 'login', 'lan', $1, now() - interval '16 minutes' FROM generate_series(1, 9)`, ip)
 
@@ -305,7 +316,7 @@ func TestChangePasswordLimitedAcrossIPs(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
-	s := NewService(pool)
+	s := newService(pool)
 	login, err := s.Login(t.Context(), "lan", password, ip)
 	if err != nil {
 		t.Fatal(err)
@@ -328,7 +339,7 @@ func TestRevokeSessions(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	lan, minh := addUser(t, pool, "lan"), addUser(t, pool, "minh")
-	s := NewService(pool)
+	s := newService(pool)
 	for _, name := range []string{"lan", "lan", "minh"} {
 		if _, err := s.Login(t.Context(), name, password, ip); err != nil {
 			t.Fatal(err)
@@ -371,7 +382,7 @@ func TestLoginReturnsCurrentRoles(t *testing.T) {
 	}
 	done := make(chan outcome, 1)
 	go func() {
-		result, err := NewService(pool).Login(t.Context(), "lan", password, ip)
+		result, err := newService(pool).Login(t.Context(), "lan", password, ip)
 		done <- outcome{result, err}
 	}()
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
@@ -457,10 +468,10 @@ func TestCreateManager(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 
-	if err := CreateManager(t.Context(), pool, " quanly ", " Chị Lan ", password); err != nil {
+	if err := createManager(t.Context(), pool, newHasher(1, time.Minute), " quanly ", " Chị Lan ", password); err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(pool)
+	s := newService(pool)
 	got, err := s.Login(t.Context(), "quanly", password, ip)
 	if err != nil {
 		t.Fatal(err)
@@ -469,7 +480,7 @@ func TestCreateManager(t *testing.T) {
 		t.Errorf("principal = %+v", p)
 	}
 
-	if err := CreateManager(t.Context(), pool, "QuanLy", "Khác", "mật-khẩu-khác"); err == nil {
+	if err := createManager(t.Context(), pool, newHasher(1, time.Minute), "QuanLy", "Khác", "mật-khẩu-khác"); err == nil {
 		t.Error("tên đã có thì phải báo lỗi")
 	}
 	if _, err := s.Login(t.Context(), "quanly", password, ip); err != nil {
@@ -505,7 +516,7 @@ func TestCreateManagerRejectsInvalidInput(t *testing.T) {
 		"không phải UTF-8":   {"lan", "Lan", "0123456789\xff"},
 	}
 	for name, in := range tests {
-		if err := CreateManager(t.Context(), pool, in[0], in[1], in[2]); err == nil {
+		if err := createManager(t.Context(), pool, newHasher(1, time.Minute), in[0], in[1], in[2]); err == nil {
 			t.Errorf("%s: cần lỗi", name)
 		}
 	}

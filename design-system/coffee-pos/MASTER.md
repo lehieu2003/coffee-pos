@@ -11,7 +11,7 @@ Không dùng từ kết quả của skill: bố cục landing page, nền đen n
 
 1. Người dùng đang đứng, vội, và dùng một tay. Việc hay làm phải xong trong ít lần chạm nhất.
 2. Mỗi màn có đúng một nút chính. Nút khác dùng kiểu phụ. Khung chi tiết đang mở thì nút chính là "Lưu", và nút ở đầu màn hình chuyển sang kiểu phụ.
-3. Màu nhấn chỉ dành cho nút chính, mục đang chọn và focus. Không tô màu để trang trí.
+3. Màu nhấn chỉ dành cho nút chính, mục đang chọn và focus. Không tô màu để trang trí. Ngoại lệ: `look.Switch` dùng màu nhấn khi đang bật, vì bật cũng là "đang chọn"; hình công tắc vẫn đổi chỗ nên không chỉ dựa vào màu.
 4. Trạng thái luôn có chữ hoặc biểu tượng, không chỉ dựa vào màu.
 5. Không viết câu giải thích giao diện. Nhãn phải tự rõ.
 
@@ -74,14 +74,18 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
   | `ui.Select`, `ui.SelectNamed` | `look.Select` |
   | `ToastAction`, `Toast` có `Action` | `c.Toast` chỉ có chữ; cần nút thì đặt `look.Notice` và một nút trong màn hình |
   | `ui.MultiSelect`, `ui.Combobox` | `ui.SelectBaseMultiple`, `ui.ComboboxBase` với `look.Option` cho từng lựa chọn |
-- **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên.
-- **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Đang có nội dung chưa lưu thì hỏi trước khi đóng. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc đăng xuất khi app đã quá cũ.
+- **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên. Enter trong ô một dòng là "Lưu". Không sửa gì thì "Lưu" chỉ đóng form, không gửi. Ô nhận focus thì nhãn của nó cũng phải nhìn thấy; `look.Field` tự cuộn.
+- **Giá tiền:** đọc bằng `money.Parse`, rời ô thì viết lại thành `35.000`. Giá từ 1đ đến 999đ bị chặn vì gần như luôn là gõ thiếu ba số 0; 0đ thì được.
+- **Cách gọi:** món, size và danh mục là "Ngừng bán"; nhóm và tùy chọn là "Ngừng dùng".
+- **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc đăng xuất khi app đã quá cũ.
 - **Hộp xác nhận:** `look.Confirm`. Tiêu đề là câu hỏi có tên đối tượng ("Khóa tài khoản Lan?"), nội dung nói điều sẽ xảy ra. Có "Hủy" và một nút hành động; Esc là "Hủy". Đang gửi thì cả hai nút khóa và Esc không đóng. Lỗi hiện trong hộp.
+- **Nội dung chưa lưu:** mọi lối rời đi đều hỏi trước: đóng form, chọn mục khác, đổi màn, đăng xuất, đóng cửa sổ, thoát app. Màn hình khai báo bằng `unsaved.Declare` và hỏi bằng `unsaved.Ask`, không tự dựng hộp hỏi. Tiêu đề có tên đối tượng ("Bỏ thay đổi của Bạc xỉu?"), nút là "Bỏ thay đổi". Hộp đăng nhập lại không hỏi thêm, nên ghi sẵn cạnh "Đăng xuất" là nội dung sẽ mất.
 - **Việc nguy hiểm:** mở bằng `look.DangerOutline` (chữ và viền màu nguy hiểm, nền trong suốt), cách xa nút chính, rồi hỏi lại bằng `look.Confirm` với `Dangerous`. Focus nằm sẵn ở "Hủy". Nút nền đặc màu nguy hiểm chỉ có trong hộp đó và ghi đúng việc ("Khóa tài khoản", không phải "OK").
-- **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm.
+- **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm. Thiếu chỗ thì xuống dòng.
+- **Thông báo ngắn:** `c.Toast` hoặc `c.AddToast`, hiện ở giữa mép trên. Mép dưới có "Lưu" và "Thử lại" nên không đặt ở đó; chỗ đặt nằm trong `shell`.
 - **Mật khẩu:** có nút hiện/ẩn, dán được.
 
-Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
+Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Switch`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
 
 ## 7. Trạng thái và chuyển động
 
@@ -92,7 +96,8 @@ Mỗi màn phải có đủ: đang tải, trống, lỗi, mất mạng, bình th
 - Trống: một câu và một nút, như "Chưa có nhân viên" cùng "Thêm nhân viên".
 - Mất mạng: báo ở chỗ giữ sẵn (dưới thanh bên, hoặc dưới nút đăng nhập), không chèn dải báo làm xô nội dung.
 - Lỗi tải: nói lý do và có "Thử lại". Dữ liệu cũ đã có thì giữ lại.
-- Thành công: thông báo ngắn 3–5 giây, không lấy focus.
+- Thành công: thông báo ngắn 3–5 giây, không lấy focus. Lỗi của việc không có form, như công tắc "Hết hàng", hiện 8 giây.
+- Danh sách có thể đã cũ: nói ngay dưới danh sách kèm "Thử lại", và tự tải lại.
 - Chuyển động 120–200 ms, chỉ để cho biết cái gì vừa đổi. Tôn trọng cài đặt giảm chuyển động. Không bao giờ chặn thao tác để chờ hiệu ứng.
 
 ## 8. Kiểm tra trước khi mở PR

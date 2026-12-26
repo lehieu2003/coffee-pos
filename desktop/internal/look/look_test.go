@@ -55,6 +55,12 @@ func TestContrast(t *testing.T) {
 		{"chữ trên hàng đang chọn", p.Text, look.AccentTint, text},
 		{"mục đang chọn khi nhấn", p.Accent, p.SurfacePressed, text},
 		{"chú thích", p.InverseText, p.Inverse, text},
+		{"chữ của hàng đang chọn", p.Text, look.AccentTint, text},
+		{"chữ phụ của hàng đang chọn", p.TextMuted, look.AccentTint, text},
+		{"công tắc tắt trên hàng đang chọn", look.FieldBorder, look.AccentTint, graphic},
+		{"công tắc bật trên hàng đang chọn", p.Accent, look.AccentTint, graphic},
+		{"núm công tắc tắt", p.Background, look.FieldBorder, graphic},
+		{"núm công tắc bật", p.Background, p.Accent, graphic},
 	}
 	for name, bg := range surfaces {
 		pairs = append(pairs, pair{"chữ trên " + name, p.Text, bg, text}, pair{"chữ phụ trên " + name, p.TextMuted, bg, text})

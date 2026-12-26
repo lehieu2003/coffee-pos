@@ -16,6 +16,9 @@ var (
 		s.Invalid(s.BorderColor(s.Palette.Danger)))
 	selectPanel = s.Of(s.Padding(Space4), s.Radius(Radius), s.Overflow(s.Scroll), s.Background(s.Palette.Background),
 		s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.Shadow(s.BoxShadow{Y: 6, Blur: 20, Color: s.RGBA(0, 0, 0, 0.2)}))
+	switchBox    = s.Of(s.Width(Touch), s.Height(Touch), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(Radius))
+	switchTrack  = s.Of(s.Width(Touch), s.Height(Space24), s.Padding(Space4), s.Align(s.Center), s.Radius(RadiusLarge), s.Background(FieldBorder))
+	switchKnob   = s.Of(s.Width(Space16), s.Height(Space16), s.Radius(Space8), s.Background(s.Palette.Background))
 	selectOption = s.Of(Option, s.NoShrink(true), s.Radius(Radius), s.Checked(s.TextColor(s.Palette.Accent)), s.Focused(s.Background(s.Palette.SurfaceHover)))
 )
 
@@ -117,4 +120,15 @@ func Select[T comparable](label string, selected *ui.Signal[T], failure *ui.Sign
 		return trigger
 	})
 	return trigger
+}
+
+// Switch là công tắc có tác dụng ngay khi bấm; lựa chọn chờ bấm "Lưu" thì dùng ui.Checkbox. label dành cho trình đọc
+// màn hình, nên đặt cạnh chữ nói rõ trạng thái. Bắt lần bấm của người dùng bằng OnChange.
+// Dùng thay ui.Switch, có rãnh lúc tắt không đủ 3:1.
+func Switch[V s.StringValue](on *ui.Signal[bool], label V) ui.Element {
+	return ui.SwitchBase(on).Label(label).Style(switchBox).Children(func() {
+		ui.Row().Style(switchTrack, s.When(on, s.Background(s.Palette.Accent), s.Justify(s.End))).Children(func() {
+			ui.Box().Style(switchKnob)
+		})
+	})
 }

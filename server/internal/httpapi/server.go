@@ -30,18 +30,22 @@ var _ StrictServerInterface = handlers{}
 
 // New tạo handler cho toàn bộ API, cùng /healthz và /readyz. Nó panic khi hợp đồng có operation chưa rõ quyền.
 func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handler {
+	return newHandler(pool, cfg, logger, auth.DefaultHasher())
+}
+
+func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hasher *auth.Hasher) http.Handler {
 	spec, err := GetSpec()
 	if err != nil {
 		panic(fmt.Sprintf("hợp đồng nhúng trong server bị hỏng: %v", err))
 	}
-	service := auth.NewService(pool)
+	service := auth.NewService(pool, hasher)
 	fail := errorWriter{logger}
 	routes := &router{mux: http.NewServeMux(), spec: spec, auth: service, fail: fail}
 
 	api := NewStrictHandlerWithOptions(handlers{
 		metaHandlers:  metaHandlers{minDesktopVersion: cfg.MinDesktopVersion},
 		authHandlers:  authHandlers{service},
-		staffHandlers: newStaffHandlers(pool),
+		staffHandlers: newStaffHandlers(pool, hasher),
 		menuHandlers:  newMenuHandlers(pool),
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
 	HandlerWithOptions(api, StdHTTPServerOptions{BaseRouter: routes, ErrorHandlerFunc: fail.requestError})

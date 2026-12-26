@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/staff"
 )
 
@@ -12,7 +13,9 @@ type staffHandlers struct {
 	service *staff.Service
 }
 
-func newStaffHandlers(pool *pgxpool.Pool) staffHandlers { return staffHandlers{staff.NewService(pool)} }
+func newStaffHandlers(pool *pgxpool.Pool, hasher *auth.Hasher) staffHandlers {
+	return staffHandlers{staff.NewService(pool, hasher)}
+}
 
 func (h staffHandlers) ListStaff(ctx context.Context, _ ListStaffRequestObject) (ListStaffResponseObject, error) {
 	list, err := h.service.List(ctx)

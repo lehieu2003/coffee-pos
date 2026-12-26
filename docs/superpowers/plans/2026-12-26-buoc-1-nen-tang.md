@@ -291,13 +291,13 @@ Giá trị đã chốt:
 - Test: `desktop/internal/screens/staff/staff_test.go`
 
 **Interfaces:**
-- Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen{ID, Title, Permission string; Icon *ui.SVG; View func()}`, các thành phần của `look`, `icon`, `uitest`.
+- Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen{ID, Title, Permission string; Icon *ui.SVG; View func()}`, các thành phần của `look`, `icon`, `uitest`; `unsaved.Declare(func() unsaved.Question)` và `unsaved.Ask(c *ui.Context, next func())`, với `unsaved.Question{Title, Message, Action string}` (Task 9 làm).
 - Produces: `staff.View(api backend.API, session *backend.Session) func()`. Màn cần phiên để biết tài khoản nào là của chính mình.
 
 - [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
-- [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`.
+- [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`; `TestUnsavedAsks` (đang sửa dở thì chọn người khác, đổi màn và đăng xuất đều hỏi; dựng trong `shell.View`).
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`; lưu xong thì cập nhật bảng bằng kết quả server trả về, rồi tải lại danh sách bằng một `Run` khác: gộp vào cùng `call` thì tải lại lỗi sẽ bị báo thành lưu lỗi. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`. Form khai báo nội dung chưa lưu bằng `unsaved.Declare`, và "Đóng", "Hủy", chọn người khác đi qua `unsaved.Ask`, không dựng hộp hỏi riêng. Lưu xong thì cập nhật bảng bằng kết quả server trả về, rồi tải lại danh sách bằng một `Run` khác: gộp vào cùng `call` thì tải lại lỗi sẽ bị báo thành lưu lỗi. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 
@@ -314,8 +314,9 @@ Giá trị đã chốt:
 
 - [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:**
-  - `TestParse`: `35000`, `35.000`, `35,000`, `35.000đ` → 35000. `35.5`, `-1`, `abc`, rỗng, `100.000.001` → lỗi.
+  - `TestParse`: `35000`, `35.000`, `35,000`, `35 000`, `35k`, `35.000đ`, `35.000 VND` → 35000. `35.5`, `3.5k`, `35.000,00`, `-1`, `abc`, rỗng, `100.000.001` → lỗi.
   - `TestCreateProduct`: "Bạc xỉu", M 35.000, L 45.000, `Fake` nhận đúng số nguyên.
+  - `TestTinyPriceIsRefused`: `35` báo ngay dưới ô và không gửi; `0` thì gửi được.
   - `TestInvalidPriceStaysInForm`: lỗi hiện ở ô giá và không gửi yêu cầu.
   - `TestVersionConflict`: hiện "Món này vừa được người khác sửa", nội dung đang nhập còn nguyên, có nút "Tải bản mới".
   - `TestSessionExpiryKeepsForm`: phiên hết hạn lúc đang lưu; đăng nhập lại thì yêu cầu lưu tự gửi lại đúng một lần, form còn nội dung và lưu được, không có hộp thoại nào đè lên hộp đăng nhập lại.
