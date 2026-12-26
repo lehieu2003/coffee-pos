@@ -142,7 +142,7 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
 - [ ] **Step 2: Chạy** `cd server && go test ./internal/db ./internal/config`, mong đợi FAIL.
 - [ ] **Step 3: Viết migration và các hàm trên.** goose nhúng file bằng `embed`, dùng khóa của PostgreSQL để hai tiến trình không migrate cùng lúc.
 - [ ] **Step 4: Chạy lại**, mong đợi PASS với `-race`.
-- [ ] **Step 5: Thêm CI** kiểm tra nâng cấp: migrate bằng code của `main`, rồi bằng code của PR; sau đó chạy `coffee-server serve` của `main` trên schema mới và `/readyz` phải trả 200, để chắc chắn quay lại bản trước được. Mỗi phần bỏ qua khi `main` chưa có lệnh `migrate` hoặc `serve`. CI báo lỗi khi PR sửa file migration đã có trên `main`.
+- [ ] **Step 5: Thêm CI** kiểm tra nâng cấp: migrate bằng code của `main`, rồi bằng code của PR. Để chắc chắn quay lại bản trước được, trên schema mới chạy tiếp `migrate` của `main`, test `./internal/...` của `main` với migration của PR, và `coffee-server serve` của `main` với `/readyz` phải trả 200. `/readyz` chỉ ping database, nên việc xóa cột bản cũ đang dùng do bước test phát hiện. Mỗi phần bỏ qua khi `main` chưa có lệnh `migrate` hoặc `serve`. CI báo lỗi khi PR sửa file migration đã có trên `main`, hoặc thêm file có tên không khớp `^[0-9]{5}_[a-z0-9_]+\.sql$` hay có số không lớn hơn migration mới nhất.
 - [ ] **Step 6: Commit** `feat(server): add database schema and test harness`
 
 ### Task 4: Đăng nhập và phân quyền (UC-01)
@@ -163,19 +163,20 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
   - `httpapi.APIError{Status int; Code, Message, Field string}`: service trả lỗi này, middleware đổi sang JSON. Lỗi khác trả `internal`, chi tiết chỉ vào log.
   - Lệnh `coffee-server serve` và `coffee-server create-manager --username --display-name`, đọc mật khẩu từ stdin.
 
-Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần băm đồng thời. Mật khẩu 10–128 ký tự. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ. Quá 5 lần sai trong 15 phút theo cặp tên đăng nhập + IP thì trả 429. Đổi mật khẩu sai mật khẩu hiện tại quá 5 lần trong 15 phút cũng trả 429. IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`.
+Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần băm đồng thời. Mật khẩu 10–128 ký tự. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ. Quá 5 lần sai trong 15 phút theo cặp tên đăng nhập + IP thì trả 429. Đổi mật khẩu sai mật khẩu hiện tại quá 5 lần trong 15 phút cũng trả 429. IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`, và được chuẩn hóa bằng `Unmap()` và `WithZone("")` trước khi ghi và đếm.
 
 - [ ] **Step 1: Viết test:**
   - `TestLoginSuccess`: token gọi được `getMe`; database không chứa token gốc.
   - `TestLoginSameErrorForUnknownUser`: sai tên và sai mật khẩu cùng trả 401 `invalid_credentials`; cả hai đều chạy phép băm.
   - `TestLoginThrottled`: lần sai thứ 6 trả 429; IP khác vẫn đăng nhập được.
   - `TestSpoofedForwardedForIgnored`.
+  - `TestLoginIPNormalized`: `::ffff:192.0.2.1` và `192.0.2.1` tính là một IP; IPv6 có zone vẫn ghi và đếm được.
   - `TestInactiveStaffRejectedImmediately`: khóa tài khoản xong, token cũ trả 401.
   - `TestExpiredSession`, `TestLogoutRevokesToken`.
   - `TestChangePasswordRevokesOtherSessions`: phiên hiện tại còn, phiên khác mất.
   - `TestChangePasswordThrottled`: sai mật khẩu hiện tại lần thứ 6 trả 429.
   - `TestEveryOperationEnforcesPermission`: duyệt mọi operation trong OpenAPI với từng vai trò, so với bảng quyền của Task 2; không có token thì 401, thiếu quyền thì 403. So theo method và đường dẫn, vì `GetSpec()` viết hoa chữ đầu của `operationId`.
-  - `TestValidationUsesContract`: `PUT` món thiếu `variants[0].price` trả 400, `field = "variants[0].price"`; giá `35.5` và UUID sai trả 400 dạng JSON `Error`; tên chỉ có khoảng trắng bị từ chối; yêu cầu sai mà không có token vẫn trả 401; đường dẫn lạ (404) và sai method (405) trả JSON `Error`.
+  - `TestValidationUsesContract`: `PUT` món thiếu `variants[0].price` trả 400, `field = "variants[0].price"`; giá `35.5` và UUID sai trả 400 dạng JSON `Error`; tên chỉ có khoảng trắng bị từ chối; chuỗi có U+0000 trả 400, không phải 500; yêu cầu sai mà không có token vẫn trả 401; đường dẫn lạ (404) và sai method (405) trả JSON `Error`.
   - `TestSecretsNotLogged`: log không chứa mật khẩu hoặc token.
   - `TestReadyzFailsWithoutDatabase`: `/healthz` 200, `/readyz` 503.
 - [ ] **Step 2: Chạy** `cd server && go test ./internal/auth ./internal/httpapi`, mong đợi FAIL.
@@ -224,6 +225,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestRemovedVariantIsDeactivated`: size không còn trong `PUT` chuyển `active = false`, ID giữ nguyên.
   - `TestVariantOfOtherProductRejected`: gửi ID size của món khác trả 400, `field = "variants[0].id"`; tương tự `modifiers[0].id` với nhóm.
   - `TestDuplicateChildNames`: hai size hoặc hai tùy chọn trùng tên trong một yêu cầu trả 409 `duplicate_name`, `field` là `variants[1].name` hoặc `modifiers[1].name`.
+  - `TestSwapChildNames`: một `PUT` đổi chéo tên hai size thì lưu được, ID giữ nguyên.
   - `TestInactiveChildReused`: thêm lại size hoặc tùy chọn đã ngừng dùng, không kèm `id`, thì giữ ID cũ với giá mới; tên của món, danh mục, nhóm ngừng dùng thì trả 409 và `message` nói mục đó đang ngừng dùng.
   - `TestModifierGroupOrderKept`: `modifier_group_ids` đọc lại đúng thứ tự đã gửi; ID trùng trả 400, `field = "modifier_group_ids"`.
   - `TestGroupNeedsEnoughModifiers`: nhóm đang dùng có ít tùy chọn đang dùng hơn `min_select` trả 400, `field = "min_select"`.
@@ -232,7 +234,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestBaristaTogglesSoldOut`: barista tắt được món nhưng `updateProduct` trả 403.
   - `TestPriceChangeAudited`: nhật ký có giá cũ và mới.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết code.** `NameKey`: NFC, gộp khoảng trắng, chữ thường. `PUT` thay cả món trong một transaction. Đổi `sold_out` không tăng `version`, để barista không làm hỏng form quản lý đang sửa. `getMenu` dùng số truy vấn cố định, không theo số món.
+- [ ] **Step 3: Viết code.** `NameKey`: NFC, gộp khoảng trắng, chữ thường. `PUT` thay cả món trong một transaction: chạy `SET CONSTRAINTS ... DEFERRED` trước khi sửa size, tùy chọn hoặc thứ tự nhóm, sửa xong thì chạy với `IMMEDIATE` để lỗi trùng tên hiện ra trước khi commit. Đổi `sold_out` không tăng `version`, để barista không làm hỏng form quản lý đang sửa. `getMenu` dùng số truy vấn cố định, không theo số món.
 - [ ] **Step 4: Chạy lại** với `-race`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(server): add menu management`
 

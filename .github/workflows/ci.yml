@@ -33,7 +33,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       # Chạy ở đây vì job này không bao giờ bị bộ lọc bỏ qua.
-      - run: make test-changed-parts
+      - run: make test-scripts
       - id: filter
         env:
           # PR được checkout ở commit merge, nên cha thứ nhất là nhánh đích.
@@ -90,6 +90,24 @@ jobs:
           cache-dependency-path: server/go.*
       - run: make check MODULES=server
 
+  # Không sửa migration đã merge, và bản server trước vẫn chạy được trên schema mới.
+  migrations:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Commit merge của PR và cha thứ nhất của nó, là nhánh đích.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache-dependency-path: server/go.*
+      - run: make migrations-check BASE='HEAD^1'
+
   desktop:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
@@ -133,7 +151,7 @@ jobs:
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, desktop, desktop-build]
+    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
