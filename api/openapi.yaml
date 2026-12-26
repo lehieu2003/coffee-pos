@@ -7,8 +7,12 @@ info:
 
     - Thời gian là UTC theo RFC 3339. Tiền là số nguyên VND.
     - Mọi phản hồi 4xx và 5xx của API dùng schema `Error`. Proxy phía trước server có thể trả lỗi không phải JSON.
+    - App phải xử lý được trạng thái không khai báo ở từng operation, như 413 `payload_too_large`, 501 `not_implemented`
+      và 503 `unavailable`: đọc theo schema `Error` nếu được, không thì coi là lỗi chung.
     - `x-permission` là quyền cần có. Operation có `bearerAuth` mà không có `x-permission` chỉ cần đăng nhập.
-    - Server cắt khoảng trắng ở hai đầu tên trước khi kiểm tra độ dài. Độ dài tính theo ký tự Unicode, không theo byte.
+    - Server cắt khoảng trắng ở hai đầu tên và tên đăng nhập trước khi kiểm tra, không cắt mật khẩu.
+      Độ dài tính theo ký tự Unicode, không theo byte.
+    - Tên trùng được so không phân biệt hoa thường, khoảng trắng thừa và dạng Unicode.
     - Trường không có trong hợp đồng bị bỏ qua.
     - Danh sách rỗng là `[]`, không phải `null`.
 servers:
@@ -130,6 +134,12 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: "`too_many_attempts`: nhập sai mật khẩu hiện tại quá nhiều lần, thử lại sau."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '500':
           $ref: '#/components/responses/Internal'
   /v1/staff:
@@ -263,7 +273,11 @@ paths:
       description: |
         Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
         Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
-        Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; nhóm tùy chọn xếp theo `name`.
+        Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+        `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+
+        Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+        nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
       x-permission: menu.read
       parameters:
         - name: include_inactive
@@ -313,7 +327,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: "`duplicate_name` với `field` là `name`: danh mục trùng tên."
+          description: "`duplicate_name` với `field` là `name`: danh mục trùng tên, kể cả với danh mục ngừng dùng; khi đó `message` nói rõ danh mục kia đang ngừng dùng."
           content:
             application/json:
               schema:
@@ -329,6 +343,7 @@ paths:
       summary: Sửa danh mục
       description: |
         Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
       x-permission: menu.manage
       requestBody:
         required: true
@@ -352,7 +367,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: "`duplicate_name` với `field` là `name`: danh mục trùng tên. `version_conflict`: người khác đã sửa trước; tải lại rồi sửa tiếp."
+          description: "`duplicate_name` như `createCategory`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
           content:
             application/json:
               schema:
@@ -365,8 +380,10 @@ paths:
       tags: [menu]
       summary: Thêm món cùng size và giá
       description: |
-        Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-        `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+        - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+        - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+        - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+        - Phản hồi có cả size và nhóm ngừng dùng.
       x-permission: menu.manage
       requestBody:
         required: true
@@ -388,7 +405,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: "`duplicate_name` với `field` là `name`: danh mục đã có món cùng tên."
+          description: "`duplicate_name` với `field` là `name` khi danh mục đã có món cùng tên, kể cả món ngừng dùng (`message` nói rõ món kia đang ngừng dùng), hoặc `variants[i].name` khi hai size trong yêu cầu trùng tên."
           content:
             application/json:
               schema:
@@ -404,12 +421,16 @@ paths:
       summary: Sửa món cùng size và giá
       description: |
         Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 
         - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-        - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-        - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+        - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+        - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+        - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+        - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
         - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
         - `sold_out` không đổi; dùng `setProductAvailability`.
+        - Phản hồi có cả size và nhóm ngừng dùng.
       x-permission: menu.manage
       requestBody:
         required: true
@@ -433,7 +454,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: "`duplicate_name` với `field` là `name`: danh mục đã có món cùng tên. `version_conflict`: người khác đã sửa trước; tải lại rồi sửa tiếp."
+          description: "`duplicate_name` như `createProduct`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
           content:
             application/json:
               schema:
@@ -448,7 +469,8 @@ paths:
       tags: [menu]
       summary: Đánh dấu món hết hàng hoặc còn hàng
       description: |
-        Không đổi `version`.
+        Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+        bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
       x-permission: menu.availability
       requestBody:
         required: true
@@ -479,7 +501,11 @@ paths:
       tags: [menu]
       summary: Thêm nhóm tùy chọn
       description: |
-        Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+        Đường, đá và topping đều là nhóm.
+
+        - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+        - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+        - Phản hồi có cả tùy chọn ngừng dùng.
       x-permission: menu.manage
       requestBody:
         required: true
@@ -501,7 +527,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '409':
-          description: "`duplicate_name` với `field` là `name` khi nhóm trùng tên, hoặc `modifiers[i].name` khi tùy chọn trùng tên trong nhóm."
+          description: "`duplicate_name` với `field` là `name` khi nhóm trùng tên, kể cả với nhóm ngừng dùng (`message` nói rõ nhóm kia đang ngừng dùng), hoặc `modifiers[i].name` khi hai tùy chọn trong yêu cầu trùng tên."
           content:
             application/json:
               schema:
@@ -517,12 +543,16 @@ paths:
       summary: Sửa nhóm tùy chọn
       description: |
         Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 
         - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-        - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-        - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-        - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+        - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+        - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+        - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+        - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+        - Kiểm tra `min_select` như khi thêm nhóm.
         - `sold_out` không đổi; dùng `setModifierAvailability`.
+        - Phản hồi có cả tùy chọn ngừng dùng.
       x-permission: menu.manage
       requestBody:
         required: true
@@ -546,7 +576,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: "`duplicate_name` với `field` là `name` khi nhóm trùng tên, hoặc `modifiers[i].name` khi tùy chọn trùng tên trong nhóm. `version_conflict`: người khác đã sửa trước; tải lại rồi sửa tiếp."
+          description: "`duplicate_name` như `createModifierGroup`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
           content:
             application/json:
               schema:
@@ -561,7 +591,7 @@ paths:
       tags: [menu]
       summary: Đánh dấu tùy chọn hết hàng hoặc còn hàng
       description: |
-        Không đổi `version` của nhóm.
+        Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
       x-permission: menu.availability
       requestBody:
         required: true
@@ -650,6 +680,9 @@ components:
         - version_conflict
         - last_manager
         - internal
+        - payload_too_large
+        - not_implemented
+        - unavailable
     Error:
       type: object
       required: [code, message, request_id]
@@ -661,7 +694,7 @@ components:
           description: Thông báo tiếng Việt cho người dùng.
         field:
           type: string
-          description: Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[1].price`. Chỉ số bắt đầu từ 0.
+          description: Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
         request_id:
           type: string
           description: Mã để tra log.
@@ -680,7 +713,7 @@ components:
     Username:
       type: string
       description: Không phân biệt hoa thường.
-      minLength: 3
+      minLength: 2
       maxLength: 50
       pattern: '^[A-Za-z0-9._-]+$'
     NewPassword:
@@ -732,7 +765,7 @@ components:
       properties:
         username:
           type: string
-          description: Chỉ giới hạn độ dài, để tên không tồn tại trả `invalid_credentials`.
+          description: Cắt khoảng trắng hai đầu và không phân biệt hoa thường, như `createStaff`. Chỉ giới hạn độ dài, để tên không tồn tại trả `invalid_credentials`.
           minLength: 1
           maxLength: 100
         password:
@@ -993,6 +1026,7 @@ components:
           type: array
           minItems: 1
           maxItems: 20
+          description: Giới hạn tính trên số dòng gửi lên, không tính size ngừng dùng đã lưu.
           items:
             $ref: '#/components/schemas/VariantUpdate'
         modifier_group_ids:
@@ -1117,6 +1151,7 @@ components:
         modifiers:
           type: array
           maxItems: 50
+          description: Giới hạn tính trên số dòng gửi lên, không tính tùy chọn ngừng dùng đã lưu.
           items:
             $ref: '#/components/schemas/ModifierUpdate'
     Modifier:

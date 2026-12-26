@@ -25,8 +25,11 @@ const (
 	ErrorCodeInvalidRequest     ErrorCode = "invalid_request"
 	ErrorCodeLastManager        ErrorCode = "last_manager"
 	ErrorCodeNotFound           ErrorCode = "not_found"
+	ErrorCodeNotImplemented     ErrorCode = "not_implemented"
+	ErrorCodePayloadTooLarge    ErrorCode = "payload_too_large"
 	ErrorCodeTooManyAttempts    ErrorCode = "too_many_attempts"
 	ErrorCodeUnauthenticated    ErrorCode = "unauthenticated"
+	ErrorCodeUnavailable        ErrorCode = "unavailable"
 	ErrorCodeVersionConflict    ErrorCode = "version_conflict"
 )
 
@@ -47,9 +50,15 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case ErrorCodeNotFound:
 		return true
+	case ErrorCodeNotImplemented:
+		return true
+	case ErrorCodePayloadTooLarge:
+		return true
 	case ErrorCodeTooManyAttempts:
 		return true
 	case ErrorCodeUnauthenticated:
+		return true
+	case ErrorCodeUnavailable:
 		return true
 	case ErrorCodeVersionConflict:
 		return true
@@ -164,7 +173,7 @@ type Error struct {
 	// Code Mã ổn định để app xử lý. Bản sau có thể thêm mã; app gặp mã lạ thì hiện `message`.
 	Code ErrorCode `json:"code"`
 
-	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[1].price`. Chỉ số bắt đầu từ 0.
+	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
 	Field *string `json:"field,omitempty"`
 
 	// Message Thông báo tiếng Việt cho người dùng.
@@ -182,7 +191,7 @@ type LoginRequest struct {
 	// Password Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
 	Password CurrentPassword `json:"password,omitempty"`
 
-	// Username Chỉ giới hạn độ dài, để tên không tồn tại trả `invalid_credentials`.
+	// Username Cắt khoảng trắng hai đầu và không phân biệt hoa thường, như `createStaff`. Chỉ giới hạn độ dài, để tên không tồn tại trả `invalid_credentials`.
 	Username string `json:"username"`
 }
 
@@ -270,9 +279,11 @@ type ModifierGroupCreate struct {
 // ModifierGroupUpdate defines model for ModifierGroupUpdate.
 type ModifierGroupUpdate struct {
 	// Active `false` là ngừng dùng.
-	Active    bool             `json:"active"`
-	MaxSelect SelectCount      `json:"max_select"`
-	MinSelect SelectCount      `json:"min_select"`
+	Active    bool        `json:"active"`
+	MaxSelect SelectCount `json:"max_select"`
+	MinSelect SelectCount `json:"min_select"`
+
+	// Modifiers Giới hạn tính trên số dòng gửi lên, không tính tùy chọn ngừng dùng đã lưu.
 	Modifiers []ModifierUpdate `json:"modifiers"`
 	Name      Name             `json:"name"`
 
@@ -362,7 +373,9 @@ type ProductUpdate struct {
 	Name             Name                 `json:"name"`
 
 	// Position Thứ tự hiển thị, nhỏ đứng trước. Được phép trùng.
-	Position Position        `json:"position"`
+	Position Position `json:"position"`
+
+	// Variants Giới hạn tính trên số dòng gửi lên, không tính size ngừng dùng đã lưu.
 	Variants []VariantUpdate `json:"variants"`
 
 	// Version Giá trị `version` đã đọc trước khi sửa.
@@ -637,6 +650,7 @@ type ClientInterface interface {
 	// UpdateCategoryWithBody Sửa danh mục
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -646,6 +660,7 @@ type ClientInterface interface {
 	// UpdateCategory Sửa danh mục
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -679,7 +694,11 @@ type ClientInterface interface {
 	//
 	// Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
 	// Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
-	// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; nhóm tùy chọn xếp theo `name`.
+	// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+	// `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+	//
+	// Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+	// nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
 	//
 	// Corresponds with GET /v1/menu (the `GetMenu` operationId).
 	GetMenu(ctx context.Context, params *GetMenuParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -691,7 +710,11 @@ type ClientInterface interface {
 
 	// CreateModifierGroupWithBody Thêm nhóm tùy chọn
 	//
-	// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// Đường, đá và topping đều là nhóm.
+	//
+	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -700,7 +723,11 @@ type ClientInterface interface {
 
 	// CreateModifierGroup Thêm nhóm tùy chọn
 	//
-	// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// Đường, đá và topping đều là nhóm.
+	//
+	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -710,12 +737,16 @@ type ClientInterface interface {
 	// UpdateModifierGroupWithBody Sửa nhóm tùy chọn
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+	// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+	// - Kiểm tra `min_select` như khi thêm nhóm.
 	// - `sold_out` không đổi; dùng `setModifierAvailability`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -725,12 +756,16 @@ type ClientInterface interface {
 	// UpdateModifierGroup Sửa nhóm tùy chọn
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+	// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+	// - Kiểm tra `min_select` như khi thêm nhóm.
 	// - `sold_out` không đổi; dùng `setModifierAvailability`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -739,7 +774,7 @@ type ClientInterface interface {
 
 	// SetModifierAvailabilityWithBody Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	//
-	// Không đổi `version` của nhóm.
+	// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -748,7 +783,7 @@ type ClientInterface interface {
 
 	// SetModifierAvailability Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	//
-	// Không đổi `version` của nhóm.
+	// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -757,8 +792,10 @@ type ClientInterface interface {
 
 	// CreateProductWithBody Thêm món cùng size và giá
 	//
-	// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-	// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+	// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+	// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -767,8 +804,10 @@ type ClientInterface interface {
 
 	// CreateProduct Thêm món cùng size và giá
 	//
-	// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-	// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+	// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+	// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -778,12 +817,16 @@ type ClientInterface interface {
 	// UpdateProductWithBody Sửa món cùng size và giá
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 	//
 	// - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+	// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -793,12 +836,16 @@ type ClientInterface interface {
 	// UpdateProduct Sửa món cùng size và giá
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 	//
 	// - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+	// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -807,7 +854,8 @@ type ClientInterface interface {
 
 	// SetProductAvailabilityWithBody Đánh dấu món hết hàng hoặc còn hàng
 	//
-	// Không đổi `version`.
+	// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+	// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -816,7 +864,8 @@ type ClientInterface interface {
 
 	// SetProductAvailability Đánh dấu món hết hàng hoặc còn hàng
 	//
-	// Không đổi `version`.
+	// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+	// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -971,6 +1020,7 @@ func (c *Client) CreateCategory(ctx context.Context, body CreateCategoryJSONRequ
 // UpdateCategoryWithBody Sửa danh mục
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -990,6 +1040,7 @@ func (c *Client) UpdateCategoryWithBody(ctx context.Context, id ID, contentType 
 // UpdateCategory Sửa danh mục
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1063,7 +1114,11 @@ func (c *Client) ChangeMyPassword(ctx context.Context, body ChangeMyPasswordJSON
 //
 // Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
 // Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
-// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; nhóm tùy chọn xếp theo `name`.
+// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+// `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+//
+// Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+// nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
 //
 // Corresponds with GET /v1/menu (the `GetMenu` operationId).
 func (c *Client) GetMenu(ctx context.Context, params *GetMenuParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1095,7 +1150,11 @@ func (c *Client) GetMeta(ctx context.Context, reqEditors ...RequestEditorFn) (*h
 
 // CreateModifierGroupWithBody Thêm nhóm tùy chọn
 //
-// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// Đường, đá và topping đều là nhóm.
+//
+// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1114,7 +1173,11 @@ func (c *Client) CreateModifierGroupWithBody(ctx context.Context, contentType st
 
 // CreateModifierGroup Thêm nhóm tùy chọn
 //
-// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// Đường, đá và topping đều là nhóm.
+//
+// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1134,12 +1197,16 @@ func (c *Client) CreateModifierGroup(ctx context.Context, body CreateModifierGro
 // UpdateModifierGroupWithBody Sửa nhóm tùy chọn
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+// - Kiểm tra `min_select` như khi thêm nhóm.
 // - `sold_out` không đổi; dùng `setModifierAvailability`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1159,12 +1226,16 @@ func (c *Client) UpdateModifierGroupWithBody(ctx context.Context, id ID, content
 // UpdateModifierGroup Sửa nhóm tùy chọn
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+// - Kiểm tra `min_select` như khi thêm nhóm.
 // - `sold_out` không đổi; dùng `setModifierAvailability`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1183,7 +1254,7 @@ func (c *Client) UpdateModifierGroup(ctx context.Context, id ID, body UpdateModi
 
 // SetModifierAvailabilityWithBody Đánh dấu tùy chọn hết hàng hoặc còn hàng
 //
-// Không đổi `version` của nhóm.
+// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1202,7 +1273,7 @@ func (c *Client) SetModifierAvailabilityWithBody(ctx context.Context, id ID, con
 
 // SetModifierAvailability Đánh dấu tùy chọn hết hàng hoặc còn hàng
 //
-// Không đổi `version` của nhóm.
+// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1221,8 +1292,10 @@ func (c *Client) SetModifierAvailability(ctx context.Context, id ID, body SetMod
 
 // CreateProductWithBody Thêm món cùng size và giá
 //
-// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1241,8 +1314,10 @@ func (c *Client) CreateProductWithBody(ctx context.Context, contentType string, 
 
 // CreateProduct Thêm món cùng size và giá
 //
-// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1262,12 +1337,16 @@ func (c *Client) CreateProduct(ctx context.Context, body CreateProductJSONReques
 // UpdateProductWithBody Sửa món cùng size và giá
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 //
 // - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 // - `sold_out` không đổi; dùng `setProductAvailability`.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1287,12 +1366,16 @@ func (c *Client) UpdateProductWithBody(ctx context.Context, id ID, contentType s
 // UpdateProduct Sửa món cùng size và giá
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 //
 // - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 // - `sold_out` không đổi; dùng `setProductAvailability`.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -1311,7 +1394,8 @@ func (c *Client) UpdateProduct(ctx context.Context, id ID, body UpdateProductJSO
 
 // SetProductAvailabilityWithBody Đánh dấu món hết hàng hoặc còn hàng
 //
-// Không đổi `version`.
+// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -1330,7 +1414,8 @@ func (c *Client) SetProductAvailabilityWithBody(ctx context.Context, id ID, cont
 
 // SetProductAvailability Đánh dấu món hết hàng hoặc còn hàng
 //
-// Không đổi `version`.
+// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2291,6 +2376,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateCategoryWithBodyWithResponse Sửa danh mục
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2300,6 +2386,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateCategoryWithResponse Sửa danh mục
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2335,7 +2422,11 @@ type ClientWithResponsesInterface interface {
 	//
 	// Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
 	// Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
-	// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; nhóm tùy chọn xếp theo `name`.
+	// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+	// `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+	//
+	// Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+	// nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -2351,7 +2442,11 @@ type ClientWithResponsesInterface interface {
 
 	// CreateModifierGroupWithBodyWithResponse Thêm nhóm tùy chọn
 	//
-	// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// Đường, đá và topping đều là nhóm.
+	//
+	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2360,7 +2455,11 @@ type ClientWithResponsesInterface interface {
 
 	// CreateModifierGroupWithResponse Thêm nhóm tùy chọn
 	//
-	// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// Đường, đá và topping đều là nhóm.
+	//
+	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2370,12 +2469,16 @@ type ClientWithResponsesInterface interface {
 	// UpdateModifierGroupWithBodyWithResponse Sửa nhóm tùy chọn
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+	// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+	// - Kiểm tra `min_select` như khi thêm nhóm.
 	// - `sold_out` không đổi; dùng `setModifierAvailability`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2385,12 +2488,16 @@ type ClientWithResponsesInterface interface {
 	// UpdateModifierGroupWithResponse Sửa nhóm tùy chọn
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 	//
 	// - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-	// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+	// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+	// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+	// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+	// - Kiểm tra `min_select` như khi thêm nhóm.
 	// - `sold_out` không đổi; dùng `setModifierAvailability`.
+	// - Phản hồi có cả tùy chọn ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2399,7 +2506,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetModifierAvailabilityWithBodyWithResponse Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	//
-	// Không đổi `version` của nhóm.
+	// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2408,7 +2515,7 @@ type ClientWithResponsesInterface interface {
 
 	// SetModifierAvailabilityWithResponse Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	//
-	// Không đổi `version` của nhóm.
+	// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2417,8 +2524,10 @@ type ClientWithResponsesInterface interface {
 
 	// CreateProductWithBodyWithResponse Thêm món cùng size và giá
 	//
-	// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-	// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+	// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+	// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2427,8 +2536,10 @@ type ClientWithResponsesInterface interface {
 
 	// CreateProductWithResponse Thêm món cùng size và giá
 	//
-	// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-	// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+	// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+	// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2438,12 +2549,16 @@ type ClientWithResponsesInterface interface {
 	// UpdateProductWithBodyWithResponse Sửa món cùng size và giá
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 	//
 	// - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+	// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2453,12 +2568,16 @@ type ClientWithResponsesInterface interface {
 	// UpdateProductWithResponse Sửa món cùng size và giá
 	//
 	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 	//
 	// - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+	// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+	// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2467,7 +2586,8 @@ type ClientWithResponsesInterface interface {
 
 	// SetProductAvailabilityWithBodyWithResponse Đánh dấu món hết hàng hoặc còn hàng
 	//
-	// Không đổi `version`.
+	// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+	// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2476,7 +2596,8 @@ type ClientWithResponsesInterface interface {
 
 	// SetProductAvailabilityWithResponse Đánh dấu món hết hàng hoặc còn hàng
 	//
-	// Không đổi `version`.
+	// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+	// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -2901,6 +3022,8 @@ type ChangeMyPasswordResponse struct {
 	JSON401 *Unauthenticated
 	// JSON403 the response for an HTTP 403 `application/json` response
 	JSON403 *Forbidden
+	// JSON429 the response for an HTTP 429 `application/json` response
+	JSON429 *Error
 	// JSON500 the response for an HTTP 500 `application/json` response
 	JSON500 *Internal
 }
@@ -2918,6 +3041,11 @@ func (r ChangeMyPasswordResponse) GetJSON401() *Unauthenticated {
 // GetJSON403 returns the response for an HTTP 403 `application/json` response
 func (r ChangeMyPasswordResponse) GetJSON403() *Forbidden {
 	return r.JSON403
+}
+
+// GetJSON429 returns the response for an HTTP 429 `application/json` response
+func (r ChangeMyPasswordResponse) GetJSON429() *Error {
+	return r.JSON429
 }
 
 // GetJSON500 returns the response for an HTTP 500 `application/json` response
@@ -3899,6 +4027,7 @@ func (c *ClientWithResponses) CreateCategoryWithResponse(ctx context.Context, bo
 // UpdateCategoryWithBodyWithResponse Sửa danh mục
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3914,6 +4043,7 @@ func (c *ClientWithResponses) UpdateCategoryWithBodyWithResponse(ctx context.Con
 // UpdateCategoryWithResponse Sửa danh mục
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -3973,7 +4103,11 @@ func (c *ClientWithResponses) ChangeMyPasswordWithResponse(ctx context.Context, 
 //
 // Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
 // Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
-// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; nhóm tùy chọn xếp theo `name`.
+// Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+// `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+//
+// Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+// nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -4001,7 +4135,11 @@ func (c *ClientWithResponses) GetMetaWithResponse(ctx context.Context, reqEditor
 
 // CreateModifierGroupWithBodyWithResponse Thêm nhóm tùy chọn
 //
-// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// Đường, đá và topping đều là nhóm.
+//
+// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4016,7 +4154,11 @@ func (c *ClientWithResponses) CreateModifierGroupWithBodyWithResponse(ctx contex
 
 // CreateModifierGroupWithResponse Thêm nhóm tùy chọn
 //
-// Đường, đá và topping đều là nhóm. `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// Đường, đá và topping đều là nhóm.
+//
+// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4032,12 +4174,16 @@ func (c *ClientWithResponses) CreateModifierGroupWithResponse(ctx context.Contex
 // UpdateModifierGroupWithBodyWithResponse Sửa nhóm tùy chọn
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+// - Kiểm tra `min_select` như khi thêm nhóm.
 // - `sold_out` không đổi; dùng `setModifierAvailability`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4053,12 +4199,16 @@ func (c *ClientWithResponses) UpdateModifierGroupWithBodyWithResponse(ctx contex
 // UpdateModifierGroupWithResponse Sửa nhóm tùy chọn
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
 //
 // - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
-// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request`.
-// - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+// - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+// - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+// - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+// - Kiểm tra `min_select` như khi thêm nhóm.
 // - `sold_out` không đổi; dùng `setModifierAvailability`.
+// - Phản hồi có cả tùy chọn ngừng dùng.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4073,7 +4223,7 @@ func (c *ClientWithResponses) UpdateModifierGroupWithResponse(ctx context.Contex
 
 // SetModifierAvailabilityWithBodyWithResponse Đánh dấu tùy chọn hết hàng hoặc còn hàng
 //
-// Không đổi `version` của nhóm.
+// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4088,7 +4238,7 @@ func (c *ClientWithResponses) SetModifierAvailabilityWithBodyWithResponse(ctx co
 
 // SetModifierAvailabilityWithResponse Đánh dấu tùy chọn hết hàng hoặc còn hàng
 //
-// Không đổi `version` của nhóm.
+// Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4103,8 +4253,10 @@ func (c *ClientWithResponses) SetModifierAvailabilityWithResponse(ctx context.Co
 
 // CreateProductWithBodyWithResponse Thêm món cùng size và giá
 //
-// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4119,8 +4271,10 @@ func (c *ClientWithResponses) CreateProductWithBodyWithResponse(ctx context.Cont
 
 // CreateProductWithResponse Thêm món cùng size và giá
 //
-// Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
-// `category_id` hoặc `modifier_group_ids` không tồn tại cũng là `invalid_request` ở trường đó.
+// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+// - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+// - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4136,12 +4290,16 @@ func (c *ClientWithResponses) CreateProductWithResponse(ctx context.Context, bod
 // UpdateProductWithBodyWithResponse Sửa món cùng size và giá
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 //
 // - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 // - `sold_out` không đổi; dùng `setProductAvailability`.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4157,12 +4315,16 @@ func (c *ClientWithResponses) UpdateProductWithBodyWithResponse(ctx context.Cont
 // UpdateProductWithResponse Sửa món cùng size và giá
 //
 // Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
 //
 // - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
-// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`.
-// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request`.
+// - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+// - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
 // - `sold_out` không đổi; dùng `setProductAvailability`.
+// - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4177,7 +4339,8 @@ func (c *ClientWithResponses) UpdateProductWithResponse(ctx context.Context, id 
 
 // SetProductAvailabilityWithBodyWithResponse Đánh dấu món hết hàng hoặc còn hàng
 //
-// Không đổi `version`.
+// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4192,7 +4355,8 @@ func (c *ClientWithResponses) SetProductAvailabilityWithBodyWithResponse(ctx con
 
 // SetProductAvailabilityWithResponse Đánh dấu món hết hàng hoặc còn hàng
 //
-// Không đổi `version`.
+// Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+// bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -4620,6 +4784,13 @@ func ParseChangeMyPasswordResponse(rsp *http.Response) (*ChangeMyPasswordRespons
 			return nil, err
 		}
 		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON429 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Internal

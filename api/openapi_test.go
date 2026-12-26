@@ -29,7 +29,7 @@ var operations = map[string]operation{
 	"login":                   {"POST /v1/auth/login", public, []string{"400", "401", "429"}},
 	"logout":                  {"POST /v1/auth/logout", signedIn, []string{"401", "403"}},
 	"getMe":                   {"GET /v1/me", signedIn, []string{"401", "403"}},
-	"changeMyPassword":        {"POST /v1/me/password", signedIn, []string{"400", "401", "403"}},
+	"changeMyPassword":        {"POST /v1/me/password", signedIn, []string{"400", "401", "403", "429"}},
 	"listStaff":               {"GET /v1/staff", "staff.manage", []string{"401", "403"}},
 	"createStaff":             {"POST /v1/staff", "staff.manage", []string{"400", "401", "403", "409"}},
 	"updateStaff":             {"PATCH /v1/staff/{id}", "staff.manage", []string{"400", "401", "403", "404", "409"}},
@@ -163,6 +163,7 @@ func TestErrorCodes(t *testing.T) {
 	want := []any{
 		"invalid_request", "unauthenticated", "invalid_credentials", "too_many_attempts", "forbidden",
 		"not_found", "duplicate_name", "version_conflict", "last_manager", "internal",
+		"payload_too_large", "not_implemented", "unavailable",
 	}
 	if !slices.Equal(schema.Value.Enum, want) {
 		t.Errorf("mã lỗi là %v, cần %v", schema.Value.Enum, want)
@@ -232,6 +233,10 @@ func TestRequestsAreBounded(t *testing.T) {
 			if strings.HasSuffix(path, "name") && !strings.HasSuffix(path, "username") &&
 				(s.MinLength != 1 || *s.MaxLength != 100) {
 				t.Errorf("%s: tên phải dài 1–100 ký tự", path)
+			}
+			// Đủ ngắn cho tên như "an", "vy".
+			if path == "createStaff.username" && s.MinLength != 2 {
+				t.Errorf("%s: tối thiểu %d ký tự, cần 2", path, s.MinLength)
 			}
 		})
 	})
