@@ -10,8 +10,10 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/login"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/menu"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/shell"
 )
 
@@ -91,8 +93,10 @@ func (a *app) view() {
 
 // screens là các màn hình của app, theo thứ tự ở thanh bên. Màn hình hỏi quyền bằng session.Can ngay trong
 // binding, để đổi vai trò có hiệu lực mà không phải dựng lại màn đang mở.
-func screens(_ backend.API, _ *backend.Session) []shell.Screen {
-	return nil
+func screens(api backend.API, session *backend.Session) []shell.Screen {
+	return []shell.Screen{
+		{ID: "menu", Title: "Menu", Permission: "menu.read", Icon: icon.Coffee, View: menu.View(api, session)},
+	}
 }
 
 func main() {
