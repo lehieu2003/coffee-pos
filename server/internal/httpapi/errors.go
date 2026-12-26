@@ -9,6 +9,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
+	"github.com/lehieu2003/coffee-pos/server/internal/db"
 )
 
 // APIError là lỗi mà service trả cho người dùng. Lỗi loại khác thành internal, chi tiết chỉ nằm trong log.
@@ -47,6 +48,9 @@ func (e errorWriter) write(w http.ResponseWriter, r *http.Request, err error) {
 		apiErr = errUnavailable
 	case errors.Is(err, context.Canceled):
 		// App đã ngắt kết nối nên không ai đọc phản hồi này.
+		apiErr = errUnavailable
+	case db.IsUnavailable(err):
+		e.logger.ErrorContext(ctx, "không dùng được database", "request_id", audit.RequestIDFrom(ctx), "error", err)
 		apiErr = errUnavailable
 	default:
 		e.logger.ErrorContext(ctx, "lỗi server", "request_id", audit.RequestIDFrom(ctx), "error", err)

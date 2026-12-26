@@ -8,10 +8,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime"
 	"strings"
 	"time"
 
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 )
@@ -29,8 +31,19 @@ type params struct {
 
 var defaultParams = params{memory: 64 * 1024, time: 3, threads: 2}
 
-// passwords dùng chung cho cả tiến trình: tối đa 4 lần băm cùng lúc, tức 256 MiB.
-var passwords = newHasher(4, 5*time.Second)
+// passwords dùng chung cho cả tiến trình.
+var passwords = newHasher(hashLimit(runtime.GOMAXPROCS(0)), 5*time.Second)
+
+var errBusy error = apierr.Error{
+	Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
+	Message: "Máy chủ đang bận, vui lòng thử lại sau ít giây",
+}
+
+// NormalizePassword đưa mật khẩu về Unicode NFC, vì bộ gõ và hệ điều hành khác nhau gửi cùng một chữ có dấu ở
+// các dạng khác nhau. Các hàm băm và kiểm tra đã tự gọi; nơi khác chỉ cần gọi trước khi tính độ dài.
+func NormalizePassword(password string) string {
+	return norm.NFC.String(password)
+}
 
 // dummyHash không khớp mật khẩu nào. Dùng khi tên đăng nhập không tồn tại, để vẫn tốn công băm như thật.
 var dummyHash = func() string {
@@ -68,10 +81,7 @@ func (h *hasher) acquire(ctx context.Context) (release func(), err error) {
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-timer.C:
-		return nil, apierr.Error{
-			Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
-			Message: "Máy chủ đang bận, vui lòng thử lại sau ít giây",
-		}
+		return nil, errBusy
 	}
 }
 
@@ -81,7 +91,7 @@ func (h *hasher) hash(ctx context.Context, password string) (string, error) {
 		return "", err
 	}
 	defer release()
-	return defaultParams.hash(password)
+	return defaultParams.hash(NormalizePassword(password))
 }
 
 func (h *hasher) verify(ctx context.Context, encoded, password string) (bool, error) {
@@ -90,7 +100,7 @@ func (h *hasher) verify(ctx context.Context, encoded, password string) (bool, er
 		return false, err
 	}
 	defer release()
-	return verify(encoded, password)
+	return verify(encoded, NormalizePassword(password))
 }
 
 func (p params) hash(password string) (string, error) {

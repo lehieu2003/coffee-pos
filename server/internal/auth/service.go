@@ -9,7 +9,6 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -24,23 +23,30 @@ import (
 )
 
 const (
-	maxAttempts   = 5
+	maxAttempts   = 5   // theo cặp tên và IP
+	maxIPAttempts = 100 // theo IP trên mọi tên, đủ cao cho cả quán dùng chung một IP
 	attemptWindow = 15 * time.Minute
 
 	kindLogin          = "login"
 	kindChangePassword = "change_password"
 )
 
-// Service đăng nhập, đăng xuất và đổi mật khẩu. Một tiến trình chỉ nên có một Service.
+// Service đăng nhập, đăng xuất và đổi mật khẩu. Một tiến trình chỉ nên có một Service, vì giới hạn theo IP nằm trong đó.
 type Service struct {
 	pool   *pgxpool.Pool
 	hasher *hasher
-	locks  keyedMutex
+	ips    *ipLimiter
+	locks  keyedLimiter[string]
 }
 
 // NewService tạo Service dùng pool.
 func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, hasher: passwords, locks: keyedMutex{entries: map[string]*mutexEntry{}}}
+	return &Service{
+		pool:   pool,
+		hasher: passwords,
+		ips:    newIPLimiter(loginsPerIP, maxTrackedIPs, loginIPWait),
+		locks:  newKeyedLimiter[string](1, 0),
+	}
 }
 
 // LoginResult là phiên vừa tạo. Token là bí mật và không lưu ở đâu trên server.
@@ -62,12 +68,19 @@ var (
 
 // Login tạo phiên mới. Tên không tồn tại, mật khẩu sai và tài khoản bị khóa trả cùng một lỗi.
 func (s *Service) Login(ctx context.Context, username, password string, ip netip.Addr) (LoginResult, error) {
-	username = strings.ToLower(username)
+	// Đứng trước mọi truy vấn và phép băm, để một IP không chiếm hết server.
+	release, err := s.ips.acquire(ctx, ip)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	defer release()
+
+	username, ip = strings.ToLower(username), limitIP(ip)
 	var (
 		principal Principal
 		hash      string
 	)
-	err := s.limited(ctx, kindLogin, username, ip, func() (bool, error) {
+	err = s.limited(ctx, kindLogin, username, ip, func() (bool, error) {
 		var active bool
 		err := s.pool.QueryRow(ctx, `SELECT id, username, display_name, password_hash, active,
 				ARRAY(SELECT role FROM user_roles WHERE user_id = users.id ORDER BY role)
@@ -102,6 +115,10 @@ func (s *Service) Login(ctx context.Context, username, password string, ip netip
 		if err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, `UPDATE login_attempts SET cleared = true
+			WHERE kind = 'login' AND username = $1 AND ip = $2 AND NOT cleared`, username, ip); err != nil {
+			return err
+		}
 		return tx.QueryRow(ctx, `INSERT INTO sessions (user_id, token_hash, expires_at)
 			VALUES ($1, $2, now() + $3::interval) RETURNING expires_at`,
 			id, hashToken(token), sessionLifetime).Scan(&result.ExpiresAt)
@@ -121,7 +138,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, replacement strin
 	id := session.Principal.StaffID
 
 	var hash string
-	err := s.limited(ctx, kindChangePassword, strings.ToLower(session.Principal.Username), ip, func() (bool, error) {
+	err := s.limited(ctx, kindChangePassword, strings.ToLower(session.Principal.Username), limitIP(ip), func() (bool, error) {
 		if err := s.pool.QueryRow(ctx, "SELECT password_hash FROM users WHERE id = $1", id).Scan(&hash); err != nil {
 			return false, err
 		}
@@ -164,7 +181,7 @@ func (s *Service) limited(
 	if kind == kindLogin {
 		key += "\x00" + ip.String()
 	}
-	unlock, err := s.locks.lock(ctx, key)
+	unlock, err := s.locks.acquire(ctx, key)
 	if err != nil {
 		return err
 	}
@@ -187,7 +204,21 @@ func (s *Service) limited(
 
 func (s *Service) reserveAttempt(ctx context.Context, kind, username string, ip netip.Addr) (id uuid.UUID, err error) {
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
-		// Khóa theo tên, để tiến trình khác không đếm và ghi xen vào.
+		// Khóa theo IP rồi theo tên, để tiến trình khác không đếm và ghi xen vào. Thứ tự cố định nên không khóa chéo.
+		if kind == kindLogin {
+			if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", "ip:"+ip.String()); err != nil {
+				return err
+			}
+			var count int
+			err := tx.QueryRow(ctx, `SELECT count(*) FROM login_attempts
+				WHERE kind = 'login' AND ip = $1 AND created_at > now() - $2::interval`, ip, attemptWindow).Scan(&count)
+			if err != nil {
+				return err
+			}
+			if count >= maxIPAttempts {
+				return tooManyAttempts("Có quá nhiều lần đăng nhập sai từ mạng này, vui lòng thử lại sau 15 phút")
+			}
+		}
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", kind+":"+username); err != nil {
 			return err
 		}
@@ -195,61 +226,17 @@ func (s *Service) reserveAttempt(ctx context.Context, kind, username string, ip 
 		var count int
 		err := tx.QueryRow(ctx, `SELECT count(*) FROM login_attempts
 			WHERE kind = $1 AND username = $2 AND (ip = $3 OR kind = 'change_password')
-				AND created_at > now() - $4::interval`, kind, username, ip, attemptWindow).Scan(&count)
+				AND NOT cleared AND created_at > now() - $4::interval`, kind, username, ip, attemptWindow).Scan(&count)
 		if err != nil {
 			return err
 		}
 		if count >= maxAttempts {
-			return apierr.Error{
-				Status: http.StatusTooManyRequests, Code: apierr.CodeTooManyAttempts,
-				Message: "Nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút",
-			}
+			return tooManyAttempts("Nhập sai quá nhiều lần, vui lòng thử lại sau 15 phút")
 		}
 		return tx.QueryRow(ctx, "INSERT INTO login_attempts (kind, username, ip) VALUES ($1, $2, $3) RETURNING id",
 			kind, username, ip).Scan(&id)
 	})
 	return id, err
-}
-
-// keyedMutex khóa theo tên. Người chờ dừng được theo context.
-type keyedMutex struct {
-	mu      sync.Mutex
-	entries map[string]*mutexEntry
-}
-
-type mutexEntry struct {
-	held  chan struct{}
-	users int // số người đang giữ hoặc chờ
-}
-
-func (m *keyedMutex) lock(ctx context.Context, key string) (unlock func(), err error) {
-	m.mu.Lock()
-	entry := m.entries[key]
-	if entry == nil {
-		entry = &mutexEntry{held: make(chan struct{}, 1)}
-		m.entries[key] = entry
-	}
-	entry.users++
-	m.mu.Unlock()
-
-	leave := func() {
-		m.mu.Lock()
-		defer m.mu.Unlock()
-		entry.users--
-		if entry.users == 0 {
-			delete(m.entries, key)
-		}
-	}
-	select {
-	case entry.held <- struct{}{}:
-		return func() {
-			<-entry.held
-			leave()
-		}, nil
-	case <-ctx.Done():
-		leave()
-		return nil, ctx.Err()
-	}
 }
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{2,50}$`)
@@ -258,6 +245,7 @@ var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{2,50}$`)
 // Giới hạn phải khớp StaffCreate trong api/openapi.yaml.
 func CreateManager(ctx context.Context, pool *pgxpool.Pool, username, displayName, password string) error {
 	username, displayName = strings.TrimSpace(username), strings.TrimSpace(displayName)
+	password = NormalizePassword(password)
 	if !usernamePattern.MatchString(username) {
 		return errors.New("tên đăng nhập phải có 2–50 ký tự, chỉ gồm chữ không dấu, số và các dấu . _ -")
 	}

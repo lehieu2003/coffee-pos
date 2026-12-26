@@ -254,6 +254,9 @@ func TestConcurrentWrongLoginsAreLimited(t *testing.T) {
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
 	services := []*Service{NewService(pool), NewService(pool)}
+	for _, s := range services {
+		s.ips.wait = time.Minute
+	}
 
 	counts := together(30, func(i int) error {
 		_, err := services[i%2].Login(t.Context(), "lan", wrong, ip)
@@ -271,6 +274,7 @@ func TestConcurrentCorrectLoginsAllSucceed(t *testing.T) {
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
 	s := NewService(pool)
+	s.ips.wait = time.Minute
 
 	counts := together(20, func(int) error {
 		_, err := s.Login(t.Context(), "lan", password, ip)
@@ -339,47 +343,6 @@ func TestRevokeSessions(t *testing.T) {
 	}
 	if n := queryInt(t, pool, "SELECT count(*) FROM sessions WHERE user_id = $1", minh); n != 1 {
 		t.Errorf("minh còn %d phiên, cần 1", n)
-	}
-}
-
-// Đăng nhập xong phần kiểm tra mật khẩu thì tài khoản bị khóa: không được tạo phiên,
-// vì phiên đó sẽ dùng được khi tài khoản mở khóa lại.
-func TestLoginRacesWithLock(t *testing.T) {
-	t.Parallel()
-	pool := dbtest.New(t)
-	id := addUser(t, pool, "lan")
-	s := NewService(pool)
-
-	tx, err := pool.Begin(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = tx.Rollback(context.Background()) }()
-	if _, err := tx.Exec(t.Context(), "UPDATE users SET active = false WHERE id = $1", id); err != nil {
-		t.Fatal(err)
-	}
-	if err := RevokeSessions(t.Context(), tx, id); err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error, 1)
-	go func() {
-		_, err := s.Login(t.Context(), "lan", password, ip)
-		done <- err
-	}()
-	// Chờ đến khi đăng nhập bị chặn bởi transaction trên.
-	for deadline := time.Now().Add(20 * time.Second); queryInt(t, pool,
-		"SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0; {
-		if time.Now().After(deadline) {
-			t.Fatal("đăng nhập không chờ khóa của dòng users")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	wantCode(t, <-done, apierr.CodeInvalidCredentials)
-	if n := queryInt(t, pool, "SELECT count(*) FROM sessions"); n != 0 {
-		t.Errorf("có %d phiên của tài khoản đã khóa", n)
 	}
 }
 

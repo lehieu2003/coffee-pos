@@ -16,13 +16,14 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
+	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 )
 
 // trimmedFields là các trường được cắt khoảng trắng hai đầu trước khi kiểm tra, theo hợp đồng.
 var trimmedFields = map[string]bool{"name": true, "display_name": true, "username": true}
 
-// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã cắt khoảng trắng và
-// không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
+// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã cắt khoảng trắng,
+// mật khẩu ở dạng NFC và không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
 // mà không được kiểm tra.
 func validateBody(r *http.Request, schema *openapi3.Schema) error {
 	data, err := io.ReadAll(r.Body)
@@ -107,6 +108,9 @@ func normalize(schema *openapi3.Schema, value any, path []string) (any, error) {
 	case string:
 		if strings.ContainsRune(v, 0) {
 			return nil, invalidRequest("Có ký tự không hợp lệ", fieldName(path))
+		}
+		if schema.Format == "password" {
+			value = auth.NormalizePassword(v)
 		}
 	case json.Number:
 		if schema.Type.Is(openapi3.TypeInteger) {

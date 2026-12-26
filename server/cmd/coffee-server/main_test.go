@@ -124,6 +124,20 @@ func TestServeStopsGracefully(t *testing.T) {
 		}
 	}
 
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+"/v1/meta", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Thu", strings.Repeat("a", 32<<10))
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = res.Body.Close()
+	if res.StatusCode != http.StatusRequestHeaderFieldsTooLarge {
+		t.Errorf("header 32 KB: trạng thái %d, cần 431", res.StatusCode)
+	}
+
 	// Yêu cầu đang gửi dở lúc server nhận tín hiệu dừng vẫn được trả lời.
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
 	if err != nil {

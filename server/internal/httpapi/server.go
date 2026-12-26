@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,7 +28,7 @@ type handlers struct {
 
 var _ StrictServerInterface = handlers{}
 
-// New tạo handler cho toàn bộ API, cùng /healthz và /readyz.
+// New tạo handler cho toàn bộ API, cùng /healthz và /readyz. Nó panic khi hợp đồng có operation chưa rõ quyền.
 func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handler {
 	spec, err := GetSpec()
 	if err != nil {
@@ -60,6 +61,40 @@ func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handle
 	return withRequestInfo(cfg.TrustedProxies, logRequests(logger, recoverPanics(logger, limitRequest(routes))))
 }
 
+// withoutPermission là những operation được phép không có x-permission; true là công khai, false là chỉ cần
+// đăng nhập. Thêm vào đây phải có chủ đích.
+var withoutPermission = map[string]bool{
+	"GET /v1/meta":         true,
+	"POST /v1/auth/login":  true,
+	"POST /v1/auth/logout": false,
+	"GET /v1/me":           false,
+	"POST /v1/me/password": false,
+}
+
+// access là điều kiện để gọi một operation. permission rỗng nghĩa là chỉ cần đăng nhập.
+type access struct {
+	public     bool
+	permission auth.Permission
+}
+
+// accessRule đọc điều kiện từ hợp đồng, và báo lỗi khi hợp đồng thiếu x-permission hoặc ghi sai tên quyền.
+func accessRule(pattern string, operation *openapi3.Operation) (access, error) {
+	public := operation.Security != nil && len(*operation.Security) == 0
+	value, ok := operation.Extensions["x-permission"]
+	if !ok {
+		if wantPublic, listed := withoutPermission[pattern]; !listed || wantPublic != public {
+			return access{}, fmt.Errorf("%s: hợp đồng thiếu x-permission", pattern)
+		}
+		return access{public: public}, nil
+	}
+	name, _ := value.(string)
+	permission := auth.Permission(name)
+	if public || !slices.Contains(auth.PermissionsFor([]string{"manager"}), permission) {
+		return access{}, fmt.Errorf("%s: x-permission %v không dùng được", pattern, value)
+	}
+	return access{permission: permission}, nil
+}
+
 // router đặt bước xác thực, kiểm tra quyền và kiểm tra body trước handler sinh ra, theo hợp đồng.
 // Middleware của code sinh ra không dùng được, vì nó chạy sau khi đã đọc tham số.
 type router struct {
@@ -69,7 +104,7 @@ type router struct {
 	fail errorWriter
 }
 
-// HandleFunc nhận route từ code sinh ra. Route không có trong hợp đồng là lỗi lập trình.
+// HandleFunc nhận route từ code sinh ra. Route không có trong hợp đồng hoặc chưa rõ quyền là lỗi lập trình.
 func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *http.Request)) {
 	method, path, _ := strings.Cut(pattern, " ")
 	var operation *openapi3.Operation
@@ -79,21 +114,23 @@ func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *htt
 	if operation == nil {
 		panic("hợp đồng không có " + pattern)
 	}
-	public := operation.Security != nil && len(*operation.Security) == 0
-	permission, hasPermission := operation.Extensions["x-permission"].(string)
+	rule, err := accessRule(pattern, operation)
+	if err != nil {
+		panic(err.Error())
+	}
 	var body *openapi3.Schema
 	if operation.RequestBody != nil {
 		body = operation.RequestBody.Value.Content["application/json"].Schema.Value
 	}
 
 	rt.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		if !public {
+		if !rule.public {
 			session, err := rt.authenticate(r)
 			if err != nil {
 				rt.fail.write(w, r, err)
 				return
 			}
-			if hasPermission && !session.Principal.Can(auth.Permission(permission)) {
+			if rule.permission != "" && !session.Principal.Can(rule.permission) {
 				rt.fail.write(w, r, APIError{
 					Status: http.StatusForbidden, Code: apierr.CodeForbidden, Message: "Bạn không có quyền làm việc này",
 				})

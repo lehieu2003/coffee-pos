@@ -6,9 +6,11 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -18,8 +20,11 @@ import (
 	"testing"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"golang.org/x/crypto/argon2"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
@@ -356,10 +361,11 @@ func TestLoginIPNormalized(t *testing.T) {
 		}[i%4]
 		attempt(same.remote, same.forwarded).want(t, want)
 
-		zone := []string{"[fe80::1%eth0]:1000", "[fe80::1%eth1]:1000"}[i%2]
+		zone := []string{"[fe80::1%eth0]:1000", "[fe80::2%eth1]:1000"}[i%2]
 		attempt(zone, "").want(t, want)
 	}
-	for _, addr := range []string{"192.0.2.1", "fe80::1"} {
+	// IPv6 được đếm theo /64.
+	for _, addr := range []string{"192.0.2.1", "fe80::"} {
 		if n := s.queryInt(t, "SELECT count(*) FROM login_attempts WHERE ip = $1", netip.MustParseAddr(addr)); n != 5 {
 			t.Errorf("%s: ghi %d lần sai, cần 5", addr, n)
 		}
@@ -555,36 +561,37 @@ func TestValidationUsesContract(t *testing.T) {
 		in    request
 		field string
 	}{
-		"thiếu giá":           {put(product(func(_, v map[string]any) { delete(v, "price") })), "variants[0].price"},
-		"giá lẻ":              {put(product(func(_, v map[string]any) { v["price"] = 35.5 })), "variants[0].price"},
-		"giá âm":              {put(product(func(_, v map[string]any) { v["price"] = -1 })), "variants[0].price"},
-		"giá là chữ":          {put(product(func(_, v map[string]any) { v["price"] = "35000" })), "variants[0].price"},
-		"giá null":            {put(product(func(_, v map[string]any) { v["price"] = nil })), "variants[0].price"},
-		"giá quá lớn":         {put(product(func(_, v map[string]any) { v["price"] = json.Number("1e400") })), "variants[0].price"},
-		"version tràn int64":  {put(product(func(p, _ map[string]any) { p["version"] = json.Number("9223372036854775808") })), "version"},
-		"UUID trong body sai": {put(product(func(p, _ map[string]any) { p["category_id"] = "sai" })), "category_id"},
-		"UUID trong mảng sai": {put(product(func(p, _ map[string]any) { p["modifier_group_ids"] = []any{id, "sai"} })), "modifier_group_ids[1]"},
-		"UUID size sai":       {put(product(func(_, v map[string]any) { v["id"] = "sai" })), "variants[0].id"},
-		"tên size trắng":      {put(product(func(_, v map[string]any) { v["name"] = " \u00a0\t" })), "variants[0].name"},
-		"tên khác hoa thường": {put(product(func(_, v map[string]any) { delete(v, "name"); v["Name"] = "M" })), "variants[0].name"},
-		"NUL trong mô tả":     {put(product(func(p, _ map[string]any) { p["description"] = "a\x00b" })), "description"},
-		"không có size":       {put(product(func(p, _ map[string]any) { p["variants"] = []any{} })), "variants"},
-		"UUID đường dẫn sai":  {request{method: "PUT", path: "/v1/products/sai", body: product(func(_, _ map[string]any) {})}, "id"},
-		"tham số query sai":   {request{method: "GET", path: "/v1/menu?include_inactive=co"}, "include_inactive"},
-		"tên trắng":           {staff("lan", "   ", password), "display_name"},
-		"tên đăng nhập trắng": {staff("  ", "Lan", password), "username"},
-		"tên đăng nhập lạ":    {staff("chị lan", "Lan", password), "username"},
-		"mật khẩu ngắn":       {staff("lan", "Lan", strings.Repeat("ă", 9)), "password"},
-		"NUL trong mật khẩu":  {staff("lan", "Lan", "0123456789\x00"), "password"},
-		"vai trò lạ":          {patch(`{"roles":["boss"]}`), "roles[0]"},
-		"vai trò trùng":       {patch(`{"roles":["cashier","cashier"]}`), "roles"},
-		"không có trường nào": {patch(`{}`), ""},
-		"chỉ có trường lạ":    {patch(`{"la":1}`), ""},
-		"không phải object":   {patch(`[]`), ""},
-		"JSON hỏng":           {patch(`{"active":`), ""},
-		"JSON thừa":           {patch(`{"active":true} {}`), ""},
-		"thiếu body":          {patch(""), ""},
-		"sai Content-Type":    {request{method: "PATCH", path: "/v1/staff/" + id, body: `{"active":true}`, contentType: "text/plain"}, ""},
+		"thiếu giá":             {put(product(func(_, v map[string]any) { delete(v, "price") })), "variants[0].price"},
+		"giá lẻ":                {put(product(func(_, v map[string]any) { v["price"] = 35.5 })), "variants[0].price"},
+		"giá âm":                {put(product(func(_, v map[string]any) { v["price"] = -1 })), "variants[0].price"},
+		"giá là chữ":            {put(product(func(_, v map[string]any) { v["price"] = "35000" })), "variants[0].price"},
+		"giá null":              {put(product(func(_, v map[string]any) { v["price"] = nil })), "variants[0].price"},
+		"giá quá lớn":           {put(product(func(_, v map[string]any) { v["price"] = json.Number("1e400") })), "variants[0].price"},
+		"version tràn int64":    {put(product(func(p, _ map[string]any) { p["version"] = json.Number("9223372036854775808") })), "version"},
+		"UUID trong body sai":   {put(product(func(p, _ map[string]any) { p["category_id"] = "sai" })), "category_id"},
+		"UUID trong mảng sai":   {put(product(func(p, _ map[string]any) { p["modifier_group_ids"] = []any{id, "sai"} })), "modifier_group_ids[1]"},
+		"UUID size sai":         {put(product(func(_, v map[string]any) { v["id"] = "sai" })), "variants[0].id"},
+		"tên size trắng":        {put(product(func(_, v map[string]any) { v["name"] = " \u00a0\t" })), "variants[0].name"},
+		"tên khác hoa thường":   {put(product(func(_, v map[string]any) { delete(v, "name"); v["Name"] = "M" })), "variants[0].name"},
+		"NUL trong mô tả":       {put(product(func(p, _ map[string]any) { p["description"] = "a\x00b" })), "description"},
+		"không có size":         {put(product(func(p, _ map[string]any) { p["variants"] = []any{} })), "variants"},
+		"UUID đường dẫn sai":    {request{method: "PUT", path: "/v1/products/sai", body: product(func(_, _ map[string]any) {})}, "id"},
+		"tham số query sai":     {request{method: "GET", path: "/v1/menu?include_inactive=co"}, "include_inactive"},
+		"tên trắng":             {staff("lan", "   ", password), "display_name"},
+		"tên đăng nhập trắng":   {staff("  ", "Lan", password), "username"},
+		"tên đăng nhập lạ":      {staff("chị lan", "Lan", password), "username"},
+		"mật khẩu ngắn":         {staff("lan", "Lan", strings.Repeat("ă", 9)), "password"},
+		"NUL trong mật khẩu":    {staff("lan", "Lan", "0123456789\x00"), "password"},
+		"mật khẩu ngắn khi NFC": {staff("lan", "Lan", norm.NFD.String("ééééé")), "password"},
+		"vai trò lạ":            {patch(`{"roles":["boss"]}`), "roles[0]"},
+		"vai trò trùng":         {patch(`{"roles":["cashier","cashier"]}`), "roles"},
+		"không có trường nào":   {patch(`{}`), ""},
+		"chỉ có trường lạ":      {patch(`{"la":1}`), ""},
+		"không phải object":     {patch(`[]`), ""},
+		"JSON hỏng":             {patch(`{"active":`), ""},
+		"JSON thừa":             {patch(`{"active":true} {}`), ""},
+		"thiếu body":            {patch(""), ""},
+		"sai Content-Type":      {request{method: "PATCH", path: "/v1/staff/" + id, body: `{"active":true}`, contentType: "text/plain"}, ""},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -596,11 +603,12 @@ func TestValidationUsesContract(t *testing.T) {
 	}
 
 	valid := map[string]request{
-		"món":             put(product(func(_, _ map[string]any) {})),
-		"tên có hai đầu":  staff(" lan ", " Lan ", password),
-		"tên dài 100 chữ": staff("lan", " "+strings.Repeat("ă", 100)+" ", password),
-		"trường lạ":       patch(`{"active":true,"la":"\u0000"}`),
-		"có charset":      {method: "PATCH", path: "/v1/staff/" + id, body: `{"active":true}`, contentType: "application/json; charset=utf-8"},
+		"món":                         put(product(func(_, _ map[string]any) {})),
+		"tên có hai đầu":              staff(" lan ", " Lan ", password),
+		"tên dài 100 chữ":             staff("lan", " "+strings.Repeat("ă", 100)+" ", password),
+		"mật khẩu 128 chữ ở dạng NFD": staff("lan", "Lan", norm.NFD.String(strings.Repeat("ế", 128))),
+		"trường lạ":                   patch(`{"active":true,"la":"\u0000"}`),
+		"có charset":                  {method: "PATCH", path: "/v1/staff/" + id, body: `{"active":true}`, contentType: "application/json; charset=utf-8"},
 	}
 	for name, in := range valid {
 		in.token = token
@@ -691,6 +699,123 @@ func TestExpiredDeadlineIsUnavailable(t *testing.T) {
 	if w.Code != http.StatusServiceUnavailable {
 		t.Errorf("trạng thái = %d, cần 503: %s", w.Code, w.Body)
 	}
+}
+
+// outage giả lập mất mạng đến database: ngắt mọi kết nối đang có và từ chối kết nối mới.
+type outage struct {
+	mu    sync.Mutex
+	down  bool
+	conns []net.Conn
+}
+
+func (o *outage) dial(ctx context.Context, network, address string) (net.Conn, error) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if o.down {
+		return nil, &net.OpError{Op: "dial", Net: network, Err: errors.New("mất mạng")}
+	}
+	conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+	if err == nil {
+		o.conns = append(o.conns, conn)
+	}
+	return conn, err
+}
+
+func (o *outage) start() {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	o.down = true
+	for _, conn := range o.conns {
+		_ = conn.Close()
+	}
+}
+
+func TestDatabaseOutageIsUnavailable(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	s.addUser(t, "lan")
+	token := s.token(t, "lan")
+
+	var network outage
+	cfg := s.pool.Config()
+	cfg.ConnConfig.DialFunc = network.dial
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	s.Handler = httpapi.New(pool, config.Config{}, slog.New(slog.NewJSONHandler(s.logs, nil)))
+	s.me(t, token).want(t, http.StatusOK)
+
+	network.start()
+	// Lần đầu gặp kết nối đã đứt, các lần sau không mở được kết nối mới.
+	for range 3 {
+		s.me(t, token).wantError(t, http.StatusServiceUnavailable, "unavailable", "")
+	}
+	s.login(t, "lan", password).wantError(t, http.StatusServiceUnavailable, "unavailable", "")
+	if !strings.Contains(s.logs.String(), "mất mạng") {
+		t.Error("log thiếu nguyên nhân")
+	}
+}
+
+// PostgreSQL đang tắt hoặc hết chỗ cũng là không phục vụ được, còn câu SQL sai là lỗi server.
+func TestDatabaseErrorStatus(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	token := s.session(t, s.addUser(t, "lan"))
+	for state, want := range map[string]int{"57P01": 503, "57P03": 503, "53300": 503, "08006": 503, "22012": 500} {
+		cfg := s.pool.Config()
+		cfg.PrepareConn = func(context.Context, *pgx.Conn) (bool, error) { return false, &pgconn.PgError{Code: state} }
+		pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.Handler = httpapi.New(pool, config.Config{}, slog.New(slog.DiscardHandler))
+		s.me(t, token).want(t, want)
+		pool.Close()
+	}
+}
+
+func TestResponsesNotCached(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	s.addUser(t, "lan")
+	for name, res := range map[string]response{"đăng nhập": s.login(t, "lan", password), "lỗi": s.me(t, "sai")} {
+		if got := res.Header.Get("Cache-Control"); got != "no-store" {
+			t.Errorf("%s: Cache-Control = %q", name, got)
+		}
+	}
+}
+
+func TestLogOmitsQueryAndLongPaths(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	s.do(t, request{method: "GET", path: "/v1/meta?token=bi-mat-trong-query"}).want(t, http.StatusOK)
+	s.do(t, request{method: "GET", path: "/v1/" + strings.Repeat("ă", 5000)}).want(t, http.StatusNotFound)
+
+	out := s.logs.String()
+	if !strings.Contains(out, `"path":"/v1/meta"`) || strings.Contains(out, "bi-mat-trong-query") || strings.Contains(out, "token=") {
+		t.Errorf("log sai: %.500s", out)
+	}
+	for line := range strings.Lines(out) {
+		if len(line) > 1000 {
+			t.Errorf("dòng log dài %d byte", len(line))
+		}
+		if strings.Contains(line, "\ufffd") || strings.Contains(line, "\uFFFD") || strings.Contains(line, "�") {
+			t.Error("đường dẫn bị cắt giữa một ký tự")
+		}
+	}
+}
+
+// Mật khẩu đổi bằng bộ gõ này phải đăng nhập được bằng bộ gõ khác.
+func TestPasswordFormsAcrossAPI(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	token := s.session(t, s.addUser(t, "lan"))
+	s.do(t, request{method: "POST", path: "/v1/me/password", token: token, body: toJSON(t, map[string]string{
+		"current_password": norm.NFD.String(password), "new_password": norm.NFD.String(newPassword),
+	})}).want(t, http.StatusNoContent)
+	s.login(t, "lan", norm.NFC.String(newPassword)).want(t, http.StatusOK)
 }
 
 func TestGetMeta(t *testing.T) {

@@ -122,6 +122,7 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      35 * time.Second,
 		IdleTimeout:       2 * time.Minute,
+		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 	go cleanup(ctx, pool, logger)
