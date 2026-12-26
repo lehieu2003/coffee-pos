@@ -359,6 +359,19 @@ func TestMetaFromBrokenProxyIsOffline(t *testing.T) {
 	}
 }
 
+// Trang chào của Wi-Fi hoặc một máy chủ khác cũng có thể trả JSON hợp lệ.
+func TestMetaWithoutVersionIsUnreadable(t *testing.T) {
+	for _, body := range []string{`{}`, `null`, `{"min_desktop_version":"9.0.0"}`, `{"version":""}`} {
+		b := serve(t, &memorySecrets{}, map[string]http.HandlerFunc{
+			"GET /v1/meta": func(w http.ResponseWriter, _ *http.Request) { respond(w, 200, body) },
+		})
+		b.Session.AppVersion = "1.0.0"
+		if _, err := b.GetMeta(t.Context()); errorCode(err) != "internal" || b.Session.Online.Peek() || b.Session.RequiredVersion.Peek() != "" {
+			t.Errorf("%s: err = %v, Online = %v, RequiredVersion = %q", body, err, b.Session.Online.Peek(), b.Session.RequiredVersion.Peek())
+		}
+	}
+}
+
 func TestRequiredVersion(t *testing.T) {
 	for _, tc := range []struct{ app, min, want string }{
 		{"0.1.0", "0.1.0", ""},

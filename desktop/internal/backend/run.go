@@ -3,8 +3,10 @@ package backend
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
 
@@ -71,10 +73,15 @@ func BindScreen(c *ui.Context) {
 // Run chạy call ngoài luồng chính rồi chạy done với kết quả trên luồng chính của cửa sổ c.
 // Gọi được từ handler. Màn hình đóng thì ngữ cảnh của call bị hủy và done không chạy.
 //
-// Khi phiên hết hạn, hộp đăng nhập lại phải nằm trên cùng, mà MyGo đặt hộp thoại mở sau lên trên.
-// Vì vậy done chờ đến khi đăng nhập lại xong, kết quả nào cũng vậy. Yêu cầu bị từ chối vì hết phiên thì được
-// gửi lại, server chưa làm gì với lần trước; done không bao giờ nhận ErrUnauthenticated của phiên đang mở.
-// Người khác đăng nhập thì yêu cầu của người trước bị bỏ.
+// call chỉ chạy một lần và phải dùng ngữ cảnh nó nhận được cho mọi yêu cầu. Yêu cầu bị từ chối vì hết phiên tự chờ
+// đăng nhập lại rồi gửi lại chính nó, xem authorized; yêu cầu đã xong trong cùng call không bị gửi lần nữa. Nhờ vậy
+// done không nhận ErrUnauthenticated.
+//
+// Khi phiên hết hạn, hộp đăng nhập lại phải nằm trên cùng, mà MyGo đặt hộp thoại mở sau lên trên. Vì vậy done
+// chờ đến khi đăng nhập lại xong, kết quả nào cũng vậy.
+//
+// Đăng xuất hoặc người khác đăng nhập thì call bị bỏ và done không chạy, kể cả khi server đã ghi xong trước đó.
+// Vì vậy màn hình phải tải lại dữ liệu từ server mỗi khi mở, không giữ kết quả của lần trước.
 func Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(T, error)) {
 	screens.Lock()
 	ctx := screens.open[c]
@@ -83,26 +90,100 @@ func Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(
 		ctx = context.Background()
 	}
 	s := sessionOf(c)
-	if s == nil || s.staffID() == (client.ID{}) {
+	if s == nil || s.Staff.Peek() == nil {
 		RunContext(ctx, c, call, done)
 		return
 	}
-	staff := s.staffID()
-	var attempt func()
-	attempt = func() {
-		RunContext(ctx, c, call, func(v T, err error) {
+	w := &work{session: s, visit: s.visit}
+	go func() {
+		v, err := call(context.WithValue(ctx, workKey{}, w))
+		c.Post(func() {
 			s.whenSignedIn(func() {
 				switch {
-				case ctx.Err() != nil || s.staffID() != staff:
-				case errors.Is(err, ErrUnauthenticated):
-					attempt()
-				default:
+				case s.visit != w.visit:
+				case ctx.Err() == nil:
 					done(v, err)
+				case w.refused.Load():
+					s.Refused.Set(true)
 				}
 			})
 		})
+	}()
+}
+
+// work là một lần gọi Run, đi theo ngữ cảnh của call đến từng yêu cầu.
+type work struct {
+	session *Session
+	visit   int
+	// refused là một yêu cầu ghi được gửi lại sau khi đăng nhập và bị từ chối vì không còn quyền.
+	refused atomic.Bool
+}
+
+type workKey struct{}
+
+// errLeft là lỗi của yêu cầu bị bỏ vì người dùng đã đăng xuất hoặc người khác đã đăng nhập.
+var errLeft = fmt.Errorf("người dùng đã rời phiên: %w", context.Canceled)
+
+// authorized gửi một yêu cầu cần đăng nhập. current đọc token và trạng thái phiên cùng lúc.
+//
+// Yêu cầu nằm trong Run mà nhận 401 unauthenticated thì server chưa làm gì với nó, nên nó chờ đăng nhập lại rồi
+// được gửi lại, một lần cho mỗi lần đăng nhập. Mọi lỗi khác trả về ngay, vì có thể server đã ghi. Thời gian chờ
+// không tính vào thời hạn của yêu cầu. Màn hình đóng, đăng xuất hoặc người khác đăng nhập thì thôi chờ.
+//
+// Ngoài Run thì ErrUnauthenticated được trả về ngay. Login, Logout, GetMeta và Restore không đi qua đây.
+func authorized[K, T any](
+	ctx context.Context, s *Session, writes func() bool, current func() (K, loginState), send func(context.Context, K) (T, error),
+) (T, error) {
+	var zero T
+	w, _ := ctx.Value(workKey{}).(*work)
+	if w == nil || w.session != s {
+		token, _ := current()
+		return send(ctx, token)
 	}
-	attempt()
+	waited := false
+	for {
+		token, now := current()
+		if now.visit != w.visit {
+			return zero, errLeft
+		}
+		if !now.live {
+			waited = true
+			if !wait(ctx, now.changed) {
+				return zero, offline(ctx)
+			}
+			continue
+		}
+		if waited {
+			// Mất quyền sau khi đăng nhập lại thì màn hình đóng ngay. Vẫn chờ câu trả lời, để biết việc có bị từ chối không.
+			ctx = context.WithoutCancel(ctx)
+		}
+		v, err := send(ctx, token)
+		if errors.Is(err, ErrUnauthenticated) {
+			waited = true
+			continue
+		}
+		var e *Error
+		if waited && writes() && errors.As(err, &e) && e.Code == string(client.ErrorCodeForbidden) {
+			w.refused.Store(true)
+		}
+		return v, err
+	}
+}
+
+// wait trả về true khi changed đóng, false khi ctx bị hủy trước. Cả hai cùng xảy ra thì tính là changed đóng trước:
+// đăng nhập lại mà mất quyền sẽ đóng màn hình ngay sau đó.
+func wait(ctx context.Context, changed <-chan struct{}) bool {
+	select {
+	case <-changed:
+		return true
+	case <-ctx.Done():
+	}
+	select {
+	case <-changed:
+		return true
+	default:
+		return false
+	}
 }
 
 // RunContext chạy done ngay khi có kết quả, theo vòng đời của ctx thay cho màn hình đang mở.

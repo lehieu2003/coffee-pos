@@ -23,6 +23,9 @@ type Session struct {
 	NeedsLogin *ui.Signal[bool]
 	// RequiredVersion là phiên bản desktop tối thiểu khi app này đã cũ, rỗng khi còn dùng được.
 	RequiredVersion *ui.Signal[string]
+	// Refused là true khi một việc ghi chờ đăng nhập lại rồi bị từ chối vì người dùng vừa mất quyền, mà màn hình
+	// của nó đã đóng nên không báo được. shell hiện lời báo và đặt lại thành false khi người dùng đóng nó.
+	Refused *ui.Signal[bool]
 	// AppVersion là phiên bản app này, rỗng khi không biết. Gán trước lần gọi API đầu tiên.
 	AppVersion string
 
@@ -34,9 +37,27 @@ type Session struct {
 	post    func(func())
 	pending []func()
 	probing bool
+	// owner là người của phiên, giữ nguyên khi phiên hết hạn. login.visit tăng mỗi khi đổi owner.
+	owner client.ID
+	login loginState
+	// changed được đóng và thay mới mỗi khi login đổi.
+	changed chan struct{}
 
-	// waiting là các việc chờ đăng nhập lại xong. Chỉ dùng trên luồng chính.
+	// Chỉ dùng trên luồng chính: visit là lượt mà giao diện đang hiện, có thể chậm hơn login.visit;
+	// waiting là các việc chờ đăng nhập lại xong.
+	visit   int
 	waiting []func()
+}
+
+// loginState là trạng thái phiên cho các yêu cầu đang chạy ngoài luồng chính.
+type loginState struct {
+	// visit là số thứ tự lượt dùng app của một người, từ lúc đăng nhập đến lúc đăng xuất hoặc người khác đăng nhập.
+	// Đăng nhập lại khi hết phiên thì vẫn là lượt cũ.
+	visit int
+	// live là false khi phiên đã hết hạn hoặc chưa đăng nhập.
+	live bool
+	// changed đóng khi trạng thái này không còn đúng.
+	changed <-chan struct{}
 }
 
 func newSession(logout func(context.Context) error, probe func(context.Context)) *Session {
@@ -45,6 +66,8 @@ func newSession(logout func(context.Context) error, probe func(context.Context))
 		Online:          ui.NewSignal(true),
 		NeedsLogin:      ui.NewSignal(false),
 		RequiredVersion: ui.NewSignal(""),
+		Refused:         ui.NewSignal(false),
+		changed:         make(chan struct{}),
 		logout:          logout,
 		probe:           probe,
 	}
@@ -83,6 +106,10 @@ func (s *Session) Can(permission string) bool {
 func (s *Session) update(fn func()) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.updateLocked(fn)
+}
+
+func (s *Session) updateLocked(fn func()) {
 	if s.post == nil {
 		s.pending = append(s.pending, fn)
 		return
@@ -90,14 +117,54 @@ func (s *Session) update(fn func()) {
 	s.post(fn)
 }
 
-func (s *Session) signedIn(staff client.Staff) { s.update(func() { s.setStaff(&staff) }) }
+// signedIn, signedOut và expired đổi login rồi báo cho giao diện trong cùng một khóa. Tách ra thì một yêu cầu vừa
+// chờ xong có thể đưa kết quả đến luồng chính trước khi giao diện biết đã đổi người.
+func (s *Session) signedIn(staff client.Staff) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	visit := s.turnLocked(staff.Id, true)
+	s.updateLocked(func() { s.setStaff(&staff, visit) })
+}
 
-func (s *Session) signedOut() { s.update(func() { s.setStaff(nil) }) }
+func (s *Session) signedOut() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	visit := s.turnLocked(client.ID{}, false)
+	s.updateLocked(func() { s.setStaff(nil, visit) })
+}
+
+func (s *Session) expired() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.turnLocked(s.owner, false)
+	s.updateLocked(func() { s.NeedsLogin.Set(true) })
+}
+
+func (s *Session) turnLocked(owner client.ID, live bool) (visit int) {
+	if owner != s.owner {
+		s.owner = owner
+		s.login.visit++
+	}
+	s.login.live = live
+	close(s.changed)
+	s.changed = make(chan struct{})
+	return s.login.visit
+}
+
+func (s *Session) currentLogin() loginState {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now := s.login
+	now.changed = s.changed
+	return now
+}
 
 // setStaff chạy trên luồng chính.
-func (s *Session) setStaff(staff *client.Staff) {
+func (s *Session) setStaff(staff *client.Staff, visit int) {
+	s.visit = visit
 	s.Staff.Set(staff)
 	s.NeedsLogin.Set(false)
+	s.Refused.Set(false)
 	waiting := s.waiting
 	s.waiting = nil
 	for _, fn := range waiting {
@@ -113,16 +180,6 @@ func (s *Session) whenSignedIn(fn func()) {
 	}
 	fn()
 }
-
-// staffID là ID của người đang đăng nhập, rỗng khi chưa đăng nhập. Gọi trên luồng chính.
-func (s *Session) staffID() client.ID {
-	if staff := s.Staff.Peek(); staff != nil {
-		return staff.Id
-	}
-	return client.ID{}
-}
-
-func (s *Session) expired() { s.update(func() { s.NeedsLogin.Set(true) }) }
 
 func (s *Session) setOnline(online bool) { s.update(func() { s.Online.Set(online) }) }
 

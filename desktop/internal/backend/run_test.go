@@ -100,12 +100,12 @@ func TestNextScreenHasOwnLifetime(t *testing.T) {
 }
 
 // screenOf dựng một màn gọi op bằng Run mỗi khi bấm "Gọi", và ghi mọi kết quả nó nhận được.
-func screenOf(t *testing.T, f *Fake, op func(context.Context) (string, error)) (tt *ui.Tester, got *[]error) {
+func screenOf(t *testing.T, session *Session, op func(context.Context) (string, error)) (tt *ui.Tester, got *[]error) {
 	t.Helper()
 	got = new([]error)
 	tt = ui.NewTester(func() {
 		c := ui.Current()
-		f.Session.Attach(c)
+		session.Attach(c)
 		BindScreen(c)
 		ui.Button("Gọi").OnClick(func() {
 			Run(c, op, func(_ string, err error) { *got = append(*got, err) })
@@ -126,7 +126,7 @@ func settle(tt *ui.Tester) {
 func TestRunRetriesAfterLogin(t *testing.T) {
 	f := NewFake()
 	f.SignIn(f.AddStaff("lan", "mat-khau-dai", "Lan", client.RoleManager))
-	tt, got := screenOf(t, f, func(ctx context.Context) (string, error) { _, err := f.ListStaff(ctx); return "", err })
+	tt, got := screenOf(t, f.Session, func(ctx context.Context) (string, error) { _, err := f.ListStaff(ctx); return "", err })
 	f.Expire()
 	if err := tt.Click("Gọi"); err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestRunHoldsResultsDuringLogin(t *testing.T) {
 	f := NewFake()
 	f.SignIn(f.AddStaff("lan", "mat-khau-dai", "Lan", client.RoleManager))
 	release := make(chan struct{})
-	tt, got := screenOf(t, f, func(context.Context) (string, error) { <-release; return "", conflict() })
+	tt, got := screenOf(t, f.Session, func(context.Context) (string, error) { <-release; return "", conflict() })
 	if err := tt.Click("Gọi"); err != nil {
 		t.Fatal(err)
 	}
@@ -174,7 +174,7 @@ func TestRunDropsWorkOfPreviousStaff(t *testing.T) {
 	f := NewFake()
 	f.AddStaff("minh", "mat-khau-dai", "Minh", client.RoleManager)
 	f.SignIn(f.AddStaff("lan", "mat-khau-dai", "Lan", client.RoleManager))
-	tt, got := screenOf(t, f, func(ctx context.Context) (string, error) { _, err := f.ListStaff(ctx); return "", err })
+	tt, got := screenOf(t, f.Session, func(ctx context.Context) (string, error) { _, err := f.ListStaff(ctx); return "", err })
 	f.Expire()
 	if err := tt.Click("Gọi"); err != nil {
 		t.Fatal(err)

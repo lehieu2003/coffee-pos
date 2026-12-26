@@ -82,6 +82,65 @@ func TestLosingPermissionLeavesScreen(t *testing.T) {
 	}
 }
 
+// Vai trò bị đổi trong lúc hết phiên: đăng nhập lại thì màn đang mở đóng, và việc đang chờ bị server từ chối.
+// Người dùng phải biết việc đó không thành, dù màn hình của nó không còn.
+func TestRefusedAfterLoginIsReported(t *testing.T) {
+	const said = "chưa được thực hiện"
+	for _, tc := range []struct {
+		op     string
+		call   func(*backend.Fake, context.Context) error
+		report bool
+	}{
+		{"ResetStaffPassword", func(f *backend.Fake, ctx context.Context) error {
+			return f.ResetStaffPassword(ctx, client.ID{}, "mat-khau-moi")
+		}, true},
+		// Chỉ đọc thì không có việc gì dở dang.
+		{"ListStaff", func(f *backend.Fake, ctx context.Context) error { _, err := f.ListStaff(ctx); return err }, false},
+	} {
+		t.Run(tc.op, func(t *testing.T) {
+			f := signedIn(client.RoleManager)
+			f.AddStaff("chu", "mat-khau-dai", "Chủ", client.RoleManager)
+			list := screens()
+			list[1].View = func() {
+				c := ui.Current()
+				look.Primary(look.Action{Label: "Gửi", OnClick: func() {
+					backend.Run(c, func(ctx context.Context) (bool, error) { return true, tc.call(f, ctx) },
+						func(bool, error) { t.Error("done chạy khi màn hình đã đóng") })
+				}})
+			}
+			tt := uitest.New(t, View(f.Session, list))
+			uitest.Click(t, tt, "Nhân viên")
+			f.Expire()
+			uitest.Click(t, tt, "Gửi")
+			uitest.WaitFor(t, tt, "hết phiên", f.Session.NeedsLogin.Peek)
+			lan := f.Session.Staff.Peek().Id
+			f.SetRoles(lan, client.RoleCashier)
+			if _, err := f.Login(t.Context(), "lan", "mat-khau-dai"); err != nil {
+				t.Fatal(err)
+			}
+			uitest.WaitText(t, tt, "Danh sách món")
+			uitest.WaitFor(t, tt, "lần gửi lại", func() bool { return len(f.Calls(tc.op)) == 2 })
+			if !tc.report {
+				time.Sleep(20 * time.Millisecond)
+				tt.Frame()
+				if tt.HasText(said) {
+					t.Errorf("đang có %q", tt.Texts())
+				}
+				return
+			}
+			before := top(t, tt, "Danh sách món")
+			uitest.WaitText(t, tt, said)
+			if after := top(t, tt, "Danh sách món"); after != before {
+				t.Errorf("lời báo làm xô nội dung từ %v đến %v", before, after)
+			}
+			uitest.Click(t, tt, "Đóng")
+			if tt.HasText(said) {
+				t.Error("bấm Đóng mà lời báo còn đó")
+			}
+		})
+	}
+}
+
 func TestNoScreens(t *testing.T) {
 	tt := uitest.New(t, View(signedIn(client.RoleCashier).Session, nil))
 	if !tt.HasText("chưa có màn hình") || !tt.HasText("Đăng xuất") {

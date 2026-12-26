@@ -298,9 +298,39 @@ func responseError(status int, body []byte) error {
 	return out
 }
 
-// call gửi yêu cầu bằng phiên hiện tại.
+// call gửi yêu cầu bằng phiên hiện tại. Trong Run, yêu cầu gặp lúc hết phiên được gửi lại, xem authorized.
 func call[T any](ctx context.Context, b *Backend, status int, request func(context.Context, ...client.RequestEditorFn) (*http.Response, error)) (T, error) {
-	return send[T](ctx, b, b.currentToken(), status, request)
+	var first outgoing
+	return authorized(ctx, b.Session, func() bool { return first.method != http.MethodGet }, func() (string, loginState) {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.token, b.Session.currentLogin()
+	}, func(ctx context.Context, token string) (T, error) {
+		return send[T](ctx, b, token, status, func(ctx context.Context, editors ...client.RequestEditorFn) (*http.Response, error) {
+			return request(ctx, append(editors, first.repeat)...)
+		})
+	})
+}
+
+// outgoing giữ lần gửi đầu của một yêu cầu, để lần gửi lại có đúng nội dung đó dù màn hình đã sửa dữ liệu của nó.
+type outgoing struct {
+	method string
+	length int64
+	body   func() (io.ReadCloser, error)
+}
+
+// repeat ghi nhớ r ở lần đầu, và thay nội dung của r bằng nội dung đã nhớ ở các lần sau.
+func (o *outgoing) repeat(_ context.Context, r *http.Request) error {
+	if o.method == "" {
+		o.method, o.length, o.body = r.Method, r.ContentLength, r.GetBody
+		return nil
+	}
+	if o.body == nil {
+		return nil
+	}
+	body, err := o.body()
+	r.Body, r.ContentLength, r.GetBody = body, o.length, o.body
+	return err
 }
 
 // none là kết quả của operation trả về 204.
@@ -317,6 +347,10 @@ func list[T any](s []T) []T {
 // GetMeta hỏi phiên bản server, cũng là phép kiểm tra kết nối.
 func (b *Backend) GetMeta(ctx context.Context) (client.Meta, error) {
 	meta, err := receive[client.Meta](ctx, 200, func() (*http.Response, error) { return b.client.GetMeta(ctx) })
+	if err == nil && meta.Version == "" {
+		// Trang chào của Wi-Fi hoặc máy chủ khác cũng có thể trả JSON hợp lệ.
+		meta, err = client.Meta{}, unreadable()
+	}
 	b.Session.observeMeta(meta, err)
 	return meta, err
 }

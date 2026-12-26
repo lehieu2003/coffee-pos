@@ -130,6 +130,10 @@ func account(session *backend.Session) {
 			return ""
 		}
 	}
+	ui.Show(session.Refused, func() {
+		look.Notice(look.Critical, icon.WarningCircle, "Bạn không còn quyền làm việc vừa gửi, nên việc đó chưa được thực hiện.")
+		look.Secondary(look.Action{Label: "Đóng", OnClick: func() { session.Refused.Set(false) }})
+	})
 	ui.Show(func() bool { return session.RequiredVersion.Get() != "" }, func() {
 		look.Notice(look.Warning, icon.WarningCircle, "Cần cập nhật ứng dụng")
 	})

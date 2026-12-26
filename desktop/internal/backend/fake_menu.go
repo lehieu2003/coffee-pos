@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -37,6 +38,10 @@ func checkPosition(n int32, field string) error {
 	return checkRange(int64(n), 0, 10000, "Thứ tự phải từ 0 đến 10000.", field)
 }
 
+func checkVersion(n int64) error {
+	return checkRange(n, 1, math.MaxInt64, "Phiên bản không hợp lệ. Hãy tải lại.", "version")
+}
+
 // child là một size hoặc một tùy chọn; hai loại theo cùng quy tắc.
 type child struct {
 	id       *client.ID // nil là dòng mới.
@@ -47,24 +52,32 @@ type child struct {
 	soldOut  bool
 }
 
+// checkChildren kiểm tra các dòng gửi lên theo schema.
+func checkChildren(field string, sent []child) error {
+	for i := range sent {
+		c := &sent[i]
+		at := func(name string) string { return fmt.Sprintf("%s[%d].%s", field, i, name) }
+		if err := cmp.Or(checkName(&c.name, at("name")),
+			checkRange(c.price, 0, 100_000_000, "Giá phải từ 0 đến 100.000.000đ.", at("price")),
+			checkPosition(c.position, at("position"))); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // mergeChildren trả về các dòng của món hoặc nhóm sau khi lưu: old là các dòng đang có, sent là các dòng gửi lên.
 // Dòng không được gửi thì ngừng dùng; dòng mới trùng tên dòng ngừng dùng thì dùng lại dòng đó.
 func (f *Fake) mergeChildren(field string, old, sent []child) ([]child, error) {
 	kept, keys := map[client.ID]bool{}, map[string]bool{}
-	for i := range sent {
-		c := &sent[i]
-		at := func(name string) string { return fmt.Sprintf("%s[%d].%s", field, i, name) }
-		if c.id != nil {
-			if kept[*c.id] || !slices.ContainsFunc(old, func(o child) bool { return *o.id == *c.id }) {
-				return nil, invalid("Mục này không còn. Hãy tải lại.", at("id"))
-			}
-			kept[*c.id] = true
+	for i, c := range sent {
+		if c.id == nil {
+			continue
 		}
-		if err := cmp.Or(checkName(&c.name, at("name")),
-			checkRange(c.price, 0, 100_000_000, "Giá phải từ 0 đến 100.000.000đ.", at("price")),
-			checkPosition(c.position, at("position"))); err != nil {
-			return nil, err
+		if kept[*c.id] || !slices.ContainsFunc(old, func(o child) bool { return *o.id == *c.id }) {
+			return nil, invalid("Mục này không còn. Hãy tải lại.", fmt.Sprintf("%s[%d].id", field, i))
 		}
+		kept[*c.id] = true
 	}
 	unsent := map[string]child{}
 	for _, o := range old {
@@ -174,10 +187,12 @@ func (f *Fake) categoryIndex(id client.ID) int {
 	return slices.IndexFunc(f.menu.Categories, func(c client.Category) bool { return c.Id == id })
 }
 
-func (f *Fake) checkCategory(c *client.Category) error {
-	if err := cmp.Or(checkName(&c.Name, "name"), checkPosition(c.Position, "position")); err != nil {
-		return err
-	}
+// checkCategory kiểm tra danh mục theo schema.
+func checkCategory(c *client.Category) error {
+	return cmp.Or(checkName(&c.Name, "name"), checkPosition(c.Position, "position"))
+}
+
+func (f *Fake) checkCategoryName(c client.Category) error {
 	for _, o := range f.menu.Categories {
 		if o.Id != c.Id && nameKey(o.Name) == nameKey(c.Name) {
 			return duplicateName("name", !o.Active)
@@ -190,7 +205,10 @@ func (f *Fake) checkCategory(c *client.Category) error {
 func (f *Fake) CreateCategory(ctx context.Context, body client.CategoryCreate) (client.Category, error) {
 	return do(ctx, f, Call{Op: "CreateCategory", Body: body}, func() (client.Category, error) {
 		c := client.Category{Id: f.newID(), Name: body.Name, Position: body.Position, Active: body.Active, Version: 1}
-		if err := f.checkCategory(&c); err != nil {
+		if err := checkCategory(&c); err != nil {
+			return client.Category{}, err
+		}
+		if err := f.checkCategoryName(c); err != nil {
 			return client.Category{}, err
 		}
 		f.menu.Categories = append(f.menu.Categories, c)
@@ -201,6 +219,10 @@ func (f *Fake) CreateCategory(ctx context.Context, body client.CategoryCreate) (
 // UpdateCategory thay nội dung danh mục.
 func (f *Fake) UpdateCategory(ctx context.Context, id client.ID, body client.CategoryUpdate) (client.Category, error) {
 	return do(ctx, f, Call{Op: "UpdateCategory", ID: id, Body: body}, func() (client.Category, error) {
+		c := client.Category{Id: id, Name: body.Name, Position: body.Position, Active: body.Active, Version: body.Version + 1}
+		if err := cmp.Or(checkCategory(&c), checkVersion(body.Version)); err != nil {
+			return client.Category{}, err
+		}
 		i := f.categoryIndex(id)
 		if i < 0 {
 			return client.Category{}, notFound()
@@ -208,8 +230,7 @@ func (f *Fake) UpdateCategory(ctx context.Context, id client.ID, body client.Cat
 		if f.menu.Categories[i].Version != body.Version {
 			return client.Category{}, conflict()
 		}
-		c := client.Category{Id: id, Name: body.Name, Position: body.Position, Active: body.Active, Version: body.Version + 1}
-		if err := f.checkCategory(&c); err != nil {
+		if err := f.checkCategoryName(c); err != nil {
 			return client.Category{}, err
 		}
 		f.menu.Categories[i] = c
@@ -221,30 +242,41 @@ func (f *Fake) productIndex(id client.ID) int {
 	return slices.IndexFunc(f.menu.Products, func(p client.Product) bool { return p.Id == id })
 }
 
-// buildProduct kiểm tra nội dung món và gộp size với các size đang có.
-func (f *Fake) buildProduct(p client.Product, old []client.Variant, sent []child) (client.Product, error) {
-	none := client.Product{}
+// checkProduct kiểm tra món theo schema.
+func checkProduct(p *client.Product, sent []child) error {
 	if err := cmp.Or(checkName(&p.Name, "name"), checkPosition(p.Position, "position")); err != nil {
-		return none, err
+		return err
 	}
 	if utf8.RuneCountInString(p.Description) > 500 {
-		return none, invalid("Mô tả dài tối đa 500 ký tự.", "description")
-	}
-	if f.categoryIndex(p.CategoryId) < 0 {
-		return none, invalid("Danh mục không còn. Hãy tải lại.", "category_id")
+		return invalid("Mô tả dài tối đa 500 ký tự.", "description")
 	}
 	seen := map[client.ID]bool{}
 	for _, id := range p.ModifierGroupIds {
-		if seen[id] || f.groupIndex(id) < 0 {
-			return none, invalid("Nhóm tùy chọn không hợp lệ. Hãy tải lại.", "modifier_group_ids")
+		if seen[id] {
+			return invalid("Có nhóm tùy chọn bị trùng.", "modifier_group_ids")
 		}
 		seen[id] = true
 	}
 	if len(p.ModifierGroupIds) > 20 {
-		return none, invalid("Mỗi món có tối đa 20 nhóm tùy chọn.", "modifier_group_ids")
+		return invalid("Mỗi món có tối đa 20 nhóm tùy chọn.", "modifier_group_ids")
+	}
+	if len(sent) == 0 {
+		return invalid("Món cần ít nhất một size đang bán.", "variants")
 	}
 	if len(sent) > 20 {
-		return none, invalid("Mỗi món có tối đa 20 size.", "variants")
+		return invalid("Mỗi món có tối đa 20 size.", "variants")
+	}
+	return checkChildren("variants", sent)
+}
+
+// buildProduct kiểm tra phần còn lại, cần dữ liệu đang có, và gộp size với các size đang có.
+func (f *Fake) buildProduct(p client.Product, old []client.Variant, sent []child) (client.Product, error) {
+	none := client.Product{}
+	if f.categoryIndex(p.CategoryId) < 0 {
+		return none, invalid("Danh mục không còn. Hãy tải lại.", "category_id")
+	}
+	if slices.ContainsFunc(p.ModifierGroupIds, func(id client.ID) bool { return f.groupIndex(id) < 0 }) {
+		return none, invalid("Nhóm tùy chọn không còn. Hãy tải lại.", "modifier_group_ids")
 	}
 	var rows []child
 	for _, v := range old {
@@ -276,10 +308,14 @@ func (f *Fake) CreateProduct(ctx context.Context, body client.ProductCreate) (cl
 		for _, v := range body.Variants {
 			sent = append(sent, child{name: v.Name, price: v.Price, position: v.Position, active: v.Active})
 		}
-		p, err := f.buildProduct(client.Product{
+		p := client.Product{
 			Id: f.newID(), CategoryId: body.CategoryId, Name: body.Name, Description: body.Description,
 			Position: body.Position, Active: body.Active, Version: 1, ModifierGroupIds: slices.Clone(list(body.ModifierGroupIds)),
-		}, nil, sent)
+		}
+		if err := checkProduct(&p, sent); err != nil {
+			return client.Product{}, err
+		}
+		p, err := f.buildProduct(p, nil, sent)
 		if err != nil {
 			return p, err
 		}
@@ -291,6 +327,17 @@ func (f *Fake) CreateProduct(ctx context.Context, body client.ProductCreate) (cl
 // UpdateProduct thay nội dung món.
 func (f *Fake) UpdateProduct(ctx context.Context, id client.ID, body client.ProductUpdate) (client.Product, error) {
 	return do(ctx, f, Call{Op: "UpdateProduct", ID: id, Body: body}, func() (client.Product, error) {
+		var sent []child
+		for _, v := range body.Variants {
+			sent = append(sent, child{id: v.Id, name: v.Name, price: v.Price, position: v.Position, active: v.Active})
+		}
+		p := client.Product{
+			Id: id, CategoryId: body.CategoryId, Name: body.Name, Description: body.Description, Position: body.Position,
+			Active: body.Active, Version: body.Version + 1, ModifierGroupIds: slices.Clone(list(body.ModifierGroupIds)),
+		}
+		if err := cmp.Or(checkProduct(&p, sent), checkVersion(body.Version)); err != nil {
+			return client.Product{}, err
+		}
 		i := f.productIndex(id)
 		if i < 0 {
 			return client.Product{}, notFound()
@@ -299,14 +346,8 @@ func (f *Fake) UpdateProduct(ctx context.Context, id client.ID, body client.Prod
 		if old.Version != body.Version {
 			return client.Product{}, conflict()
 		}
-		var sent []child
-		for _, v := range body.Variants {
-			sent = append(sent, child{id: v.Id, name: v.Name, price: v.Price, position: v.Position, active: v.Active})
-		}
-		p, err := f.buildProduct(client.Product{
-			Id: id, CategoryId: body.CategoryId, Name: body.Name, Description: body.Description, Position: body.Position,
-			Active: body.Active, SoldOut: old.SoldOut, Version: old.Version + 1, ModifierGroupIds: slices.Clone(list(body.ModifierGroupIds)),
-		}, old.Variants, sent)
+		p.SoldOut = old.SoldOut
+		p, err := f.buildProduct(p, old.Variants, sent)
 		if err != nil {
 			return p, err
 		}
@@ -334,17 +375,22 @@ func (f *Fake) groupIndex(id client.ID) int {
 	return slices.IndexFunc(f.menu.ModifierGroups, func(g client.ModifierGroup) bool { return g.Id == id })
 }
 
-// buildGroup kiểm tra nội dung nhóm và gộp tùy chọn với các tùy chọn đang có.
-func (f *Fake) buildGroup(g client.ModifierGroup, old []client.Modifier, sent []child) (client.ModifierGroup, error) {
-	none := client.ModifierGroup{}
+// checkGroup kiểm tra nhóm theo schema.
+func checkGroup(g *client.ModifierGroup, sent []child) error {
 	const count = "Số lượng chọn phải từ 0 đến 50."
 	if err := cmp.Or(checkName(&g.Name, "name"), checkRange(int64(g.MinSelect), 0, 50, count, "min_select"),
 		checkRange(int64(g.MaxSelect), 0, 50, count, "max_select")); err != nil {
-		return none, err
+		return err
 	}
 	if len(sent) > 50 {
-		return none, invalid("Mỗi nhóm có tối đa 50 tùy chọn.", "modifiers")
+		return invalid("Mỗi nhóm có tối đa 50 tùy chọn.", "modifiers")
 	}
+	return checkChildren("modifiers", sent)
+}
+
+// buildGroup kiểm tra phần còn lại, cần dữ liệu đang có, và gộp tùy chọn với các tùy chọn đang có.
+func (f *Fake) buildGroup(g client.ModifierGroup, old []client.Modifier, sent []child) (client.ModifierGroup, error) {
+	none := client.ModifierGroup{}
 	var rows []child
 	for _, m := range old {
 		rows = append(rows, child{id: new(m.Id), name: m.Name, price: m.Price, position: m.Position, active: m.Active, soldOut: m.SoldOut})
@@ -380,9 +426,13 @@ func (f *Fake) CreateModifierGroup(ctx context.Context, body client.ModifierGrou
 		for _, m := range body.Modifiers {
 			sent = append(sent, child{name: m.Name, price: m.Price, position: m.Position, active: m.Active})
 		}
-		g, err := f.buildGroup(client.ModifierGroup{
+		g := client.ModifierGroup{
 			Id: f.newID(), Name: body.Name, MinSelect: body.MinSelect, MaxSelect: body.MaxSelect, Active: body.Active, Version: 1,
-		}, nil, sent)
+		}
+		if err := checkGroup(&g, sent); err != nil {
+			return client.ModifierGroup{}, err
+		}
+		g, err := f.buildGroup(g, nil, sent)
 		if err != nil {
 			return g, err
 		}
@@ -394,6 +444,16 @@ func (f *Fake) CreateModifierGroup(ctx context.Context, body client.ModifierGrou
 // UpdateModifierGroup thay nội dung nhóm.
 func (f *Fake) UpdateModifierGroup(ctx context.Context, id client.ID, body client.ModifierGroupUpdate) (client.ModifierGroup, error) {
 	return do(ctx, f, Call{Op: "UpdateModifierGroup", ID: id, Body: body}, func() (client.ModifierGroup, error) {
+		var sent []child
+		for _, m := range body.Modifiers {
+			sent = append(sent, child{id: m.Id, name: m.Name, price: m.Price, position: m.Position, active: m.Active})
+		}
+		g := client.ModifierGroup{
+			Id: id, Name: body.Name, MinSelect: body.MinSelect, MaxSelect: body.MaxSelect, Active: body.Active, Version: body.Version + 1,
+		}
+		if err := cmp.Or(checkGroup(&g, sent), checkVersion(body.Version)); err != nil {
+			return client.ModifierGroup{}, err
+		}
 		i := f.groupIndex(id)
 		if i < 0 {
 			return client.ModifierGroup{}, notFound()
@@ -402,13 +462,7 @@ func (f *Fake) UpdateModifierGroup(ctx context.Context, id client.ID, body clien
 		if old.Version != body.Version {
 			return client.ModifierGroup{}, conflict()
 		}
-		var sent []child
-		for _, m := range body.Modifiers {
-			sent = append(sent, child{id: m.Id, name: m.Name, price: m.Price, position: m.Position, active: m.Active})
-		}
-		g, err := f.buildGroup(client.ModifierGroup{
-			Id: id, Name: body.Name, MinSelect: body.MinSelect, MaxSelect: body.MaxSelect, Active: body.Active, Version: old.Version + 1,
-		}, old.Modifiers, sent)
+		g, err := f.buildGroup(g, old.Modifiers, sent)
 		if err != nil {
 			return g, err
 		}

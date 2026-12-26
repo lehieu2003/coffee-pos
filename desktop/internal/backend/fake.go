@@ -13,11 +13,15 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/lehieu2003/coffee-pos/api/client"
 )
 
 // Fake là server giả trong bộ nhớ cho test màn hình. Nó giữ dữ liệu và theo các quy tắc của api/openapi.yaml:
 // đăng nhập, quyền, giới hạn từng trường, trùng tên, thứ tự, lọc mục ngừng dùng và xung đột phiên bản.
+// Thứ tự kiểm tra cũng như server: phiên, quyền, toàn bộ nội dung theo schema, not_found, version_conflict, rồi các
+// quy tắc cần dữ liệu đang có như trùng tên.
 //
 // Những gì Fake không giả lập:
 //   - Mỗi Fake chỉ có một phiên, nên không thấy được phiên ở máy khác mất hiệu lực.
@@ -34,11 +38,14 @@ type Fake struct {
 	password map[client.ID]string
 	menu     client.Menu
 	me       client.ID
-	expired  bool
-	lastID   uint64
-	fails    map[string]error
-	holds    map[string]chan struct{}
-	calls    []Call
+	// token là phiên mà app đang giữ, 0 khi không có. Mỗi lần đăng nhập là một số mới.
+	token   int
+	logins  int
+	expired bool
+	lastID  uint64
+	fails   map[string]error
+	holds   map[string]chan struct{}
+	calls   []Call
 }
 
 // Call là một lần gọi Fake: ID trong đường dẫn nếu có, và nội dung yêu cầu.
@@ -92,9 +99,18 @@ func (f *Fake) AddStaff(username, password, displayName string, roles ...client.
 // SignIn đặt staff là người đang đăng nhập, không qua màn đăng nhập. Gọi trên goroutine của test.
 func (f *Fake) SignIn(staff client.Staff) {
 	f.mu.Lock()
-	f.me, f.expired = staff.Id, false
+	f.open(staff.Id)
 	f.mu.Unlock()
-	f.Session.setStaff(&staff)
+	f.Session.mu.Lock()
+	visit := f.Session.turnLocked(staff.Id, true)
+	f.Session.mu.Unlock()
+	f.Session.setStaff(&staff, visit)
+}
+
+// open mở phiên mới cho id.
+func (f *Fake) open(id client.ID) {
+	f.logins++
+	f.me, f.token, f.expired = id, f.logins, false
 }
 
 // SetMenu thay toàn bộ menu.
@@ -123,6 +139,14 @@ func (f *Fake) Lock(id client.ID) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.staff[f.staffIndex(id)].Active = false
+}
+
+// SetRoles đổi vai trò của một nhân viên, như khi quản lý khác vừa đổi. App chỉ biết khi đăng nhập lại.
+func (f *Fake) SetRoles(id client.ID, roles ...client.Role) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s := &f.staff[f.staffIndex(id)]
+	s.Roles, s.Permissions = slices.Clone(roles), permissionsOf(roles)
 }
 
 // Fail làm operation op, như "CreateStaff", luôn trả err; err nil thì chạy bình thường lại.
@@ -171,19 +195,20 @@ func checkOp(op string) {
 }
 
 // do ghi lại lần gọi, chờ nếu op đang bị giữ, rồi trả lỗi đã đặt hoặc kết quả của reply.
+// Trong Run, yêu cầu gặp lúc hết phiên được gửi lại như với server thật, và mỗi lần gửi là một Call.
 func do[T any](ctx context.Context, f *Fake, call Call, reply func() (T, error)) (T, error) {
-	v, err := answer(ctx, f, call, reply)
-	if call.Op != "GetMeta" {
-		f.Session.observe(err)
+	if _, needsLogin := permissions[call.Op]; !needsLogin {
+		return answer(ctx, f, 0, call, reply)
 	}
-	if errors.Is(err, ErrUnauthenticated) {
-		f.Session.expired()
-	}
-	return v, err
+	writes := func() bool { return !strings.HasPrefix(call.Op, "Get") && !strings.HasPrefix(call.Op, "List") }
+	return authorized(ctx, f.Session, writes, func() (int, loginState) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return f.token, f.Session.currentLogin()
+	}, func(ctx context.Context, token int) (T, error) { return answer(ctx, f, token, call, reply) })
 }
 
-func answer[T any](ctx context.Context, f *Fake, call Call, reply func() (T, error)) (T, error) {
-	var zero T
+func answer[T any](ctx context.Context, f *Fake, token int, call Call, reply func() (T, error)) (T, error) {
 	f.mu.Lock()
 	f.calls = append(f.calls, call)
 	hold := f.holds[call.Op]
@@ -192,17 +217,32 @@ func answer[T any](ctx context.Context, f *Fake, call Call, reply func() (T, err
 		select {
 		case <-hold:
 		case <-ctx.Done():
+			var zero T
 			return zero, ctx.Err()
 		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err := f.fails[call.Op]; err != nil {
+	v, err := f.check(token, call.Op, reply)
+	if call.Op != "GetMeta" {
+		f.Session.observe(err)
+	}
+	if errors.Is(err, ErrUnauthenticated) && token != 0 && token == f.token {
+		f.token = 0
+		f.Session.expired()
+	}
+	return v, err
+}
+
+// check làm việc của server: lỗi đã đặt, đăng nhập, quyền, rồi reply.
+func (f *Fake) check[T any](token int, op string, reply func() (T, error)) (T, error) {
+	var zero T
+	if err := f.fails[op]; err != nil {
 		return zero, err
 	}
-	if permission, needsLogin := permissions[call.Op]; needsLogin {
+	if permission, needsLogin := permissions[op]; needsLogin {
 		i := f.staffIndex(f.me)
-		if f.expired || i < 0 || !f.staff[i].Active {
+		if token == 0 || token != f.token || f.expired || i < 0 || !f.staff[i].Active {
 			return zero, ErrUnauthenticated
 		}
 		if permission != "" && !f.can(permission) {
@@ -250,9 +290,20 @@ func checkName(name *string, field string) error {
 	return nil
 }
 
-func checkPassword(password, field string) error {
-	if n := utf8.RuneCountInString(password); n < 10 || n > 128 {
+// checkPassword đưa mật khẩu mới về NFC như server rồi kiểm tra độ dài.
+func checkPassword(password *string, field string) error {
+	*password = norm.NFC.String(*password)
+	if n := utf8.RuneCountInString(*password); n < 10 || n > 128 {
 		return invalid("Mật khẩu phải có từ 10 đến 128 ký tự.", field)
+	}
+	return nil
+}
+
+// checkCurrentPassword là checkPassword cho mật khẩu đang dùng: ngắn vẫn được kiểm tra, để trả invalid_credentials.
+func checkCurrentPassword(password *string, field string) error {
+	*password = norm.NFC.String(*password)
+	if n := utf8.RuneCountInString(*password); n < 1 || n > 128 {
+		return invalid("Mật khẩu phải có từ 1 đến 128 ký tự.", field)
 	}
 	return nil
 }
@@ -283,27 +334,28 @@ func (f *Fake) GetMeta(ctx context.Context) (client.Meta, error) {
 // Login kiểm tra tên và mật khẩu của nhân viên đã thêm.
 func (f *Fake) Login(ctx context.Context, username, password string) (client.Staff, error) {
 	body := client.LoginRequest{Username: username, Password: password}
-	staff, err := do(ctx, f, Call{Op: "Login", Body: body}, func() (client.Staff, error) {
-		i := slices.IndexFunc(f.staff, func(s client.Staff) bool { return strings.EqualFold(s.Username, strings.TrimSpace(username)) })
+	return do(ctx, f, Call{Op: "Login", Body: body}, func() (client.Staff, error) {
+		username := username
+		if err := cmp.Or(checkName(&username, "username"), checkCurrentPassword(&password, "password")); err != nil {
+			return client.Staff{}, err
+		}
+		i := slices.IndexFunc(f.staff, func(s client.Staff) bool { return strings.EqualFold(s.Username, username) })
 		if i < 0 || !f.staff[i].Active || f.password[f.staff[i].Id] != password {
 			return client.Staff{}, fakeError(client.ErrorCodeInvalidCredentials, "Tên đăng nhập hoặc mật khẩu không đúng", "")
 		}
-		f.me, f.expired = f.staff[i].Id, false
+		f.open(f.staff[i].Id)
+		f.Session.signedIn(clone(f.staff[i]))
 		return clone(f.staff[i]), nil
 	})
-	if err == nil {
-		f.Session.signedIn(staff)
-	}
-	return staff, err
 }
 
 // Logout kết thúc phiên, kể cả khi Fail đặt lỗi cho nó.
 func (f *Fake) Logout(ctx context.Context) error {
+	f.mu.Lock()
+	f.me, f.token = client.ID{}, 0
 	f.Session.signedOut()
-	_, err := do(context.WithoutCancel(ctx), f, Call{Op: "Logout"}, func() (none, error) {
-		f.me = client.ID{}
-		return none{}, nil
-	})
+	f.mu.Unlock()
+	_, err := do(context.WithoutCancel(ctx), f, Call{Op: "Logout"}, func() (none, error) { return none{}, nil })
 	return err
 }
 
@@ -318,11 +370,11 @@ func (f *Fake) GetMe(ctx context.Context) (client.Staff, error) {
 func (f *Fake) ChangeMyPassword(ctx context.Context, current, password string) error {
 	body := client.ChangePasswordRequest{CurrentPassword: current, NewPassword: password}
 	_, err := do(ctx, f, Call{Op: "ChangeMyPassword", Body: body}, func() (none, error) {
+		if err := cmp.Or(checkCurrentPassword(&current, "current_password"), checkPassword(&password, "new_password")); err != nil {
+			return none{}, err
+		}
 		if f.password[f.me] != current {
 			return none{}, fakeError(client.ErrorCodeInvalidCredentials, "Mật khẩu hiện tại không đúng", "current_password")
-		}
-		if err := checkPassword(password, "new_password"); err != nil {
-			return none{}, err
 		}
 		f.password[f.me] = password
 		return none{}, nil
@@ -340,7 +392,7 @@ func (f *Fake) addStaff(body client.StaffCreate) client.Staff {
 		Roles: slices.Clone(list(body.Roles)), Permissions: permissionsOf(body.Roles), Active: true,
 	}
 	f.staff = append(f.staff, s)
-	f.password[s.Id] = body.Password
+	f.password[s.Id] = norm.NFC.String(body.Password)
 	return clone(s)
 }
 
@@ -375,7 +427,7 @@ func (f *Fake) CreateStaff(ctx context.Context, body client.StaffCreate) (client
 		if !usernamePattern.MatchString(body.Username) {
 			return client.Staff{}, invalid("Tên đăng nhập có 2 đến 50 ký tự, chỉ gồm chữ không dấu, số và . _ -", "username")
 		}
-		if err := cmp.Or(checkName(&body.DisplayName, "display_name"), checkRoles(body.Roles), checkPassword(body.Password, "password")); err != nil {
+		if err := cmp.Or(checkName(&body.DisplayName, "display_name"), checkRoles(body.Roles), checkPassword(&body.Password, "password")); err != nil {
 			return client.Staff{}, err
 		}
 		if slices.ContainsFunc(f.staff, func(s client.Staff) bool { return strings.EqualFold(s.Username, body.Username) }) {
@@ -388,17 +440,13 @@ func (f *Fake) CreateStaff(ctx context.Context, body client.StaffCreate) (client
 // UpdateStaff sửa trường được gửi.
 func (f *Fake) UpdateStaff(ctx context.Context, id client.ID, body client.StaffUpdate) (client.Staff, error) {
 	return do(ctx, f, Call{Op: "UpdateStaff", ID: id, Body: body}, func() (client.Staff, error) {
-		i := f.staffIndex(id)
-		if i < 0 {
-			return client.Staff{}, notFound()
-		}
 		if body.DisplayName == nil && body.Roles == nil && body.Active == nil {
 			return client.Staff{}, invalid("Không có gì để sửa.", "")
 		}
-		s := clone(f.staff[i])
+		name := ""
 		if body.DisplayName != nil {
-			s.DisplayName = *body.DisplayName
-			if err := checkName(&s.DisplayName, "display_name"); err != nil {
+			name = *body.DisplayName
+			if err := checkName(&name, "display_name"); err != nil {
 				return client.Staff{}, err
 			}
 		}
@@ -406,6 +454,16 @@ func (f *Fake) UpdateStaff(ctx context.Context, id client.ID, body client.StaffU
 			if err := checkRoles(*body.Roles); err != nil {
 				return client.Staff{}, err
 			}
+		}
+		i := f.staffIndex(id)
+		if i < 0 {
+			return client.Staff{}, notFound()
+		}
+		s := clone(f.staff[i])
+		if body.DisplayName != nil {
+			s.DisplayName = name
+		}
+		if body.Roles != nil {
 			s.Roles, s.Permissions = slices.Clone(list(*body.Roles)), permissionsOf(*body.Roles)
 		}
 		if body.Active != nil {
@@ -425,11 +483,11 @@ func (f *Fake) UpdateStaff(ctx context.Context, id client.ID, body client.StaffU
 func (f *Fake) ResetStaffPassword(ctx context.Context, id client.ID, password string) error {
 	body := client.ResetPasswordRequest{Password: password}
 	_, err := do(ctx, f, Call{Op: "ResetStaffPassword", ID: id, Body: body}, func() (none, error) {
+		if err := checkPassword(&password, "password"); err != nil {
+			return none{}, err
+		}
 		if f.staffIndex(id) < 0 {
 			return none{}, notFound()
-		}
-		if err := checkPassword(password, "password"); err != nil {
-			return none{}, err
 		}
 		f.password[id] = password
 		f.expired = f.expired || id == f.me
