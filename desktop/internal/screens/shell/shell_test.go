@@ -13,6 +13,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/uitest"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 func screens() []Screen {
@@ -301,5 +302,39 @@ func TestNavigation(t *testing.T) {
 	}
 	if out := top(t, tt, "Đăng xuất"); out.Y < nav.Bounds.Y+nav.Bounds.H {
 		t.Errorf("Đăng xuất ở %v, điều hướng ở %v", out, nav.Bounds)
+	}
+}
+
+// Chuyển màn và đăng xuất đều bỏ nội dung đang nhập, nên phải hỏi trước. Bấm vào màn đang mở thì không rời đi đâu.
+func TestLeavingAsksAboutUnsaved(t *testing.T) {
+	for _, tc := range []struct {
+		press string
+		left  func(*backend.Fake, *ui.Tester) bool
+	}{
+		{"Nhân viên", func(_ *backend.Fake, tt *ui.Tester) bool { return tt.HasText("Danh sách nhân viên") }},
+		{"Đăng xuất", func(f *backend.Fake, _ *ui.Tester) bool { return f.Session.Staff.Peek() == nil }},
+	} {
+		t.Run(tc.press, func(t *testing.T) {
+			f, list := signedIn(client.RoleManager), screens()
+			list[0].View = func() {
+				ui.Text("Danh sách món")
+				unsaved.Declare(ui.NewSignal(unsaved.Question{Title: "Bỏ thay đổi của Trà?"}).Get)
+			}
+			tt := uitest.New(t, View(f.Session, list))
+			uitest.Click(t, tt, "Menu")
+			if tt.HasText("Bỏ thay đổi của Trà?") {
+				t.Error("hỏi khi bấm vào màn đang mở")
+			}
+			uitest.Click(t, tt, tc.press)
+			uitest.WaitText(t, tt, "Bỏ thay đổi của Trà?")
+			tt.Key(0, ui.KeyEscape)
+			tt.Frame()
+			if tc.left(f, tt) || len(f.Calls("Logout")) != 0 || !tt.HasText("Danh sách món") {
+				t.Errorf("bấm Hủy mà vẫn rời đi; đang có %q", tt.Texts())
+			}
+			uitest.Click(t, tt, tc.press)
+			uitest.Click(t, tt, "Bỏ thay đổi")
+			uitest.WaitFor(t, tt, "rời màn", func() bool { return tc.left(f, tt) })
+		})
 	}
 }

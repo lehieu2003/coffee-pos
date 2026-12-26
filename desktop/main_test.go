@@ -28,7 +28,7 @@ func (m memorySecrets) Delete(key string) error     { delete(m, key); return nil
 func server(t *testing.T, name string) string {
 	t.Helper()
 	staff := `{"id":"11111111-1111-1111-1111-111111111111","username":"lan","display_name":"` + name +
-		`","roles":["manager"],"permissions":["staff.manage"],"active":true}`
+		`","roles":["manager"],"permissions":["staff.manage","menu.read","menu.manage"],"active":true}`
 	reply := func(body string) http.HandlerFunc {
 		return func(w http.ResponseWriter, _ *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
@@ -39,6 +39,7 @@ func server(t *testing.T, name string) string {
 	mux.HandleFunc("GET /v1/meta", reply(`{"version":"0.1.0","min_desktop_version":"0.1.0"}`))
 	mux.HandleFunc("POST /v1/auth/login", reply(`{"token":"tok-`+name+`","expires_at":"2030-01-01T00:00:00Z","staff":`+staff+`}`))
 	mux.HandleFunc("GET /v1/me", reply(staff))
+	mux.HandleFunc("GET /v1/menu", reply(`{"categories":[],"products":[],"modifier_groups":[]}`))
 	mux.HandleFunc("POST /v1/auth/logout", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(204) })
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
@@ -121,4 +122,44 @@ func TestSaveFailureKeepsServer(t *testing.T) {
 
 func TestBuiltInServerAccepted(t *testing.T) {
 	newTestApp(t, defaultServerURL, filepath.Join(t.TempDir(), "config.json"), memorySecrets{})
+}
+
+// Đóng cửa sổ và thoát app đi chung một đường: hỏi khi có nội dung chưa lưu, đồng ý thì việc đó được làm lại.
+func TestClosingAsksAboutUnsaved(t *testing.T) {
+	url := server(t, "Lan")
+	a := newTestApp(t, url, filepath.Join(t.TempDir(), "config.json"), memorySecrets{"session:" + url: "tok-Lan"})
+	tt := uitest.New(t, a.view)
+	prevented, again := 0, 0
+	closeWindow := func() {
+		a.closing(func() { prevented++ }, func() { again++ })
+		tt.Frame()
+	}
+	expect := func(step string, wantPrevented, wantAgain int) {
+		t.Helper()
+		if prevented != wantPrevented || again != wantAgain {
+			t.Errorf("%s: chặn %d lần, làm lại %d lần; muốn %d và %d", step, prevented, again, wantPrevented, wantAgain)
+		}
+	}
+	closeWindow()
+	expect("màn đăng nhập", 0, 0)
+	uitest.WaitText(t, tt, "Thêm danh mục")
+	closeWindow()
+	expect("không có gì chưa lưu", 0, 0)
+
+	uitest.Click(t, tt, "Thêm danh mục")
+	uitest.Fill(t, tt, "Tên danh mục", "Trà")
+	closeWindow()
+	uitest.WaitText(t, tt, "Bỏ danh mục đang nhập?")
+	uitest.Click(t, tt, "Hủy")
+	expect("bấm Hủy", 1, 0)
+	if v := uitest.Value(t, tt, "Tên danh mục"); v != "Trà" {
+		t.Errorf("tên = %q", v)
+	}
+	closeWindow()
+	uitest.Click(t, tt, "Bỏ thay đổi")
+	expect("đồng ý", 2, 1)
+	closeWindow() // Lần làm lại không bị hỏi nữa.
+	expect("làm lại", 2, 1)
+	closeWindow() // Có gì đó giữ cửa sổ lại thì lần sau vẫn phải hỏi.
+	expect("lần sau", 3, 1)
 }
