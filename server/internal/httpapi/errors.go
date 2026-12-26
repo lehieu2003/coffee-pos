@@ -7,6 +7,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgconn"
+
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/db"
@@ -28,9 +30,6 @@ var (
 	errInternal = APIError{
 		Status: http.StatusInternalServerError, Code: apierr.CodeInternal, Message: "Máy chủ gặp lỗi, vui lòng thử lại",
 	}
-	errNotImplemented = APIError{
-		Status: http.StatusNotImplemented, Code: apierr.CodeNotImplemented, Message: "Chức năng này chưa có trên máy chủ",
-	}
 )
 
 // errorWriter đổi lỗi sang JSON theo schema Error.
@@ -49,6 +48,9 @@ func (e errorWriter) write(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, context.Canceled):
 		// App đã ngắt kết nối nên không ai đọc phản hồi này.
 		apiErr = errUnavailable
+	case isLockFailure(err):
+		e.logger.WarnContext(ctx, "không lấy được khóa trong database", "request_id", audit.RequestIDFrom(ctx), "error", err)
+		apiErr = errUnavailable
 	case db.IsUnavailable(err):
 		e.logger.ErrorContext(ctx, "không dùng được database", "request_id", audit.RequestIDFrom(ctx), "error", err)
 		apiErr = errUnavailable
@@ -64,6 +66,13 @@ func (e errorWriter) write(w http.ResponseWriter, r *http.Request, err error) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(apiErr.Status)
 	_ = json.NewEncoder(w).Encode(body)
+}
+
+// isLockFailure cho biết PostgreSQL đã hủy câu lệnh vì deadlock (40P01) hoặc quá lock_timeout (55P03). Transaction đã
+// bị hủy và gửi lại sau có thể được.
+func isLockFailure(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "55P03")
 }
 
 // requestError nhận lỗi đọc tham số và body của code sinh ra.

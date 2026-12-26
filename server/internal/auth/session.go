@@ -65,10 +65,54 @@ func RevokeSessions(ctx context.Context, tx pgx.Tx, staffID uuid.UUID) error {
 	return err
 }
 
-// Cleanup xóa phiên hết hạn và các lần nhập sai không còn được tính.
+// ClearAttempts bỏ giới hạn do nhập sai mật khẩu của nhân viên, cả khi đăng nhập lẫn khi đổi mật khẩu. Các lần sai vẫn
+// tính vào tổng của IP.
+func ClearAttempts(ctx context.Context, tx pgx.Tx, staffID uuid.UUID) error {
+	_, err := tx.Exec(ctx, `UPDATE login_attempts SET cleared = true
+		WHERE username = (SELECT lower(username) FROM users WHERE id = $1) AND NOT cleared`, staffID)
+	return err
+}
+
+// Reauthenticate kiểm tra phiên trong ctx vẫn còn hiệu lực và trả về người gọi với vai trò mới nhất. Phiên và tài khoản
+// bị khóa đến hết tx, nên việc thu hồi đến sau phải chờ tx xong. Dùng cho thao tác nhạy cảm có thể chạy rất lâu sau
+// bước xác thực của httpapi.
+func Reauthenticate(ctx context.Context, tx pgx.Tx) (Principal, error) {
+	session, ok := ctx.Value(sessionKey{}).(Session)
+	if !ok {
+		return Principal{}, ErrUnauthenticated
+	}
+	p, err := lockPrincipal(ctx, tx, "SELECT username, display_name FROM users WHERE id = $1 AND active FOR NO KEY UPDATE",
+		session.Principal.StaffID)
+	if err == nil {
+		// Khóa users trước sessions, như ChangePassword, để không khóa chéo. Không dùng now() vì nó là giờ bắt đầu tx.
+		var id uuid.UUID
+		err = tx.QueryRow(ctx, `SELECT id FROM sessions
+			WHERE id = $1 AND user_id = $2 AND expires_at > clock_timestamp() FOR KEY SHARE`, session.ID, p.StaffID).Scan(&id)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Principal{}, ErrUnauthenticated
+	}
+	return p, err
+}
+
+// lockPrincipal khóa dòng users bằng query, rồi mới đọc vai trò. Nếu đọc trong cùng một câu thì khi phải chờ khóa,
+// vai trò là của lúc trước khi chờ.
+func lockPrincipal(ctx context.Context, tx pgx.Tx, query string, id uuid.UUID, args ...any) (Principal, error) {
+	p := Principal{StaffID: id}
+	if err := tx.QueryRow(ctx, query, append([]any{id}, args...)...).Scan(&p.Username, &p.DisplayName); err != nil {
+		return Principal{}, err
+	}
+	err := tx.QueryRow(ctx, "SELECT ARRAY(SELECT role FROM user_roles WHERE user_id = $1 ORDER BY role)", id).Scan(&p.Roles)
+	return p, err
+}
+
+// Cleanup xóa phiên hết hạn và các lần nhập sai không còn được tính. Dòng đang bị khóa thì để lần sau: nếu chờ, nó có
+// thể khóa chéo với RevokeSessions, vì hai bên khóa các dòng theo thứ tự khác nhau.
 func Cleanup(ctx context.Context, pool *pgxpool.Pool) error {
-	_, sessionsErr := pool.Exec(ctx, "DELETE FROM sessions WHERE expires_at <= now()")
-	_, attemptsErr := pool.Exec(ctx, "DELETE FROM login_attempts WHERE created_at <= now() - $1::interval", attemptWindow)
+	_, sessionsErr := pool.Exec(ctx, `DELETE FROM sessions WHERE id IN
+		(SELECT id FROM sessions WHERE expires_at <= now() FOR UPDATE SKIP LOCKED)`)
+	_, attemptsErr := pool.Exec(ctx, `DELETE FROM login_attempts WHERE id IN
+		(SELECT id FROM login_attempts WHERE created_at <= now() - $1::interval FOR UPDATE SKIP LOCKED)`, attemptWindow)
 	return errors.Join(sessionsErr, attemptsErr)
 }
 
