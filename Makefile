@@ -26,11 +26,11 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-changed-parts api-breaking
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check
 
 check:
 	@$(MAKE) --no-print-directory generate-check
-	@$(MAKE) --no-print-directory test-changed-parts lint test build
+	@$(MAKE) --no-print-directory test-scripts lint test build
 
 lint: $(MODULES:%=lint-%)
 test: $(MODULES:%=test-%)
@@ -47,9 +47,10 @@ generate-check:
 		exit 1; \
 	fi
 
-# Test bộ lọc của CI.
-test-changed-parts:
+# Test các script của CI.
+test-scripts:
 	@.github/scripts/changed-parts_test.sh
+	@.github/scripts/migrations-unchanged_test.sh
 
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run
@@ -104,3 +105,10 @@ api-breaking:
 		echo "Có thay đổi phá vỡ, được cho qua."; exit 0; \
 	fi; \
 	exit "$$status"
+
+# Kiểm tra migration so với một commit: không sửa file đã merge, nâng cấp được và quay lại bản cũ được.
+#   make migrations-check BASE=origin/main
+migrations-check: export BASE := $(BASE)
+migrations-check:
+	@.github/scripts/migrations-unchanged.sh "$$BASE"
+	@.github/scripts/migrations-compatible.sh "$$BASE"
