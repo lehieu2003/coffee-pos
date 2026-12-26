@@ -88,6 +88,26 @@ func TestFakeChecksInServerOrder(t *testing.T) {
 		wantError(t, tc.what, err, tc.want)
 	}
 
+	// Nhiều lỗi nội dung cùng lúc: quy tắc chỉ cần nội dung gửi lên, các dòng con, rồi mới đến danh mục, tên trùng và nhóm.
+	if _, err := f.CreateProduct(ctx, product(category.Id, "Sữa", size("M", 1))); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		what, want string
+		change     func(*client.ProductUpdate)
+	}{
+		{"mọi size ngừng bán, danh mục lạ", "invalid_request:variants", func(p *client.ProductUpdate) {
+			p.Variants[0].Active, p.CategoryId = false, none
+		}},
+		{"size lạ, danh mục lạ", "invalid_request:variants[0].id", func(p *client.ProductUpdate) { p.Variants[0].Id, p.CategoryId = &none, none }},
+		{"tên trùng, nhóm lạ", "duplicate_name:name", func(p *client.ProductUpdate) { p.Name, p.ModifierGroupIds = "Sữa", []client.ID{none} }},
+	} {
+		_, err := f.UpdateProduct(ctx, created.Id, update(func(p *client.ProductUpdate) { p.Version = 1; tc.change(p) }))
+		wantError(t, tc.what, err, tc.want)
+	}
+	_, err = f.UpdateModifierGroup(ctx, group.Id, client.ModifierGroupUpdate{Name: "A", MinSelect: 1, Version: 1, Modifiers: []client.ModifierUpdate{{Id: &none, Name: "B"}}})
+	wantError(t, "tối thiểu hơn tối đa, tùy chọn lạ", err, "invalid_request:min_select")
+
 	blank := ""
 	_, err = f.UpdateStaff(ctx, none, client.StaffUpdate{DisplayName: &blank})
 	wantError(t, "nhân viên lạ, tên rỗng", err, "invalid_request:display_name")

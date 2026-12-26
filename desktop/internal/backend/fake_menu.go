@@ -272,11 +272,8 @@ func checkProduct(p *client.Product, sent []child) error {
 // buildProduct kiểm tra phần còn lại, cần dữ liệu đang có, và gộp size với các size đang có.
 func (f *Fake) buildProduct(p client.Product, old []client.Variant, sent []child) (client.Product, error) {
 	none := client.Product{}
-	if f.categoryIndex(p.CategoryId) < 0 {
-		return none, invalid("Danh mục không còn. Hãy tải lại.", "category_id")
-	}
-	if slices.ContainsFunc(p.ModifierGroupIds, func(id client.ID) bool { return f.groupIndex(id) < 0 }) {
-		return none, invalid("Nhóm tùy chọn không còn. Hãy tải lại.", "modifier_group_ids")
+	if activeCount(sent) == 0 {
+		return none, invalid("Món cần ít nhất một size đang bán.", "variants")
 	}
 	var rows []child
 	for _, v := range old {
@@ -286,13 +283,16 @@ func (f *Fake) buildProduct(p client.Product, old []client.Variant, sent []child
 	if err != nil {
 		return none, err
 	}
-	if activeCount(sent) == 0 {
-		return none, invalid("Món cần ít nhất một size đang bán.", "variants")
+	if f.categoryIndex(p.CategoryId) < 0 {
+		return none, invalid("Danh mục không còn. Hãy tải lại.", "category_id")
 	}
 	for _, o := range f.menu.Products {
 		if o.Id != p.Id && o.CategoryId == p.CategoryId && nameKey(o.Name) == nameKey(p.Name) {
 			return none, duplicateName("name", !o.Active)
 		}
+	}
+	if slices.ContainsFunc(p.ModifierGroupIds, func(id client.ID) bool { return f.groupIndex(id) < 0 }) {
+		return none, invalid("Nhóm tùy chọn không còn. Hãy tải lại.", "modifier_group_ids")
 	}
 	p.Variants = []client.Variant{}
 	for _, c := range rows {
@@ -391,6 +391,12 @@ func checkGroup(g *client.ModifierGroup, sent []child) error {
 // buildGroup kiểm tra phần còn lại, cần dữ liệu đang có, và gộp tùy chọn với các tùy chọn đang có.
 func (f *Fake) buildGroup(g client.ModifierGroup, old []client.Modifier, sent []child) (client.ModifierGroup, error) {
 	none := client.ModifierGroup{}
+	if g.MinSelect > g.MaxSelect {
+		return none, invalid("Số chọn tối thiểu không được lớn hơn tối đa.", "min_select")
+	}
+	if g.Active && activeCount(sent) < int64(g.MinSelect) {
+		return none, invalid("Nhóm có ít tùy chọn đang dùng hơn số chọn tối thiểu.", "min_select")
+	}
 	var rows []child
 	for _, m := range old {
 		rows = append(rows, child{id: new(m.Id), name: m.Name, price: m.Price, position: m.Position, active: m.Active, soldOut: m.SoldOut})
@@ -398,12 +404,6 @@ func (f *Fake) buildGroup(g client.ModifierGroup, old []client.Modifier, sent []
 	rows, err := f.mergeChildren("modifiers", rows, sent)
 	if err != nil {
 		return none, err
-	}
-	if g.MinSelect > g.MaxSelect {
-		return none, invalid("Số chọn tối thiểu không được lớn hơn tối đa.", "min_select")
-	}
-	if g.Active && activeCount(rows) < int64(g.MinSelect) {
-		return none, invalid("Nhóm có ít tùy chọn đang dùng hơn số chọn tối thiểu.", "min_select")
 	}
 	for _, o := range f.menu.ModifierGroups {
 		if o.Id != g.Id && nameKey(o.Name) == nameKey(g.Name) {
