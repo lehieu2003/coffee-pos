@@ -346,6 +346,90 @@ func TestRevokeSessions(t *testing.T) {
 	}
 }
 
+// Vai trò đổi trong lúc đang băm: phản hồi phải có vai trò mới. Thay đổi chưa commit nên lần đọc đầu thấy vai trò cũ,
+// rồi bước tạo phiên dừng ở khóa dòng.
+func TestLoginReturnsCurrentRoles(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	id := addUser(t, pool, "lan", "manager")
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	for _, sql := range []string{
+		"UPDATE users SET display_name = 'Chị Lan' WHERE id = $1",
+		"UPDATE user_roles SET role = 'cashier' WHERE user_id = $1",
+	} {
+		if _, err := tx.Exec(t.Context(), sql, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type outcome struct {
+		LoginResult
+		error
+	}
+	done := make(chan outcome, 1)
+	go func() {
+		result, err := NewService(pool).Login(t.Context(), "lan", password, ip)
+		done <- outcome{result, err}
+	}()
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
+		if queryInt(t, pool, `SELECT count(*) FROM pg_stat_activity
+			WHERE datname = current_database() AND wait_event_type = 'Lock'`) == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("đăng nhập không chờ khóa dòng của nhân viên")
+		}
+	}
+	if err := tx.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got := <-done
+	if got.error != nil {
+		t.Fatal(got.error)
+	}
+	if p := got.Principal; !slices.Equal(p.Roles, []string{"cashier"}) || p.DisplayName != "Chị Lan" || p.StaffID != id {
+		t.Errorf("principal = %+v", p)
+	}
+}
+
+// Cleanup bỏ qua dòng người khác đang khóa. Nếu chờ, nó và RevokeSessions có thể khóa chéo nhau.
+func TestCleanupDoesNotWait(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	id := addUser(t, pool, "lan")
+	exec(t, pool, `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES
+		($1, sha256('a'), now() - interval '1 second'), ($1, sha256('b'), now() - interval '1 second')`, id)
+	exec(t, pool, `INSERT INTO login_attempts (kind, username, ip, created_at) VALUES
+		('login', 'a', $1, now() - interval '16 minutes'), ('login', 'b', $1, now() - interval '16 minutes')`, ip)
+	tx, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	for _, sql := range []string{
+		"SELECT FROM sessions WHERE token_hash = sha256('a') FOR UPDATE",
+		"SELECT FROM login_attempts WHERE username = 'a' FOR UPDATE",
+	} {
+		if _, err := tx.Exec(t.Context(), sql); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if err := Cleanup(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"sessions", "login_attempts"} {
+		if n := queryInt(t, pool, "SELECT count(*) FROM "+table); n != 1 {
+			t.Errorf("%s còn %d dòng, cần 1 dòng đang bị khóa", table, n)
+		}
+	}
+}
+
 func TestCleanup(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)

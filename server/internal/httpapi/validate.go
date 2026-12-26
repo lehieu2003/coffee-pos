@@ -11,18 +11,44 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/google/uuid"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 )
 
-// trimmedFields là các trường được cắt khoảng trắng hai đầu trước khi kiểm tra, theo hợp đồng.
-var trimmedFields = map[string]bool{"name": true, "display_name": true, "username": true}
+// nameFields là tên hiện cho người dùng, được chuẩn hóa bằng cleanName.
+var nameFields = map[string]bool{"name": true, "display_name": true}
 
-// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã cắt khoảng trắng,
+// invisible là các ký tự rỗng thường dính theo khi chép chữ. Bỏ chúng để hai tên trông giống nhau là trùng nhau.
+// Không bỏ U+200D và U+FE0F vì emoji ghép cần chúng.
+var invisible = strings.NewReplacer("\u200b", "", "\u2060", "", "\ufeff", "")
+
+// cleanName đưa tên về dạng để lưu: bỏ ký tự rỗng, Unicode NFC và cắt khoảng trắng hai đầu. ok là false khi tên có ký tự
+// điều khiển, xuống dòng, ký tự đổi hướng chữ, hoặc không có gì nhìn thấy được. Tên rỗng để schema báo lỗi.
+func cleanName(name string) (cleaned string, ok bool) {
+	// Bỏ ký tự rỗng trước NFC, vì chúng có thể nằm giữa chữ và dấu.
+	name = strings.TrimSpace(norm.NFC.String(invisible.Replace(name)))
+	visible := name == ""
+	for _, r := range name {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Zl, unicode.Zp) ||
+			r >= 0x202a && r <= 0x202e || r >= 0x2066 && r <= 0x2069 {
+			return "", false
+		}
+		// U+2800 là ô chữ nổi trống; các ký tự đệm như U+3164 được Unicode xếp là chữ nhưng không hiện gì.
+		if unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) &&
+			!unicode.Is(unicode.Other_Default_Ignorable_Code_Point, r) && r != 0x2800 {
+			visible = true
+		}
+	}
+	return name, visible
+}
+
+// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã qua cleanName,
 // mật khẩu ở dạng NFC và không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
 // mà không được kiểm tra.
 func validateBody(r *http.Request, schema *openapi3.Schema) error {
@@ -89,8 +115,15 @@ func normalize(schema *openapi3.Schema, value any, path []string) (any, error) {
 			if err != nil {
 				return nil, err
 			}
-			if text, ok := child.(string); ok && trimmedFields[key] {
-				child = strings.TrimSpace(text)
+			if text, ok := child.(string); ok {
+				switch {
+				case nameFields[key]:
+					if child, ok = cleanName(text); !ok {
+						return nil, invalidRequest("Tên có ký tự không dùng được hoặc không có chữ nào", fieldName(append(path, key)))
+					}
+				case key == "username":
+					child = strings.TrimSpace(text)
+				}
 			}
 			v[key] = child
 		}
