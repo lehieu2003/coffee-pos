@@ -2,20 +2,28 @@ package staff
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"errors"
+	"fmt"
+	"net/netip"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/argon2"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
 )
 
-const newPassword = "mật-khẩu-mới" //nolint:gosec // mật khẩu giả cho test
+const (
+	password    = "đúng-mật-khẩu" //nolint:gosec // mật khẩu giả cho test
+	newPassword = "mật-khẩu-mới"  //nolint:gosec // mật khẩu giả cho test
+)
 
 // newPool có đủ kết nối cho mọi yêu cầu đang chờ khóa và cho câu kiểm tra của test. Mặc định là số CPU, tối thiểu 4.
 func newPool(t *testing.T) *pgxpool.Pool {
@@ -30,11 +38,15 @@ func newPool(t *testing.T) *pgxpool.Pool {
 	return pool
 }
 
+// addUser thêm nhân viên có mật khẩu là password. Tham số băm nhỏ để test nhanh.
 func addUser(t *testing.T, pool *pgxpool.Pool, username string, roles ...string) uuid.UUID {
 	t.Helper()
+	salt := []byte("0123456789abcdef")
+	hash := fmt.Sprintf("$argon2id$v=19$m=64,t=1,p=1$%s$%s", base64.RawStdEncoding.EncodeToString(salt),
+		base64.RawStdEncoding.EncodeToString(argon2.IDKey([]byte(password), salt, 1, 64, 1, 32)))
 	var id uuid.UUID
 	err := pool.QueryRow(t.Context(),
-		"INSERT INTO users (username, display_name, password_hash) VALUES ($1, $1, 'x') RETURNING id", username).Scan(&id)
+		"INSERT INTO users (username, display_name, password_hash) VALUES ($1, $1, $2) RETURNING id", username, hash).Scan(&id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,10 +65,25 @@ func queryInt(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 	return n
 }
 
-// as trả về ctx của yêu cầu do nhân viên id gửi và đã qua bước xác thực.
-func as(t *testing.T, id uuid.UUID) context.Context {
+// newService không giới hạn thời gian chờ khóa, vì các test ép thứ tự có thể giữ khóa lâu trên máy chậm. Nó cũng
+// không băm thật: mỗi lần băm tốn nhiều CPU, và các test song song sẽ phải chờ nhau.
+func newService(pool *pgxpool.Pool) *Service {
+	s := NewService(pool)
+	s.lockTimeout = 0
+	s.hash = func(context.Context, string) (string, error) { return "x", nil }
+	return s
+}
+
+// as tạo một phiên thật và trả về ctx của yêu cầu do nhân viên id gửi, đã qua bước xác thực.
+func as(t *testing.T, pool *pgxpool.Pool, id uuid.UUID) context.Context {
 	t.Helper()
-	return auth.WithSession(t.Context(), auth.Session{Principal: auth.Principal{StaffID: id}})
+	session := auth.Session{Principal: auth.Principal{StaffID: id}}
+	err := pool.QueryRow(t.Context(), `INSERT INTO sessions (user_id, token_hash, expires_at)
+		VALUES ($1, sha256($2::bytea), now() + interval '1 hour') RETURNING id`, id, []byte(rand.Text())).Scan(&session.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth.WithSession(t.Context(), session)
 }
 
 func wantCode(t *testing.T, err error, want string) {
@@ -81,27 +108,33 @@ func waitBlocked(t *testing.T, pool *pgxpool.Pool, n int) {
 	t.Fatalf("không có đủ %d yêu cầu chờ khóa", n)
 }
 
-// inOrder ép các việc chen nhau: tất cả cùng bắt đầu và dừng ở khóa chung, rồi được chạy tiếp lần lượt.
-// PostgreSQL trao khóa theo thứ tự chờ, nên kết quả không phụ thuộc may rủi.
-func inOrder(t *testing.T, pool *pgxpool.Pool, calls ...func() error) []error {
+// holdLock giữ khóa chung của mọi thay đổi nhân viên cho đến khi gọi hàm trả về.
+func holdLock(t *testing.T, pool *pgxpool.Pool) (release func()) {
 	t.Helper()
 	tx, err := pool.Begin(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	release = func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }
+	t.Cleanup(release)
 	if _, err := tx.Exec(t.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey); err != nil {
 		t.Fatal(err)
 	}
+	return release
+}
+
+// inOrder ép các việc chen nhau: tất cả cùng bắt đầu và dừng ở khóa chung, rồi được chạy tiếp lần lượt.
+// PostgreSQL trao khóa theo thứ tự chờ, nên kết quả không phụ thuộc may rủi.
+func inOrder(t *testing.T, pool *pgxpool.Pool, calls ...func() error) []error {
+	t.Helper()
+	release := holdLock(t, pool)
 	results := make([]chan error, len(calls))
 	for i, call := range calls {
 		results[i] = make(chan error, 1)
 		go func() { results[i] <- call() }()
 		waitBlocked(t, pool, i+1)
 	}
-	if err := tx.Commit(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	release()
 	errs := make([]error, len(calls))
 	for i := range results {
 		errs[i] = <-results[i]
@@ -127,13 +160,13 @@ func TestConcurrentManagerRemoval(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			pool := newPool(t)
-			s := NewService(pool)
+			s := newService(pool)
 			a, b := addUser(t, pool, "an", "manager"), addUser(t, pool, "binh", "manager")
 			firstTarget, secondTarget := b, a
 			if tt.selfRemoval {
 				firstTarget, secondTarget = a, b
 			}
-			ctxA, ctxB := as(t, a), as(t, b)
+			ctxA, ctxB := as(t, pool, a), as(t, pool, b)
 			errs := inOrder(
 				t, pool,
 				func() error { _, err := s.Update(ctxA, firstTarget, tt.first); return err },
@@ -167,11 +200,11 @@ func TestRemovedManagerCannotFinishRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			pool := newPool(t)
-			s := NewService(pool)
+			s := newService(pool)
 			boss, removed := addUser(t, pool, "boss", "manager"), addUser(t, pool, "removed", "manager")
 			addUser(t, pool, "khac", "manager")
 			lan := addUser(t, pool, "lan", "cashier")
-			bossCtx, ctx := as(t, boss), as(t, removed)
+			bossCtx, ctx := as(t, pool, boss), as(t, pool, removed)
 			errs := inOrder(
 				t, pool,
 				func() error { _, err := s.Update(bossCtx, removed, removal.change); return err },
@@ -190,6 +223,130 @@ func TestRemovedManagerCannotFinishRequest(t *testing.T) {
 				t.Errorf("có %d dòng nhật ký, cần 1", n)
 			}
 		})
+	}
+}
+
+// Như trên, nhưng tài khoản vẫn còn quyền, chỉ phiên đã mất. Người lấy được token của quản lý không được dùng một
+// yêu cầu đang chờ để tạo tài khoản quản lý cho mình.
+func TestRevokedSessionCannotFinishRequest(t *testing.T) {
+	t.Parallel()
+	ip := netip.MustParseAddr("192.0.2.1")
+	type world struct {
+		pool       *pgxpool.Pool
+		staff      *Service
+		auth       *auth.Service
+		boss       context.Context // một quản lý khác
+		old, other context.Context // hai phiên của cùng một quản lý
+	}
+	tests := map[string]func(w world) error{
+		"quản lý khác đặt lại mật khẩu": func(w world) error {
+			p, _ := auth.PrincipalFrom(w.old)
+			return w.staff.ResetPassword(w.boss, p.StaffID, newPassword)
+		},
+		"đăng xuất": func(w world) error { return w.auth.Logout(w.old) },
+		"đổi mật khẩu ở phiên khác": func(w world) error {
+			return w.auth.ChangePassword(w.other, password, newPassword, ip)
+		},
+		"hết hạn trong lúc chờ": func(w world) error {
+			// Còn hạn khi transaction của yêu cầu bắt đầu, hết hạn khi nó được chạy.
+			_, err := w.pool.Exec(w.boss, `UPDATE sessions SET expires_at = clock_timestamp()`)
+			return err
+		},
+	}
+	for name, revoke := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			pool := newPool(t)
+			w := world{pool: pool, staff: newService(pool), auth: auth.NewService(pool)}
+			w.boss = as(t, pool, addUser(t, pool, "boss", "manager"))
+			addUser(t, pool, "lan", "manager")
+			for _, ctx := range []*context.Context{&w.old, &w.other} {
+				login, err := w.auth.Login(t.Context(), "lan", password, ip)
+				if err != nil {
+					t.Fatal(err)
+				}
+				session, err := w.auth.Authenticate(t.Context(), login.Token)
+				if err != nil {
+					t.Fatal(err)
+				}
+				*ctx = auth.WithSession(t.Context(), session)
+			}
+			create := func() error {
+				_, err := w.staff.Create(w.old, NewStaff{Username: "cua-sau", DisplayName: "X", Password: newPassword, Roles: []string{"manager"}})
+				return err
+			}
+
+			if name == "quản lý khác đặt lại mật khẩu" {
+				errs := inOrder(t, pool, func() error { return revoke(w) }, create)
+				wantCode(t, errs[0], "")
+				wantCode(t, errs[1], apierr.CodeUnauthenticated)
+			} else {
+				// Những việc này không dùng khóa chung, nên chạy xong trong lúc create đang chờ khóa.
+				release := holdLock(t, pool)
+				done := make(chan error, 1)
+				go func() { done <- create() }()
+				waitBlocked(t, pool, 1)
+				wantCode(t, revoke(w), "")
+				release()
+				wantCode(t, <-done, apierr.CodeUnauthenticated)
+			}
+			if n := queryInt(t, pool, "SELECT count(*) FROM users WHERE username = 'cua-sau'"); n != 0 {
+				t.Error("phiên đã mất vẫn tạo được quản lý")
+			}
+		})
+	}
+}
+
+// Phiên đang bị xóa nhưng chưa commit: yêu cầu phải chờ kết quả, không được dùng bản cũ của phiên.
+func TestSessionBeingRevoked(t *testing.T) {
+	t.Parallel()
+	pool := newPool(t)
+	ctx := as(t, pool, addUser(t, pool, "boss", "manager"))
+	lan := addUser(t, pool, "lan", "cashier")
+
+	revoke, err := pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = revoke.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := revoke.Exec(t.Context(), "DELETE FROM sessions"); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := newService(pool).Update(ctx, lan, Changes{Roles: []string{"manager"}})
+		done <- err
+	}()
+	waitBlocked(t, pool, 1)
+	if err := revoke.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantCode(t, <-done, apierr.CodeUnauthenticated)
+}
+
+// Băm mật khẩu có thể phải chờ vài giây, nên lúc đó không được giữ kết nối hay khóa của người khác.
+func TestHashingHoldsNoConnection(t *testing.T) {
+	t.Parallel()
+	pool := newPool(t)
+	s := newService(pool)
+	ctx, lan := as(t, pool, addUser(t, pool, "boss", "manager")), addUser(t, pool, "lan", "cashier")
+	hashes := 0
+	s.hash = func(ctx context.Context, password string) (string, error) {
+		hashes++
+		if n := pool.Stat().AcquiredConns(); n != 0 {
+			t.Errorf("đang giữ %d kết nối trong lúc băm", n)
+		}
+		if n := queryInt(t, pool, `SELECT count(*) FROM pg_locks l
+			JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND l.locktype = 'advisory'`); n != 0 {
+			t.Error("đang giữ khóa trong lúc băm")
+		}
+		return auth.HashPassword(ctx, password)
+	}
+	_, err := s.Create(ctx, NewStaff{Username: "minh", DisplayName: "Minh", Password: newPassword, Roles: []string{"cashier"}})
+	wantCode(t, err, "")
+	wantCode(t, s.ResetPassword(ctx, lan, newPassword), "")
+	if hashes != 2 {
+		t.Errorf("băm %d lần, cần 2", hashes)
 	}
 }
 
@@ -217,7 +374,7 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			pool := newPool(t)
-			s := NewService(pool)
+			s := newService(pool)
 			boss, lan := addUser(t, pool, "boss", "manager"), addUser(t, pool, "lan", "cashier")
 
 			login, err := pool.Begin(t.Context())
@@ -234,7 +391,7 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			ctx, done := as(t, boss), make(chan error, 1)
+			ctx, done := as(t, pool, boss), make(chan error, 1)
 			go func() { done <- change(ctx, s, lan) }()
 			waitBlocked(t, pool, 1)
 			if err := login.Commit(t.Context()); err != nil {
@@ -243,7 +400,7 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
-			if n := queryInt(t, pool, "SELECT count(*) FROM sessions"); n != 0 {
+			if n := queryInt(t, pool, "SELECT count(*) FROM sessions WHERE user_id = $1", lan); n != 0 {
 				t.Errorf("còn %d phiên", n)
 			}
 		})
@@ -253,8 +410,8 @@ func TestLoginInProgressIsRevoked(t *testing.T) {
 func TestConcurrentCreateSameUsername(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t)
-	s := NewService(pool)
-	ctx := as(t, addUser(t, pool, "boss", "manager"))
+	s := newService(pool)
+	ctx := as(t, pool, addUser(t, pool, "boss", "manager"))
 	create := func(username string) func() error {
 		return func() error {
 			_, err := s.Create(ctx, NewStaff{Username: username, DisplayName: "Lan", Password: newPassword, Roles: []string{"cashier"}})
@@ -270,8 +427,8 @@ func TestConcurrentCreateSameUsername(t *testing.T) {
 func TestConcurrentUpdatesKeepOtherFields(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t)
-	s := NewService(pool)
-	ctx, lan := as(t, addUser(t, pool, "boss", "manager")), addUser(t, pool, "lan", "cashier")
+	s := newService(pool)
+	ctx, lan := as(t, pool, addUser(t, pool, "boss", "manager")), addUser(t, pool, "lan", "cashier")
 	var last Staff
 	errs := inOrder(
 		t, pool,

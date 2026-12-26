@@ -77,15 +77,13 @@ func (s *Service) Login(ctx context.Context, username, password string, ip netip
 
 	username, ip = strings.ToLower(username), limitIP(ip)
 	var (
-		principal Principal
-		hash      string
+		id   uuid.UUID
+		hash string
 	)
 	err = s.limited(ctx, kindLogin, username, ip, func() (bool, error) {
 		var active bool
-		err := s.pool.QueryRow(ctx, `SELECT id, username, display_name, password_hash, active,
-				ARRAY(SELECT role FROM user_roles WHERE user_id = users.id ORDER BY role)
-			FROM users WHERE lower(username) = $1`, username).
-			Scan(&principal.StaffID, &principal.Username, &principal.DisplayName, &hash, &active, &principal.Roles)
+		err := s.pool.QueryRow(ctx, "SELECT id, password_hash, active FROM users WHERE lower(username) = $1", username).
+			Scan(&id, &hash, &active)
 		if errors.Is(err, pgx.ErrNoRows) {
 			hash = dummyHash
 		} else if err != nil {
@@ -102,13 +100,13 @@ func (s *Service) Login(ctx context.Context, username, password string, ip netip
 	if err != nil {
 		return LoginResult{}, err
 	}
-	result := LoginResult{Token: token, Principal: principal}
+	result := LoginResult{Token: token}
 	err = db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
 		// Tài khoản có thể vừa bị khóa hoặc đổi mật khẩu trong lúc băm. FOR SHARE chờ thay đổi đó xong,
 		// và bắt thay đổi đến sau phải chờ phiên này, nên RevokeSessions luôn thấy phiên.
-		var id uuid.UUID
-		err := tx.QueryRow(ctx, "SELECT id FROM users WHERE id = $1 AND active AND password_hash = $2 FOR SHARE",
-			principal.StaffID, hash).Scan(&id)
+		var err error
+		result.Principal, err = lockPrincipal(ctx, tx,
+			"SELECT username, display_name FROM users WHERE id = $1 AND active AND password_hash = $2 FOR SHARE", id, hash)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errLogin
 		}

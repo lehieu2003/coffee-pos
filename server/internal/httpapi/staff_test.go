@@ -2,11 +2,13 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -225,6 +227,76 @@ func TestResetPasswordRevokesSessions(t *testing.T) {
 	s.login(t, "quanly", newPassword).want(t, http.StatusOK)
 }
 
+// Người bị khóa vì nhập sai quá nhiều lần được quản lý đặt lại mật khẩu thì phải dùng được ngay.
+func TestResetPasswordClearsFailedAttempts(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	manager := s.session(t, s.addUser(t, "quanly", "manager"))
+	id := s.addUser(t, "Lan", "cashier")
+	s.addUser(t, "minh", "cashier")
+	token := s.token(t, "lan")
+	for range 5 {
+		s.login(t, "lan", wrong).want(t, http.StatusUnauthorized)
+		s.login(t, "minh", wrong).want(t, http.StatusUnauthorized)
+		s.changePassword(t, token, wrong).want(t, http.StatusBadRequest)
+	}
+	s.login(t, "lan", password).wantError(t, http.StatusTooManyRequests, "too_many_attempts", "")
+	s.changePassword(t, token, password).wantError(t, http.StatusTooManyRequests, "too_many_attempts", "")
+
+	s.resetPassword(t, manager, id).want(t, http.StatusNoContent)
+	s.login(t, "lan", newPassword).want(t, http.StatusOK)
+	res := s.do(t, request{method: "POST", path: "/v1/me/password", token: s.session(t, id), body: toJSON(t,
+		map[string]string{"current_password": newPassword, "new_password": password})})
+	res.want(t, http.StatusNoContent)
+
+	// Người khác vẫn bị giới hạn, và tổng số lần sai của IP không đổi.
+	s.login(t, "minh", password).want(t, http.StatusTooManyRequests)
+	if n := s.queryInt(t, "SELECT count(*) FROM login_attempts WHERE kind = 'login'"); n != 10 {
+		t.Errorf("IP còn %d lần sai, cần 10", n)
+	}
+}
+
+// Khóa bị giữ lâu thì yêu cầu phải thôi chờ và trả kết nối về pool.
+func TestStaffLockTimeout(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	manager := s.session(t, s.addUser(t, "quanly", "manager"))
+	id := s.addUser(t, "lan", "cashier")
+	tx, err := s.pool.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback(context.WithoutCancel(t.Context())) }()
+	if _, err := tx.Exec(t.Context(), "SELECT pg_advisory_xact_lock(hashtextextended('staff', 0))"); err != nil {
+		t.Fatal(err)
+	}
+
+	start := time.Now()
+	s.updateStaff(t, manager, id, `{"active":false}`).wantError(t, http.StatusServiceUnavailable, "unavailable", "")
+	if d := time.Since(start); d < 2*time.Second || d > 8*time.Second {
+		t.Errorf("chờ khóa %v, cần khoảng 3 giây", d)
+	}
+	if n := s.pool.Stat().AcquiredConns(); n != 1 {
+		t.Errorf("%d kết nối đang bị giữ, cần 1 của test", n)
+	}
+}
+
+// Deadlock không hết sau khi thử lại là tạm thời, không phải lỗi server.
+func TestDeadlockIsUnavailable(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	manager := s.session(t, s.addUser(t, "quanly", "manager"))
+	id := s.addUser(t, "lan", "cashier")
+	s.exec(t, `CREATE FUNCTION fail() RETURNS trigger LANGUAGE plpgsql AS
+		$$ BEGIN RAISE EXCEPTION 'deadlock' USING ERRCODE = '40P01'; END $$`)
+	for _, table := range []string{"categories", "users"} {
+		s.exec(t, "CREATE TRIGGER fail BEFORE INSERT OR UPDATE ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail()")
+	}
+	s.updateStaff(t, manager, id, `{"active":false}`).wantError(t, http.StatusServiceUnavailable, "unavailable", "")
+	s.call(t, manager, "POST", "/v1/categories", map[string]any{"name": "Trà", "position": 0, "active": true}).
+		wantError(t, http.StatusServiceUnavailable, "unavailable", "")
+}
+
 func TestStaffChangesAudited(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
@@ -234,7 +306,8 @@ func TestStaffChangesAudited(t *testing.T) {
 	id := created.staff(t).Id
 	updated := s.updateStaff(t, manager, id, `{"display_name":"Chị Lan","roles":["server","barista"],"active":false}`).want(t, http.StatusOK)
 	reset := s.resetPassword(t, manager, id).want(t, http.StatusNoContent)
-	// Yêu cầu bị từ chối không để lại nhật ký.
+	// Yêu cầu không đổi gì hoặc bị từ chối không để lại nhật ký.
+	s.updateStaff(t, manager, id, `{"display_name":" Chị Lan ","roles":["barista","server"],"active":false}`).want(t, http.StatusOK)
 	s.createStaff(t, manager, "LAN", "Lan", "cashier").want(t, http.StatusConflict)
 	s.updateStaff(t, manager, managerID, `{"active":false}`).want(t, http.StatusConflict)
 
@@ -273,7 +346,7 @@ func TestListStaffSorted(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
 	manager := s.session(t, s.addUser(t, "quanly", "manager"))
-	for _, in := range [][2]string{{"nv5", "Em"}, {"nv3", "Đan"}, {"nv2", "Dung"}, {"nv4", "Đan"}, {"nv1", "an"}} {
+	for _, in := range [][2]string{{"nv5", "Em"}, {"nv4", "Đan"}, {"nv2", "Dung"}, {"nv3", "Đan"}, {"nv1", "an"}} {
 		s.createStaff(t, manager, in[0], in[1], "cashier").want(t, http.StatusCreated)
 	}
 	s.exec(t, "UPDATE users SET active = false WHERE username = 'nv2'")

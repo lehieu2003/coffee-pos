@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -22,6 +24,8 @@ const (
 	manager = "manager"
 	// lockKey là khóa chung của mọi thay đổi nhân viên, để chúng chạy lần lượt.
 	lockKey = "staff"
+	// Yêu cầu đang chờ khóa giữ một kết nối của pool, nên không được chờ lâu. Hết giờ thì httpapi trả 503.
+	lockTimeout = 3 * time.Second
 )
 
 var (
@@ -43,11 +47,15 @@ var (
 
 // Service quản lý nhân viên. Dữ liệu vào phải được kiểm tra theo hợp đồng trước.
 type Service struct {
-	pool *pgxpool.Pool
+	pool        *pgxpool.Pool
+	hash        func(ctx context.Context, password string) (string, error)
+	lockTimeout time.Duration // thời gian chờ mỗi khóa; 0 là không giới hạn
 }
 
 // NewService tạo Service dùng pool.
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool} }
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, hash: auth.HashPassword, lockTimeout: lockTimeout}
+}
 
 // Staff là một nhân viên. Roles xếp theo tên.
 type Staff struct {
@@ -102,7 +110,7 @@ func (s *Service) List(ctx context.Context) ([]Staff, error) {
 
 // Create thêm một nhân viên đang hoạt động.
 func (s *Service) Create(ctx context.Context, in NewStaff) (Staff, error) {
-	hash, err := auth.HashPassword(ctx, in.Password)
+	hash, err := s.hash(ctx, in.Password)
 	if err != nil {
 		return Staff{}, err
 	}
@@ -130,7 +138,8 @@ func (s *Service) Create(ctx context.Context, in NewStaff) (Staff, error) {
 	return created, nil
 }
 
-// Update sửa, khóa hoặc mở khóa nhân viên id. Khóa thì mọi phiên của họ mất hiệu lực.
+// Update sửa, khóa hoặc mở khóa nhân viên id. Khóa thì mọi phiên của họ mất hiệu lực. Không có gì thay đổi thì
+// không ghi gì, kể cả nhật ký.
 func (s *Service) Update(ctx context.Context, id uuid.UUID, changes Changes) (Staff, error) {
 	var after Staff
 	err := s.change(ctx, func(tx pgx.Tx) error {
@@ -147,6 +156,9 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, changes Changes) (St
 		}
 		if changes.Active != nil {
 			after.Active = *changes.Active
+		}
+		if after.DisplayName == before.DisplayName && after.Active == before.Active && slices.Equal(after.Roles, before.Roles) {
+			return nil
 		}
 
 		if before.activeManager() && !after.activeManager() {
@@ -182,9 +194,10 @@ func (s *Service) Update(ctx context.Context, id uuid.UUID, changes Changes) (St
 	return after, nil
 }
 
-// ResetPassword đổi mật khẩu của nhân viên id và làm mọi phiên của họ mất hiệu lực. Tài khoản đã khóa vẫn khóa.
+// ResetPassword đổi mật khẩu của nhân viên id, làm mọi phiên của họ mất hiệu lực và bỏ giới hạn do nhập sai trước đó.
+// Tài khoản đã khóa vẫn khóa.
 func (s *Service) ResetPassword(ctx context.Context, id uuid.UUID, password string) error {
-	hash, err := auth.HashPassword(ctx, password)
+	hash, err := s.hash(ctx, password)
 	if err != nil {
 		return err
 	}
@@ -199,30 +212,28 @@ func (s *Service) ResetPassword(ctx context.Context, id uuid.UUID, password stri
 		if err := auth.RevokeSessions(ctx, tx, id); err != nil {
 			return err
 		}
+		if err := auth.ClearAttempts(ctx, tx, id); err != nil {
+			return err
+		}
 		return audit.Record(ctx, tx, audit.Entry{Action: "staff.reset_password", EntityType: "staff", EntityID: id})
 	})
 }
 
 // change chạy fn trong một transaction, lần lượt với mọi thay đổi nhân viên khác.
 //
-// Người gọi được kiểm tra lại sau khi giữ khóa: từ lúc middleware kiểm tra quyền, họ có thể đã bị khóa hoặc bỏ
-// vai trò, nhất là khi phải chờ băm mật khẩu. Nếu không, quản lý vừa bị khóa vẫn tạo kịp một quản lý khác.
+// Người gọi được xác thực lại sau khi giữ khóa: từ lúc middleware kiểm tra, họ có thể đã bị khóa, bỏ vai trò hoặc
+// mất phiên, nhất là khi phải chờ băm mật khẩu. Nếu không, người vừa bị thu hồi vẫn tạo kịp một quản lý khác.
 func (s *Service) change(ctx context.Context, fn func(pgx.Tx) error) error {
-	principal, ok := auth.PrincipalFrom(ctx)
-	if !ok {
-		return auth.ErrUnauthenticated
-	}
 	return db.InTx(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('lock_timeout', $1, true)",
+			strconv.FormatInt(s.lockTimeout.Milliseconds(), 10)); err != nil {
+			return err
+		}
 		// Phải là một câu riêng, để các câu sau thấy thay đổi của người giữ khóa trước.
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lockKey); err != nil {
 			return err
 		}
-		var active bool
-		err := tx.QueryRow(ctx, `SELECT active, ARRAY(SELECT role FROM user_roles WHERE user_id = users.id)
-			FROM users WHERE id = $1`, principal.StaffID).Scan(&active, &principal.Roles)
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && !active {
-			return auth.ErrUnauthenticated
-		}
+		principal, err := auth.Reauthenticate(ctx, tx)
 		if err != nil {
 			return err
 		}

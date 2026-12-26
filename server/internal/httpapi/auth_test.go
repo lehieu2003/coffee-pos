@@ -574,6 +574,18 @@ func TestValidationUsesContract(t *testing.T) {
 		"tên size trắng":        {put(product(func(_, v map[string]any) { v["name"] = " \u00a0\t" })), "variants[0].name"},
 		"tên khác hoa thường":   {put(product(func(_, v map[string]any) { delete(v, "name"); v["Name"] = "M" })), "variants[0].name"},
 		"NUL trong mô tả":       {put(product(func(p, _ map[string]any) { p["description"] = "a\x00b" })), "description"},
+		"xuống dòng trong tên":  {patch(`{"display_name":"Chị\nLan"}`), "display_name"},
+		"tab trong tên":         {patch(`{"display_name":"Chị\tLan"}`), "display_name"},
+		"ký tự điều khiển":      {patch(`{"display_name":"Lan\u0085x"}`), "display_name"},
+		"ngắt dòng Unicode":     {patch(`{"display_name":"Lan\u2028x"}`), "display_name"},
+		"đổi hướng chữ":         {patch(`{"display_name":"\u202enaL"}`), "display_name"},
+		"cô lập hướng chữ":      {patch(`{"display_name":"Lan\u2066x"}`), "display_name"},
+		"chỉ có khoảng rỗng":    {patch(`{"display_name":" \u200b\u2060\ufeff "}`), "display_name"},
+		"chỉ có ký tự nối":      {patch(`{"display_name":"\u200d\ufe0f"}`), "display_name"},
+		"chỉ có ký tự đệm":      {patch(`{"display_name":"\u3164"}`), "display_name"},
+		"tên dài 101 chữ":       {patch(`{"display_name":"` + strings.Repeat("ă", 101) + `"}`), "display_name"},
+		"tên món đổi hướng":     {put(product(func(p, _ map[string]any) { p["name"] = "a\u202eb" })), "name"},
+		"tên size xuống dòng":   {put(product(func(_, v map[string]any) { v["name"] = "M\nL" })), "variants[0].name"},
 		"không có size":         {put(product(func(p, _ map[string]any) { p["variants"] = []any{} })), "variants"},
 		"UUID đường dẫn sai":    {request{method: "PUT", path: "/v1/products/sai", body: product(func(_, _ map[string]any) {})}, "id"},
 		"tham số query sai":     {request{method: "GET", path: "/v1/menu?include_inactive=co"}, "include_inactive"},
@@ -607,6 +619,9 @@ func TestValidationUsesContract(t *testing.T) {
 		"tên có hai đầu":              staff(" lan ", " Lan ", password),
 		"tên dài 100 chữ":             staff("lan", " "+strings.Repeat("ă", 100)+" ", password),
 		"mật khẩu 128 chữ ở dạng NFD": staff("lan", "Lan", norm.NFD.String(strings.Repeat("ế", 128))),
+		"tên 100 chữ ở dạng NFD":      staff("lan", norm.NFD.String(strings.Repeat("ế", 100)), password),
+		"tên 100 emoji":               staff("lan", strings.Repeat("☕", 99)+"😀", password),
+		"mô tả xuống dòng":            put(product(func(p, _ map[string]any) { p["description"] = "Dòng 1\nDòng 2" })),
 		"trường lạ":                   patch(`{"active":true,"la":"\u0000"}`),
 		"có charset":                  {method: "PATCH", path: "/v1/staff/" + id, body: `{"active":true}`, contentType: "application/json; charset=utf-8"},
 	}
@@ -616,6 +631,31 @@ func TestValidationUsesContract(t *testing.T) {
 			t.Errorf("%s bị từ chối: %s", name, res.body)
 		}
 	}
+}
+
+func TestNamesNormalized(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	manager := s.session(t, s.addUser(t, "quanly", "manager"))
+	id := s.addUser(t, "lan", "cashier")
+	for in, want := range map[string]string{
+		norm.NFD.String("Chị Lan"):    norm.NFC.String("Chị Lan"),
+		"\ufeff Chị\u200b Lan\u2060 ": "Chị Lan",
+		"Lan\n":                       "Lan",
+		"e\u200b\u0301":               "é", // bỏ ký tự rỗng xong mới ghép dấu
+		"👩\u200d🍳 Lan ❤\ufe0f":        "👩\u200d🍳 Lan ❤\ufe0f",
+	} {
+		res := s.updateStaff(t, manager, id, toJSON(t, map[string]string{"display_name": in})).want(t, http.StatusOK)
+		if got := res.staff(t).DisplayName; got != want {
+			t.Errorf("%+q lưu thành %+q, cần %+q", in, got, want)
+		}
+	}
+
+	category := func(name string) response {
+		return s.call(t, manager, "POST", "/v1/categories", map[string]any{"name": name, "position": 0, "active": true})
+	}
+	category("Trà sữa").want(t, http.StatusCreated)
+	category("Trà\u200b sữa").wantError(t, http.StatusConflict, "duplicate_name", "name")
 }
 
 func TestUnknownRoutes(t *testing.T) {

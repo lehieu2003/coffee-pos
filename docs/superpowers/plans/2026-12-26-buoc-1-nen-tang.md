@@ -296,7 +296,7 @@ Giá trị đã chốt:
 
 - [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu".
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 

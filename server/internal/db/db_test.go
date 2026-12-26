@@ -170,6 +170,28 @@ func TestAuditIsAppendOnly(t *testing.T) {
 	}
 }
 
+// Transaction bắt đầu trước nhưng phải chờ khóa sẽ ghi nhật ký sau. Giờ của nhật ký phải theo lúc ghi.
+func TestAuditTimeIsWriteTime(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	insert := "INSERT INTO audit_logs (action, entity_type, entity_id) VALUES ($1, 'staff', uuidv7())"
+	err := db.InTx(t.Context(), pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(t.Context(), "SELECT now()"); err != nil {
+			return err
+		}
+		mustExec(t, pool, insert, "ghi trước")
+		_, err := tx.Exec(t.Context(), insert, "ghi sau")
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := queryInt(t, pool, `SELECT count(*) FROM audit_logs a JOIN audit_logs b ON a.created_at < b.created_at
+		WHERE a.action = 'ghi trước' AND b.action = 'ghi sau'`); n != 1 {
+		t.Error("nhật ký sai thứ tự")
+	}
+}
+
 func TestNegativePriceRejected(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
