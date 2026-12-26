@@ -101,7 +101,7 @@ func TestDefaultIPLimits(t *testing.T) {
 func TestIPLimiterForgetsIdleIPs(t *testing.T) {
 	t.Parallel()
 	l := newIPLimiter(1, 2, 10*time.Millisecond)
-	addr := func(i int) netip.Addr { return netip.AddrFrom4([4]byte{192, 0, 2, byte(i)}) }
+	addr := func(last byte) netip.Addr { return netip.AddrFrom4([4]byte{192, 0, 2, last}) }
 
 	first, err := l.acquire(t.Context(), addr(1))
 	if err != nil {
