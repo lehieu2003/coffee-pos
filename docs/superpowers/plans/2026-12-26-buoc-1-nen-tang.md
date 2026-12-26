@@ -148,7 +148,7 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
 ### Task 4: Đăng nhập và phân quyền (UC-01)
 
 **Files:**
-- Create: `server/internal/auth/{password,session,permission,service}.go`, `server/internal/audit/audit.go`, `server/internal/httpapi/{server,middleware,errors,auth,meta}.go`
+- Create: `server/internal/auth/{password,limits,session,permission,service}.go`, `server/internal/apierr/apierr.go`, `server/internal/audit/audit.go`, `server/internal/httpapi/{server,middleware,validate,errors,auth,meta,staff,menu}.go`, `server/internal/db/migrations/00002_login_attempt_limits.sql`
 - Modify: `server/cmd/coffee-server/main.go`
 - Test: `server/internal/auth/service_test.go`, `server/internal/httpapi/auth_test.go`
 
@@ -157,20 +157,29 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
 - Produces:
   - `auth.Permission` và hằng số `StaffManage`, `MenuManage`, `MenuAvailability`, `MenuRead`; `auth.PermissionsFor(roles []string) []Permission`. Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả.
   - `auth.Principal{StaffID uuid.UUID; Username, DisplayName string; Roles []string}`; `auth.PrincipalFrom(ctx) (Principal, bool)`.
-  - `auth.HashPassword(string) (string, error)`, `auth.RevokeSessions(ctx, tx pgx.Tx, staffID uuid.UUID) error`.
+  - `auth.HashPassword(ctx, password string) (string, error)`: chờ chỗ băm theo `ctx`, quá tải thì trả 503. `auth.NormalizePassword(string) string`: gọi trước khi tính độ dài. `auth.RevokeSessions(ctx, tx pgx.Tx, staffID uuid.UUID) error`.
+  - `auth.WithSession(ctx, auth.Session{ID uuid.UUID; Principal Principal}) context.Context`: test của service dùng để tạo người gọi. `Principal.Can(Permission) bool`.
   - `audit.Record(ctx, tx pgx.Tx, e audit.Entry) error`; tự lấy người thực hiện và `request_id` từ context.
   - `httpapi.New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handler`.
-  - `httpapi.APIError{Status int; Code, Message, Field string}`: service trả lỗi này, middleware đổi sang JSON. Lỗi khác trả `internal`, chi tiết chỉ vào log.
+  - `apierr.Error{Status int; Code, Message, Field string}`: service trả lỗi này dạng giá trị, middleware đổi sang JSON. Nằm ở package riêng vì `httpapi` import các service; `httpapi.APIError` là alias. Lỗi khác trả `internal`, chi tiết chỉ vào log.
   - Lệnh `coffee-server serve` và `coffee-server create-manager --username --display-name`, đọc mật khẩu từ stdin.
 
-Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần băm đồng thời. Mật khẩu 10–128 ký tự. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ. Quá 5 lần sai trong 15 phút theo cặp tên đăng nhập + IP thì trả 429. Đổi mật khẩu sai mật khẩu hiện tại quá 5 lần trong 15 phút cũng trả 429. IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`, và được chuẩn hóa bằng `Unmap()` và `WithZone("")` trước khi ghi và đếm.
+Giá trị đã chốt:
+
+- Argon2id 64 MiB, 3 vòng, 2 luồng. Số lần băm đồng thời là `GOMAXPROCS/2`, tối thiểu 1, tối đa 4.
+- Mật khẩu 10–128 ký tự, chuẩn hóa NFC trước khi kiểm tra độ dài và băm. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ.
+- Mỗi IP có tối đa 2 yêu cầu đăng nhập được xử lý cùng lúc, chờ tối đa 1 giây rồi trả 429. Giới hạn này đứng trước mọi truy vấn database và phép băm.
+- Trong 15 phút, quá 5 lần sai theo cặp tên đăng nhập + IP, hoặc quá 100 lần sai của một IP trên mọi tên, thì trả 429. Đăng nhập đúng xóa các lần sai của đúng cặp tên + IP đó, nhưng chúng vẫn tính vào tổng của IP.
+- Đổi mật khẩu sai mật khẩu hiện tại quá 5 lần trong 15 phút cũng trả 429, tính theo nhân viên trên mọi IP.
+- IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`, và được chuẩn hóa bằng `Unmap()` và `WithZone("")`. Khi đếm và giới hạn, IPv6 được đưa về mạng /64.
+- Không kết nối được database trả 503 `unavailable`. Header tối đa 16 KB. Server không khởi động khi một operation thiếu `x-permission` mà không nằm trong danh sách được phép.
 
 - [ ] **Step 1: Viết test:**
   - `TestLoginSuccess`: token gọi được `getMe`; database không chứa token gốc.
   - `TestLoginSameErrorForUnknownUser`: sai tên và sai mật khẩu cùng trả 401 `invalid_credentials`; cả hai đều chạy phép băm.
   - `TestLoginThrottled`: lần sai thứ 6 trả 429; IP khác vẫn đăng nhập được.
   - `TestSpoofedForwardedForIgnored`.
-  - `TestLoginIPNormalized`: `::ffff:192.0.2.1` và `192.0.2.1` tính là một IP; IPv6 có zone vẫn ghi và đếm được.
+  - `TestLoginIPNormalized`: `::ffff:192.0.2.1` và `192.0.2.1` tính là một IP; IPv6 có zone vẫn ghi và đếm được, và hai địa chỉ cùng /64 tính là một.
   - `TestInactiveStaffRejectedImmediately`: khóa tài khoản xong, token cũ trả 401.
   - `TestExpiredSession`, `TestLogoutRevokesToken`.
   - `TestChangePasswordRevokesOtherSessions`: phiên hiện tại còn, phiên khác mất.
@@ -191,7 +200,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
 - Test: `server/internal/staff/service_test.go`, `server/internal/httpapi/staff_test.go`
 
 **Interfaces:**
-- Consumes: `auth.HashPassword`, `auth.RevokeSessions`, `audit.Record`, `db.InTx`, `httpapi.APIError`.
+- Consumes: `auth.HashPassword`, `auth.RevokeSessions`, `audit.Record`, `db.InTx`, `apierr.Error`.
 - Produces: các operation `listStaff`, `createStaff`, `updateStaff`, `resetStaffPassword` hoạt động.
 
 - [ ] **Step 1: Viết test:**
@@ -203,7 +212,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestStaffChangesAudited`: có before và after, không chứa mật khẩu hay mã băm.
   - `TestStaffEmptyListsAreArrays`: danh sách rỗng trong phản hồi là `[]`, không phải `null`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL với 501.
-- [ ] **Step 3: Viết code.** Kiểm tra quản lý cuối cùng trong transaction có `pg_advisory_xact_lock` dùng chung cho mọi thay đổi vai trò và trạng thái.
+- [ ] **Step 3: Viết code.** Service trả `apierr.Error`, không import `httpapi`. Gọi `HashPassword(ctx, ...)` trước khi mở transaction, để không giữ kết nối trong lúc chờ băm. Khi khóa hoặc đặt lại mật khẩu, sửa dòng `users` trước rồi mới gọi `RevokeSessions` trong cùng transaction, để lần đăng nhập đang chạy không tạo được phiên mới. Kiểm tra quản lý cuối cùng trong transaction có `pg_advisory_xact_lock` dùng chung cho mọi thay đổi vai trò và trạng thái.
 - [ ] **Step 4: Chạy lại** với `-race -count=5` cho test đồng thời, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(server): add staff management`
 
@@ -227,14 +236,15 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestDuplicateChildNames`: hai size hoặc hai tùy chọn trùng tên trong một yêu cầu trả 409 `duplicate_name`, `field` là `variants[1].name` hoặc `modifiers[1].name`.
   - `TestSwapChildNames`: một `PUT` đổi chéo tên hai size thì lưu được, ID giữ nguyên.
   - `TestInactiveChildReused`: thêm lại size hoặc tùy chọn đã ngừng dùng, không kèm `id`, thì giữ ID cũ với giá mới; tên của món, danh mục, nhóm ngừng dùng thì trả 409 và `message` nói mục đó đang ngừng dùng.
-  - `TestModifierGroupOrderKept`: `modifier_group_ids` đọc lại đúng thứ tự đã gửi; ID trùng trả 400, `field = "modifier_group_ids"`.
+  - `TestModifierGroupOrderKept`: `modifier_group_ids` đọc lại đúng thứ tự đã gửi; ID trùng trả 400, `field = "modifier_group_ids"`, kể cả khi hai ID chỉ khác nhau chữ hoa và chữ thường.
+  - `TestUpdateMissingProduct`: món không tồn tại trả 404, kể cả khi `category_id` cũng không tồn tại.
   - `TestGroupNeedsEnoughModifiers`: nhóm đang dùng có ít tùy chọn đang dùng hơn `min_select` trả 400, `field = "min_select"`.
   - `TestMenuHidesInactive`: mặc định ẩn món và danh mục ngừng dùng; `include_inactive=true` chỉ có tác dụng với `menu.manage`.
   - `TestEmptyMenuReturnsArrays`: danh sách rỗng là `[]`, không phải `null`.
   - `TestBaristaTogglesSoldOut`: barista tắt được món nhưng `updateProduct` trả 403.
   - `TestPriceChangeAudited`: nhật ký có giá cũ và mới.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết code.** `NameKey`: NFC, gộp khoảng trắng, chữ thường. `PUT` thay cả món trong một transaction: chạy `SET CONSTRAINTS ... DEFERRED` trước khi sửa size, tùy chọn hoặc thứ tự nhóm, sửa xong thì chạy với `IMMEDIATE` để lỗi trùng tên hiện ra trước khi commit. Đổi `sold_out` không tăng `version`, để barista không làm hỏng form quản lý đang sửa. `getMenu` dùng số truy vấn cố định, không theo số món.
+- [ ] **Step 3: Viết code.** Service trả `apierr.Error`, không import `httpapi`. So ID trùng sau khi đã parse UUID, vì `uniqueItems` của hợp đồng so theo chuỗi. Kiểm tra món tồn tại (404) trước khi kiểm tra danh mục (400). `NameKey`: NFC, gộp khoảng trắng, chữ thường. `PUT` thay cả món trong một transaction: chạy `SET CONSTRAINTS ... DEFERRED` trước khi sửa size, tùy chọn hoặc thứ tự nhóm, sửa xong thì chạy với `IMMEDIATE` để lỗi trùng tên hiện ra trước khi commit. Đổi `sold_out` không tăng `version`, để barista không làm hỏng form quản lý đang sửa. `getMenu` dùng số truy vấn cố định, không theo số món.
 - [ ] **Step 4: Chạy lại** với `-race`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(server): add menu management`
 
