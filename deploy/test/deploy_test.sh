@@ -401,7 +401,10 @@ part_recover() {
   leftover "0123456789ab_$project-server-1" "com.docker.compose.replace=$project-server-1" "$v1"
   leftover "$project-server-run-0123456789ab" com.docker.compose.oneoff=True "$v1"
   docker rm -f "$(container server)" >/dev/null
+  mkdir "$state/tmp.abcdef"
+  echo "chưa mã hóa" >"$state/tmp.abcdef/plain.dump"
   expect 0 "triển khai lại khi có container sót" env READY_TIMEOUT=15 "$bin/deploy.sh" "$v1"
+  same "xóa bản dump mà restore.sh bị kill để lại" "$(find "$state" -name plain.dump)" ""
   same "chỉ còn một container server" "$(container server -a | wc -l | tr -d ' ')" 1
   same "server phục vụ" "$(version)" 1.0.0
 
@@ -417,7 +420,8 @@ part_recover() {
   # Cấu hình PostgreSQL mới làm nó không chạy được: phải có bản sao lưu từ trước đó.
   before=$(backups "$work/target")
   sed -i.bak "s|^    image: .*:pg99|    image: $repo:pgbad|" "$copy/compose.yaml"
-  expect 3 "PostgreSQL không lên thì không báo là vẫn phục vụ" "$copy/bin/deploy.sh" "$v2"
+  # /readyz của server giả không đọc database, nên nó vẫn được coi là đang phục vụ.
+  expect "$([ "$TEST_SERVER" = real ] && echo 3 || echo 1)" "PostgreSQL không lên thì mã thoát đúng với /readyz" "$copy/bin/deploy.sh" "$v2"
   same "đã sao lưu trước khi thay PostgreSQL" "$(backups "$work/target")" "$((before + 1))"
 
   docker rm -f "$(container server -a)" "$(container postgres -a)" >/dev/null

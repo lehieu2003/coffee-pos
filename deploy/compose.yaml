@@ -41,12 +41,14 @@ services:
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
       MIN_DESKTOP_VERSION: ${MIN_DESKTOP_VERSION:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
+      # Go dọn bộ nhớ mạnh hơn khi gần chạm mem_limit, thay vì để bị dừng.
+      GOMEMLIMIT: 400MiB
     networks: [edge, database]
     read_only: true
     cap_drop: [ALL]
     stop_grace_period: 30s
     cpus: 1
-    # Băm mật khẩu có thể dùng đến 256 MiB cùng lúc (4 lần băm Argon2id, mỗi lần 64 MiB).
+    # Mỗi lần băm mật khẩu dùng 64 MiB. Với 1 CPU server chỉ băm một lần một lúc, từ 8 CPU là bốn.
     mem_limit: 512m
     pids_limit: 200
 
