@@ -1,0 +1,18 @@
+version: "2"
+
+run:
+  # make -j chạy lint nhiều module cùng lúc.
+  allow-parallel-runners: true
+
+linters:
+  enable:
+    - bodyclose
+    - errcheck
+    - gosec
+    - govet
+    - sqlclosecheck
+    - staticcheck
+
+formatters:
+  enable:
+    - gofumpt

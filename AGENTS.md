@@ -1,0 +1,39 @@
+# Coffee POS
+
+Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/superpowers/plans/`.
+
+## Quy tắc chung
+
+- Module: `github.com/lehieu2003/coffee-pos/{api,server,desktop}`; `server` và `desktop` dùng `replace` đến `../api`.
+- `CGO_ENABLED=0` khi build. Riêng `go test -race` được bật cgo.
+- MyGo khóa ở `v1.0.0-beta.16`. Trong `desktop/`, đọc tài liệu đúng bản tại `$(go list -m -f '{{.Dir}}' github.com/egoist/mygo)/docs`, **không** đọc bản MyGo khác vì có thể mới hơn. Trước khi viết UI, chạy `go tool mygo skills get maintenance`.
+- Tiền là số nguyên VND (`int64`). Giờ lưu UTC, hiển thị `Asia/Ho_Chi_Minh`.
+- API dưới `/v1`; lỗi có mã ổn định và thông báo tiếng Việt.
+- Server kiểm tra quyền ở mọi API. Bí mật không vào Git và không vào log.
+- **Repo công khai:** không ghi IP, tên miền thật, email cá nhân hay đường dẫn máy cá nhân vào file, commit hoặc PR.
+- Món và nhân viên chỉ ngừng dùng, không xóa. Nhật ký chỉ ghi thêm.
+- Giao diện tiếng Việt, dùng được ở 1280×800, vùng bấm cao tối thiểu 44.
+- Test server dùng PostgreSQL thật qua testcontainers, không mock database.
+- Code sinh ra được commit và không sửa tay.
+- Bước 1 chưa có `Idempotency-Key`, SSE và Mosquitto; chúng vào bước 2 và 3.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `make generate` | Sinh lại code |
+| `make lint` | golangci-lint, gồm cả định dạng `gofumpt` |
+| `make test` | Test `api`, `server` với `-race`; test `desktop` và `mygo vet` |
+| `make build` | Build ra `server/bin/` và `desktop/build/` |
+| `make check` | Cả bốn và test bộ lọc của CI; báo lỗi nếu `generate` làm thay đổi file |
+
+Thêm `MODULES=server` để chỉ chạy một phần. `make build VERSION=1.2.3` gán phiên bản cho server.
+
+## Nhánh và PR
+
+- `main` luôn triển khai được. Mọi thay đổi đi qua PR, không đẩy thẳng lên `main`.
+- Viết test trước và thấy test FAIL rồi mới viết code.
+- Chạy `make check` trước khi đẩy. Chỉ merge khi `ci-ok` xanh và PR đã được review.
+- Commit theo Conventional Commits, như `feat(server): add menu management`.
+- Mỗi PR chỉ sửa file thuộc task của mình. Cần đổi `api/openapi.yaml` hoặc migration đã merge thì hỏi người điều phối trước.
+- GitHub Action khóa theo commit SHA, ghi phiên bản trong chú thích.
