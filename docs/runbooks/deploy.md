@@ -189,7 +189,7 @@ Mọi lệnh có thể treo đều có thời hạn. Quá hạn thì lệnh bị
 
 | Việc | Thời hạn |
 |---|---|
-| Chờ script khác nhả khóa | 10 phút (`LOCK_TIMEOUT`) |
+| Chờ script khác nhả khóa | 5 phút (`LOCK_TIMEOUT`) |
 | Tải image; khởi động PostgreSQL và Caddy | 10 phút mỗi lệnh (`PULL_TIMEOUT`) |
 | Migration | 10 phút (`MIGRATE_TIMEOUT`), chờ khóa của bảng 5 giây |
 | `pg_dump`, kiểm tra, mã hóa, giải mã | 30 phút mỗi lệnh (`DUMP_TIMEOUT`) |
