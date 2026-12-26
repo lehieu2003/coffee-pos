@@ -52,9 +52,9 @@ type Service struct {
 	lockTimeout time.Duration // thời gian chờ mỗi khóa; 0 là không giới hạn
 }
 
-// NewService tạo Service dùng pool.
-func NewService(pool *pgxpool.Pool) *Service {
-	return &Service{pool: pool, hash: auth.HashPassword, lockTimeout: lockTimeout}
+// NewService tạo Service dùng pool và hasher.
+func NewService(pool *pgxpool.Pool, hasher *auth.Hasher) *Service {
+	return &Service{pool: pool, hash: hasher.Hash, lockTimeout: lockTimeout}
 }
 
 // Staff là một nhân viên. Roles xếp theo tên.

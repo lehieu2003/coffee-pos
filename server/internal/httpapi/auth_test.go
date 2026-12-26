@@ -27,6 +27,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
+	"github.com/lehieu2003/coffee-pos/server/internal/auth/authtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
 	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
@@ -71,7 +72,7 @@ func newServer(t *testing.T) server {
 		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 	}
 	logger := slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug}))
-	return server{httpapi.New(pool, cfg, logger), pool, out}
+	return server{httpapi.NewWithHasher(pool, cfg, logger, authtest.NewHasher()), pool, out}
 }
 
 func (s server) exec(t *testing.T, sql string, args ...any) {
@@ -784,7 +785,7 @@ func TestDatabaseOutageIsUnavailable(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer pool.Close()
-	s.Handler = httpapi.New(pool, config.Config{}, slog.New(slog.NewJSONHandler(s.logs, nil)))
+	s.Handler = httpapi.NewWithHasher(pool, config.Config{}, slog.New(slog.NewJSONHandler(s.logs, nil)), authtest.NewHasher())
 	s.me(t, token).want(t, http.StatusOK)
 
 	network.start()
@@ -810,7 +811,7 @@ func TestDatabaseErrorStatus(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.Handler = httpapi.New(pool, config.Config{}, slog.New(slog.DiscardHandler))
+		s.Handler = httpapi.NewWithHasher(pool, config.Config{}, slog.New(slog.DiscardHandler), authtest.NewHasher())
 		s.me(t, token).want(t, want)
 		pool.Close()
 	}
