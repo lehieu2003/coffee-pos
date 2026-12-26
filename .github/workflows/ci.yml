@@ -30,25 +30,13 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      # Chạy ở đây vì job này không bao giờ bị bộ lọc bỏ qua.
+      - run: make test-changed-parts
       - id: filter
         env:
           # PR được checkout ở commit merge, nên cha thứ nhất là nhánh đích.
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
-        run: |
-          if git rev-parse --quiet --verify "$BASE^{commit}" >/dev/null; then
-            files=$(git diff --name-only --no-renames "$BASE" HEAD)
-          else
-            echo "Không có commit gốc để so sánh, chạy tất cả."
-            files=Makefile
-          fi
-          echo "$files"
-          for part in api server desktop; do
-            if grep -qE "^(api/|\.github/|Makefile$|\.golangci\.yml$|$part/)" <<<"$files"; then
-              echo "$part=true"
-            else
-              echo "$part=false"
-            fi
-          done | tee -a "$GITHUB_OUTPUT"
+        run: .github/scripts/changed-parts.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
 
   api:
     needs: changes

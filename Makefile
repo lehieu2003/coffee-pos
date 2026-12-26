@@ -2,6 +2,14 @@
 MODULES ?= api server desktop
 VERSION ?= dev
 
+unknown := $(filter-out $(patsubst %/go.mod,%,$(wildcard */go.mod)),$(MODULES))
+ifneq ($(unknown),)
+$(error MODULES có tên không tồn tại: $(unknown))
+endif
+ifeq ($(strip $(MODULES)),)
+$(error MODULES đang rỗng)
+endif
+
 # Dùng đúng bản Go trong go.mod, kể cả với công cụ chạy bằng "go run pkg@version".
 export GOTOOLCHAIN := go$(shell awk '$$1 == "go" { print $$2 }' server/go.mod)
 export CGO_ENABLED := 0
@@ -10,16 +18,17 @@ GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v
 VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/version.Version
 
 # Lệnh go báo lỗi với module chưa có file Go nào (api, cho đến khi có hợp đồng API).
-has_go = find $(1) -name '*.go' | grep -q . || { echo "$(1): chưa có file Go, bỏ qua"; exit 0; }
+has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 1; }; \
+	find $(1) -name '*.go' | grep -q . || { echo "$(1): chưa có file Go, bỏ qua"; exit 0; }
 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check
+.PHONY: check lint test build generate generate-check test-changed-parts
 
 check:
 	@$(MAKE) --no-print-directory generate-check
-	@$(MAKE) --no-print-directory lint test build
+	@$(MAKE) --no-print-directory test-changed-parts lint test build
 
 lint: $(MODULES:%=lint-%)
 test: $(MODULES:%=test-%)
@@ -35,6 +44,10 @@ generate-check:
 		git status --short; \
 		exit 1; \
 	fi
+
+# Test bộ lọc của CI.
+test-changed-parts:
+	@.github/scripts/changed-parts_test.sh
 
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run

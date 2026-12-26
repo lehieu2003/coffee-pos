@@ -25,7 +25,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 | `make lint` | golangci-lint, gồm cả định dạng `gofumpt` |
 | `make test` | Test `api`, `server` với `-race`; test `desktop` và `mygo vet` |
 | `make build` | Build ra `server/bin/` và `desktop/build/` |
-| `make check` | Cả bốn; báo lỗi nếu `generate` làm thay đổi file |
+| `make check` | Cả bốn và test bộ lọc của CI; báo lỗi nếu `generate` làm thay đổi file |
 
 Thêm `MODULES=server` để chỉ chạy một phần. `make build VERSION=1.2.3` gán phiên bản cho server.
 
