@@ -10,6 +10,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/uitest"
 )
@@ -206,4 +207,40 @@ func TestLogout(t *testing.T) {
 	tt := uitest.New(t, View(f.Session, screens()))
 	uitest.Click(t, tt, "Đăng xuất")
 	uitest.WaitFor(t, tt, "đăng xuất", func() bool { return f.Session.Staff.Peek() == nil && len(f.Calls("Logout")) == 1 })
+}
+
+func TestNavigation(t *testing.T) {
+	list := screens()
+	for i := range list {
+		list[i].Icon = icon.Users
+	}
+	tt := uitest.New(t, View(signedIn(client.RoleManager).Session, list))
+	current := func() string {
+		var names []string
+		for _, a := range tt.AccessAll() {
+			if a.Current != ui.CurrentNone {
+				names = append(names, a.Name)
+			}
+		}
+		return strings.Join(names, ",")
+	}
+	if got := current(); got != "Menu" {
+		t.Errorf("mục đang chọn = %q", got)
+	}
+	uitest.Click(t, tt, "Nhân viên")
+	if got := current(); got != "Nhân viên" {
+		t.Errorf("mục đang chọn = %q", got)
+	}
+	nav, ok := tt.AccessByRole(ui.RoleNavigation, "Màn hình")
+	if !ok {
+		t.Fatal("thanh bên không phải vùng điều hướng")
+	}
+	for _, a := range tt.AccessAll() {
+		if a.Name == "Đăng xuất" && a.ParentID == nav.ID {
+			t.Error("Đăng xuất nằm trong điều hướng")
+		}
+	}
+	if out := top(t, tt, "Đăng xuất"); out.Y < nav.Bounds.Y+nav.Bounds.H {
+		t.Errorf("Đăng xuất ở %v, điều hướng ở %v", out, nav.Bounds)
+	}
 }

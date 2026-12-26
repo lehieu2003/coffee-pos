@@ -455,3 +455,28 @@ func TestExpiryDuringSave(t *testing.T) {
 	uitest.Click(t, tt, "Đăng nhập")
 	uitest.WaitText(t, tt, "Món này vừa được người khác sửa")
 }
+
+func TestPasswordCanBeShown(t *testing.T) {
+	tt := open(t, newFake())
+	uitest.Fill(t, tt, "Mật khẩu", password)
+	if tt.HasText(password) {
+		t.Error("mật khẩu hiện ngay khi gõ")
+	}
+	uitest.Click(t, tt, "Hiện mật khẩu")
+	if !tt.HasText(password) {
+		t.Errorf("đang có %q", tt.Texts())
+	}
+}
+
+func TestLoginButtonKeepsPlaceWhileBusy(t *testing.T) {
+	f := newFake()
+	tt := open(t, f)
+	before, _ := tt.AccessByRole(ui.RoleButton, "Đăng nhập")
+	release := f.Hold("Login")
+	defer release()
+	signIn(t, tt, "lan", password)
+	after, ok := tt.AccessByRole(ui.RoleButton, "Đang đăng nhập…")
+	if !ok || !after.Disabled || after.Bounds != before.Bounds {
+		t.Errorf("nút khi đang gửi: %+v, trước đó ở %v", after, before.Bounds)
+	}
+}

@@ -13,6 +13,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 - **Repo công khai:** không ghi IP, tên miền thật, email cá nhân hay đường dẫn máy cá nhân vào file, commit hoặc PR.
 - Món và nhân viên chỉ ngừng dùng, không xóa. Nhật ký chỉ ghi thêm.
 - Giao diện tiếng Việt, dùng được ở 1280×800, vùng bấm cao tối thiểu 44.
+- Task đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md` trước khi viết code, và đi hết mục 8 của file đó trước khi mở PR. Màu, cỡ chữ, khoảng cách và thành phần lấy từ package `look`.
 - Màn hình desktop gọi API bằng `backend.Run`, và chỉ mở hộp thoại từ handler hoặc từ `done` của `Run`. Trong lúc phiên hết hạn, `Run` giữ mọi kết quả và gửi lại yêu cầu sau khi đăng nhập lại, nên `ErrUnauthenticated` không bao giờ đến màn hình và không hộp thoại nào nằm trên hộp đăng nhập lại. Mở hộp thoại từ timer, `ui.Watch` hoặc goroutine riêng thì phá quy tắc này. `backend.RunContext` chỉ dành cho màn đăng nhập.
 - Mọi test màn hình gọi `uitest.Check`. Hàng hoặc thẻ có `OnClick` phải gọi thêm `Focusable()`.
 - Test server dùng PostgreSQL thật qua testcontainers, không mock database.

@@ -1,0 +1,100 @@
+# Hệ thiết kế Coffee POS
+
+Nguồn chuẩn cho mọi giao diện của app desktop. File `pages/<màn>.md`, nếu có, ghi đè lên file này cho riêng màn đó.
+Dựng từ skill `ui-ux-pro-max` (github.com/nextlevelbuilder/ui-ux-pro-max-skill, commit 6ee57c6; Minimalism, bảng màu Bakery/Cafe, density 7, motion 2), chỉnh cho app MyGo native.
+
+**Bắt buộc:** task nào đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc file này trước khi viết code, và đi hết danh sách ở mục 8 trước khi mở PR.
+
+Không dùng từ kết quả của skill: bố cục landing page, nền đen nút đỏ (đỏ dành cho việc nguy hiểm), Playfair Display và Karla (dùng font hệ thống để đọc tốt tiếng Việt và không phải đóng gói font), GSAP và các quy tắc chỉ dành cho web.
+
+## 1. Nguyên tắc
+
+1. Người dùng đang đứng, vội, và dùng một tay. Việc hay làm phải xong trong ít lần chạm nhất.
+2. Mỗi màn có đúng một nút chính. Nút khác dùng kiểu phụ.
+3. Màu nhấn chỉ dành cho nút chính, mục đang chọn và focus. Không tô màu để trang trí.
+4. Trạng thái luôn có chữ hoặc biểu tượng, không chỉ dựa vào màu.
+5. Không viết câu giải thích giao diện. Nhãn phải tự rõ.
+
+## 2. Màu
+
+Khai báo trong package `look`, các màn không tự viết mã hex. `look.Theme` đổi `s.Palette` của MyGo theo bảng này, nên màn hình dùng `s.Palette.Accent`, `s.Palette.Danger`...
+
+| Vai trò | Sáng | Tối |
+|---|---|---|
+| Nhấn | `#8A4B2A` | `#E0A877` |
+| Chữ trên màu nhấn | `#FFFFFF` | `#1C1917` |
+| Thành công | `#166534` | `#86EFAC` |
+| Cảnh báo, hết hàng | `#92400E` | `#FCD34D` |
+| Nguy hiểm, lỗi | `#B91C1C` | `#FCA5A5` |
+
+| Chữ phụ | `#52525B` | `#B8B8C0` |
+| Viền ô nhập (`look.FieldBorder`) | `#71717A` | `#8E8E98` |
+| Nền mục đang chọn (`look.AccentTint`) | `#F0E4DC` | `#453A33` |
+| Nền nhạt thành công | `#DCFCE7` | `#14361F` |
+| Nền nhạt cảnh báo | `#FEF3C7` | `#45300A` |
+| Nền nhạt nguy hiểm | `#FEE2E2` | `#4C1D1D` |
+
+Nền, bề mặt, đường kẻ và chữ chính lấy từ `s.Palette` của MyGo. Chữ phụ và viền ô nhập phải đổi vì bản gốc không đủ tương phản (chữ phụ 4.40 trên bề mặt sáng, viền ô nhập 2.86 trên bề mặt tối). Viền focus là màu nhấn đặc vì bản mờ của MyGo chỉ đạt 2.43. `look_test.go` đo mọi cặp màu; thêm màu thì thêm cặp vào đó. Chữ thường cần tương phản ít nhất 4.5:1; chữ lớn, biểu tượng và viền của ô nhập ít nhất 3:1, đo ở cả hai chế độ.
+
+## 3. Chữ
+
+| Dùng cho | Cỡ | Độ đậm |
+|---|---|---|
+| Tiêu đề màn hình | 24 | Bold |
+| Tiêu đề hộp thoại, nhóm | 18 | Semibold |
+| Nội dung, nút, ô nhập, bảng | 16 | Regular; nút và tên món Semibold |
+| Chữ phụ | 14 | Regular |
+| Tổng tiền | 28 | Bold |
+
+Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ rộng, dạng `35.000đ`. Dùng `look.Digits` cho cột số. Tên dài thì xuống dòng; chỉ cắt bằng dấu ba chấm khi vẫn xem được đủ ở nơi khác.
+
+## 4. Khoảng cách và kích thước
+
+- Bậc: 4, 8, 12, 16, 24, 32. Lề màn hình 24, khoảng giữa các nhóm 24, trong nhóm 12.
+- Vùng bấm cao tối thiểu 44, cách nhau ít nhất 8. Nút thu tiền, ô món và nút của màn pha chế cao tối thiểu 56.
+- Bo góc: 6 cho nút và ô nhập, 12 cho thẻ và hộp thoại. Không đổ bóng, trừ lớp nổi.
+- Không lồng thẻ trong thẻ. Phân nhóm bằng khoảng trắng hoặc một đường kẻ.
+
+## 5. Bố cục
+
+- Thanh bên trái 220: biểu tượng kèm chữ, mục đang chọn rõ; trạng thái kết nối, tên người dùng và "Đăng xuất" ở dưới cùng, tách khỏi điều hướng.
+- Đầu màn hình: tiêu đề bên trái, nút chính bên phải. Tìm kiếm và bộ lọc ở hàng dưới.
+- Màn quản lý (nhân viên, menu, khách hàng, kho) theo mẫu App Shell của skill: thanh bên → tìm kiếm và bộ lọc → bảng → khung chi tiết bên phải để xem và sửa mà vẫn thấy danh sách. Viền mảnh, nền trung tính, nhãn trạng thái rõ. Chỉ hiện dải số liệu khi con số giúp ra quyết định.
+- Màn thu ngân: món bên trái, đơn bên phải, nút thu tiền cố định ở cuối đơn. Màn pha chế: thẻ đơn xếp theo thứ tự chờ.
+- Mỗi vùng nội dung chỉ cuộn dọc. Không cuộn ngang ở 1280×800. Nút lưu của form dài luôn nhìn thấy.
+- Biểu tượng: một bộ SVG nét đều (Phosphor, Regular, 20). Không dùng emoji. Nút chỉ có biểu tượng phải có nhãn cho trình đọc màn hình.
+
+## 6. Thành phần
+
+- **Bảng:** hàng cao tối thiểu 48, cả hàng bấm được khi có thao tác chính, tiêu đề cột cố định. Dưới 1024 thì bỏ cột phụ, không thu nhỏ chữ. Không cho sắp xếp bằng tiêu đề cột: MyGo khóa tiêu đề ở chiều cao 32, thấp hơn mức 44; cần sắp xếp thì đặt nút ở hàng bộ lọc.
+- **Danh sách thả, ô tìm và chọn, menu trong cửa sổ:** `ui.Select`, `ui.MultiSelect` và `ui.Combobox` khóa lựa chọn ở chiều cao 28. Dùng `ui.SelectBase`, `ui.ComboboxBase` với `look.Option` cho từng lựa chọn.
+- **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên.
+- **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Đang có nội dung chưa lưu thì hỏi trước khi đóng. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc đăng xuất khi app đã quá cũ.
+- **Việc nguy hiểm:** màu nguy hiểm, cách xa nút chính, nút xác nhận ghi đúng việc ("Khóa tài khoản", không phải "OK").
+- **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm.
+- **Mật khẩu:** có nút hiện/ẩn, dán được.
+
+Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `Danger`, `IconButton`, `Field`, `Password`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
+
+## 7. Trạng thái và chuyển động
+
+Mỗi màn phải có đủ: đang tải, trống, lỗi, mất mạng, bình thường.
+
+- Bấm nút phải thấy phản hồi trong 100 ms. Đang gửi thì khóa nút và đổi chữ ("Đang lưu…"), giữ nguyên bề rộng nút.
+- Đang tải: giữ chỗ cho nội dung để màn không nhảy; chỉ hiện sau 300 ms.
+- Trống: một câu và một nút, như "Chưa có nhân viên" cùng "Thêm nhân viên".
+- Mất mạng: báo ở chỗ giữ sẵn (dưới thanh bên, hoặc dưới nút đăng nhập), không chèn dải báo làm xô nội dung.
+- Lỗi tải: nói lý do và có "Thử lại". Dữ liệu cũ đã có thì giữ lại.
+- Thành công: thông báo ngắn 3–5 giây, không lấy focus.
+- Chuyển động 120–200 ms, chỉ để cho biết cái gì vừa đổi. Tôn trọng cài đặt giảm chuyển động. Không bao giờ chặn thao tác để chờ hiệu ứng.
+
+## 8. Kiểm tra trước khi mở PR
+
+- [ ] Chụp 1280×800, sáng và tối, đủ năm trạng thái của mục 7
+- [ ] Tương phản đạt mục 2 ở cả hai chế độ
+- [ ] Vùng bấm và khoảng cách đạt mục 4
+- [ ] Dùng được hết bằng bàn phím; thứ tự Tab theo mắt nhìn; focus luôn thấy và không bị che
+- [ ] Mọi ô, nút và biểu tượng có nhãn cho trình đọc màn hình
+- [ ] Tên dài 100 ký tự và giá 100.000.000đ không vỡ bố cục
+- [ ] Không có mã hex, cỡ chữ hay khoảng cách ngoài hệ này
+- [ ] Mỗi màn chỉ có một nút chính

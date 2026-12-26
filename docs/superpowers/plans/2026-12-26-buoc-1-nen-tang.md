@@ -281,12 +281,13 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
 - Test: `desktop/internal/screens/staff/staff_test.go`
 
 **Interfaces:**
-- Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen`.
+- Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen{ID, Title, Permission string; Icon *ui.SVG; View func()}`, các thành phần của `look`, `icon`, `uitest`.
 - Produces: `staff.View(api backend.API) func()`.
 
+- [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu".
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Icon `icon.Users`.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 
@@ -301,6 +302,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
 - Consumes: như Task 8.
 - Produces: `money.Format(int64) string` (`35000` → `35.000đ`), `money.Parse(string) (int64, error)`; `menu.View(api backend.API, session *backend.Session) func()`. Màn hình hỏi quyền bằng `session.Can` ngay trong binding, để đổi vai trò có hiệu lực mà không dựng lại màn.
 
+- [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:**
   - `TestParse`: `35000`, `35.000`, `35,000`, `35.000đ` → 35000. `35.5`, `-1`, `abc`, rỗng, `100.000.001` → lỗi.
   - `TestCreateProduct`: "Bạc xỉu", M 35.000, L 45.000, `Fake` nhận đúng số nguyên.
@@ -311,7 +313,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestSearchIgnoresDiacritics`: gõ `bac xiu` ra "Bạc xỉu"; gõ `den da` ra "Đen đá".
   - `TestInactiveGroupLinkKept`: món có nhóm đang ngừng dùng, đổi tên món rồi lưu, `Fake` vẫn nhận ID của nhóm đó.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn. Form đọc bằng `include_inactive=true`.
+- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn. Form đọc bằng `include_inactive=true`, nằm trong `look.Detail`. Icon `icon.Coffee`.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS. Chụp màn hình thật ở 1280×800.
 - [ ] **Step 5: Commit** `feat(desktop): add menu screen`
 

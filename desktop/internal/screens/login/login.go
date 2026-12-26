@@ -12,6 +12,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 )
 
@@ -30,12 +31,12 @@ type Options struct {
 }
 
 var (
-	page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Background(s.Palette.Surface))
-	card = s.Of(s.Width(400), s.Padding(32), s.Gap(20), s.Radius(12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-	// message giữ sẵn chỗ hai dòng cho câu báo lỗi hoặc mất kết nối, để form không nhảy.
-	message = s.Of(s.Width(s.Fill), s.MinHeight(48))
+	page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(look.Space24), s.Background(s.Palette.Surface))
+	card = s.Of(look.Card, s.Width(400))
+	// message giữ sẵn chỗ cho câu báo lỗi hai dòng hoặc mất kết nối, để form không nhảy.
+	message = s.Of(s.Width(s.Fill), s.MinHeight(64))
 	cover   = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
-		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.5)))
+		s.Align(s.Center), s.Justify(s.Center), s.Background(look.Scrim))
 )
 
 // View hiện màn đăng nhập, và hiện app khi đã đăng nhập. Hết phiên thì hộp thoại đăng nhập đè lên app
@@ -57,9 +58,7 @@ func View(o Options, app func()) func() {
 				return
 			}
 			ui.Column().Style(page).Children(func() {
-				ui.Show(starting, func() {
-					ui.Spinner().Label("Đang mở").Style(s.FontSize(24))
-				}, func() {
+				ui.Show(starting, func() { look.Loading() }, func() {
 					ui.Column().Style(card).Children(func() {
 						form(o, "Coffee POS", "", typing)
 						if o.SetServer != nil {
@@ -133,21 +132,23 @@ func watchConnection(o Options, starting, typing *ui.Signal[bool]) {
 // form là nội dung chung của màn đăng nhập và hộp thoại đăng nhập lại; username rỗng ở màn đăng nhập.
 func form(o Options, title, username string, typing *ui.Signal[bool]) {
 	c := ui.Current()
-	ui.Text(title).Style(look.Title)
+	style, level := look.Title, 1
+	if username != "" {
+		style, level = look.Heading, 2
+	}
+	ui.Text(title).Role(ui.RoleHeading).Level(level).Style(style)
 	ui.Show(func() bool { return o.Session.RequiredVersion.Get() != "" }, func() {
-		ui.Column().Style(s.Gap(8), s.FontSize(16)).Children(func() {
-			ui.Text("Cần cập nhật ứng dụng").Style(s.FontWeight(s.Semibold))
-			ui.Text(func() string {
-				return "Hãy báo quản lý cài bản " + o.Session.RequiredVersion.Get() + " trở lên."
-			})
-		})
+		look.Notice(look.Warning, icon.WarningCircle, "Cần cập nhật ứng dụng")
+		ui.Text(func() string {
+			return "Hãy báo quản lý cài bản " + o.Session.RequiredVersion.Get() + " trở lên."
+		}).Style(look.Body)
 		if username != "" {
 			// App cũ không đăng nhập lại được, nên đây là lối ra duy nhất khỏi hộp thoại.
-			ui.Button("Đăng xuất").Style(look.Control).OnClick(func() {
+			look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
 				backend.RunContext(context.Background(), c, func(ctx context.Context) (bool, error) {
 					return true, o.Session.Logout(ctx)
 				}, func(bool, error) {})
-			})
+			}})
 		}
 	}, func() { credentials(o, username, typing) })
 }
@@ -211,7 +212,7 @@ func credentials(o Options, initial string, typing *ui.Signal[bool]) {
 		})
 	}
 
-	ui.Field("Tên đăng nhập", func() {
+	look.Field("Tên đăng nhập", usernameError, func() ui.Element {
 		in := ui.TextInput(username).InputMethod(false).Capitalize(ui.CapitalizeNone).Autocorrect(false).
 			Autofill(ui.AutofillUsername).ReturnKey(ui.ReturnNext).ReadOnly(busy).
 			OnSubmit(func() {
@@ -221,31 +222,25 @@ func credentials(o Options, initial string, typing *ui.Signal[bool]) {
 				}
 				submit()
 			})
-		in.Ref(&usernameInput).Style(look.Control)
+		in.Ref(&usernameInput).Style(look.Input)
 		if initial == "" {
 			in.Focus()
 		}
-	}).Error(usernameError).Style(s.FontSize(16))
-	ui.Field("Mật khẩu", func() {
-		in := ui.TextInput(password).Password(true).Autofill(ui.AutofillPassword).ReturnKey(ui.ReturnGo).
-			ReadOnly(busy).OnSubmit(submit)
-		in.Ref(&passwordInput).Style(look.Control)
-		if initial != "" {
-			in.Focus()
-		}
-	}).Error(passwordError).Style(s.FontSize(16))
-	ui.PrimaryButton(func() string {
-		if busy.Get() {
-			return "Đang đăng nhập…"
-		}
-		return "Đăng nhập"
-	}).Disabled(busy).OnClick(submit).Style(look.Control)
+		return in.Element
+	})
+	in := look.Password("Mật khẩu", password, passwordError)
+	in.Autofill(ui.AutofillPassword).ReturnKey(ui.ReturnGo).ReadOnly(busy).OnSubmit(submit)
+	in.Ref(&passwordInput)
+	if initial != "" {
+		in.Focus()
+	}
+	look.Primary(look.Action{Label: "Đăng nhập", Busy: busy, BusyLabel: "Đang đăng nhập…", OnClick: submit})
 	ui.Column().Style(message).Children(func() {
 		ui.Show(func() bool { return failure.Get() != "" }, func() {
-			ui.Text(failure).Role(ui.RoleAlert).Style(look.Failure, s.FontSize(16))
+			look.Notice(look.Critical, icon.WarningCircle, failure)
 		}, func() {
 			ui.Show(o.Session.Online, func() {}, func() {
-				ui.Text("Mất kết nối").Role(ui.RoleStatus).Style(s.FontSize(16), s.FontWeight(s.Semibold))
+				look.Notice(look.Warning, icon.WifiSlash, "Mất kết nối")
 			})
 		})
 	})
@@ -255,7 +250,7 @@ func credentials(o Options, initial string, typing *ui.Signal[bool]) {
 func server(o Options) {
 	open := ui.NewSignal(false)
 	ui.Button("Máy chủ").OnClick(func() { open.Update(func(v bool) bool { return !v }) }).
-		Style(look.Control, look.Muted, s.AlignSelf(s.Center), s.Background(s.Transparent), s.BorderWidth(0))
+		Style(look.Control, s.TextColor(s.Palette.TextMuted), s.AlignSelf(s.Center), s.Background(s.Transparent), s.BorderWidth(0))
 	ui.Show(open, func() {
 		address, failure := ui.NewSignal(o.ServerURL), ui.NewSignal("")
 		save := func() {
@@ -266,10 +261,10 @@ func server(o Options) {
 			failure.Set("")
 			open.Set(false)
 		}
-		ui.Field("Địa chỉ máy chủ", func() {
-			ui.TextInput(address).Keyboard(ui.KeyboardURL).InputMethod(false).Autocorrect(false).
-				OnSubmit(save).Style(look.Control)
-		}).Error(failure).Style(s.FontSize(16))
-		ui.Button("Lưu").OnClick(save).Style(look.Control)
+		look.Field("Địa chỉ máy chủ", failure, func() ui.Element {
+			return ui.TextInput(address).Keyboard(ui.KeyboardURL).InputMethod(false).Autocorrect(false).
+				OnSubmit(save).Style(look.Input)
+		})
+		look.Secondary(look.Action{Label: "Lưu", OnClick: save})
 	})
 }

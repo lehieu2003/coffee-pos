@@ -11,23 +11,28 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 )
 
-// Screen là một mục ở thanh bên. Permission rỗng thì ai cũng thấy.
+// Screen là một mục ở thanh bên. Permission rỗng thì ai cũng thấy. Icon lấy từ package icon.
 // View được dựng lại mỗi lần mở màn hình; yêu cầu gọi bằng backend.Run bị hủy khi rời màn hình.
 type Screen struct {
 	ID, Title, Permission string
+	Icon                  *ui.SVG
 	View                  func()
 }
 
 var (
-	frame   = s.Of(s.Width(s.Fill), s.Height(s.Fill))
-	side    = s.Of(s.Width(220), s.Height(s.Fill), s.Padding(12), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border))
+	frame = s.Of(s.Width(s.Fill), s.Height(s.Fill))
+	side  = s.Of(s.Width(look.SidebarWidth), s.NoShrink(true), s.Height(s.Fill), s.Padding(look.Space12), s.Gap(look.Space12),
+		s.Background(s.Palette.Surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border))
+	item = s.Of(look.Option, s.Width(s.Fill), s.Justify(s.Start), s.Radius(look.Radius), s.FontWeight(s.Medium),
+		s.Hover(s.Background(s.Palette.SurfaceHover)), s.Pressed(s.Background(s.Palette.SurfacePressed)))
+	picked  = s.Of(s.Background(look.AccentTint), s.TextColor(s.Palette.Accent), s.Hover(s.Background(look.AccentTint)))
 	content = s.Of(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
 	body    = s.Of(s.Grow(1), s.MinHeight(0))
-	status  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill), s.MinHeight(36), s.Gap(8), s.Padding(0, 8))
-	dot     = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Palette.Success))
+	line    = s.Of(s.Width(s.Fill), s.Height(1), s.Background(s.Palette.Border))
 )
 
 var roleNames = map[client.Role]string{
@@ -69,11 +74,10 @@ func View(session *backend.Session, screens []Screen) func() {
 
 		ui.Row().Style(frame).Children(func() {
 			ui.Column().Style(side).Children(func() {
-				ui.Sidebar(current, func() {
-					ui.For(allowed, func(id string) string { return id }, func(id string) {
-						ui.SidebarItem(id, nil, find(id).Title).Style(look.Control)
-					})
-				}).Label("Màn hình").Style(s.Grow(1), s.Width(s.Fill), s.Padding(0), s.Background(s.Transparent))
+				ui.Column().Role(ui.RoleNavigation).Label("Màn hình").Style(s.Grow(1), s.Width(s.Fill), s.Gap(look.Space8)).Children(func() {
+					ui.For(allowed, func(id string) string { return id }, func(id string) { navItem(find(id), current) })
+				})
+				ui.Box().Style(line)
 				account(session)
 			})
 			ui.Column().Style(content).Children(func() {
@@ -81,7 +85,7 @@ func View(session *backend.Session, screens []Screen) func() {
 					ui.DynamicOn(current.Get, func(id string) {
 						if id == "" {
 							ui.Column().Style(frame, s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-								ui.Text("Tài khoản này chưa có màn hình nào").Style(look.Muted, s.FontSize(16))
+								ui.Text("Tài khoản này chưa có màn hình nào").Style(look.Body, s.TextColor(s.Palette.TextMuted))
 							})
 							return
 						}
@@ -92,6 +96,26 @@ func View(session *backend.Session, screens []Screen) func() {
 			})
 		})
 	}
+}
+
+// navItem là một mục ở thanh bên. Không dùng ui.SidebarItem vì nó cố định biểu tượng ở 16 và cắt tên dài.
+func navItem(screen Screen, current *ui.Signal[string]) {
+	selected := func() bool { return current.Get() == screen.ID }
+	el := ui.ButtonBase().Label(screen.Title).OnClick(func() { current.Set(screen.ID) }).
+		Style(item, s.When(selected, picked))
+	ui.Effect(func() {
+		if selected() {
+			el.Current(ui.CurrentPage)
+			return
+		}
+		el.Current(ui.CurrentNone)
+	})
+	el.Children(func() {
+		if screen.Icon != nil {
+			look.Icon(screen.Icon)
+		}
+		ui.Text(screen.Title).Style(s.Grow(1), s.MinWidth(0))
+	})
 }
 
 // account là góc dưới thanh bên: trạng thái app, người đang dùng và nút đăng xuất.
@@ -107,25 +131,22 @@ func account(session *backend.Session) {
 		}
 	}
 	ui.Show(func() bool { return session.RequiredVersion.Get() != "" }, func() {
-		ui.Text("Cần cập nhật ứng dụng").Role(ui.RoleStatus).Style(status, look.Banner)
+		look.Notice(look.Warning, icon.WarningCircle, "Cần cập nhật ứng dụng")
 	})
 	ui.Show(session.Online, func() {
-		ui.Row().Style(status).Children(func() {
-			ui.Box().Style(dot)
-			ui.Text("Đã kết nối").Style(look.Muted)
-		})
+		look.Notice(look.Neutral, icon.CheckCircle, "Đã kết nối")
 	}, func() {
-		ui.Text("Mất kết nối").Role(ui.RoleStatus).Style(status, look.Banner)
+		look.Notice(look.Warning, icon.WifiSlash, "Mất kết nối")
 	})
-	ui.Column().Style(s.Gap(2), s.Padding(0, 8)).Children(func() {
+	ui.Column().Style(s.Gap(look.Space4), s.Padding(0, look.Space8)).Children(func() {
 		name := staff(func(v *client.Staff) string { return v.DisplayName })
-		ui.Text(name).Tooltip(name).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.MaxLines(2))
-		ui.Text(staff(func(v *client.Staff) string { return roles(v.Roles) })).Style(look.Muted)
+		ui.Text(name).Tooltip(name).Style(look.Strong, s.MaxLines(2))
+		ui.Text(staff(func(v *client.Staff) string { return roles(v.Roles) })).Style(look.Small)
 	})
-	ui.Button("Đăng xuất").Style(look.Control).OnClick(func() {
+	look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
 		// Lỗi được bỏ qua: máy này đã đăng xuất, kể cả khi không báo được cho server.
 		backend.Run(c, func(ctx context.Context) (bool, error) { return true, session.Logout(ctx) }, func(bool, error) {})
-	})
+	}})
 }
 
 func roles(roles []client.Role) string {
