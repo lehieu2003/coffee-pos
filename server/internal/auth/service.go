@@ -34,16 +34,16 @@ const (
 // Service đăng nhập, đăng xuất và đổi mật khẩu. Một tiến trình chỉ nên có một Service, vì giới hạn theo IP nằm trong đó.
 type Service struct {
 	pool   *pgxpool.Pool
-	hasher *hasher
+	hasher *Hasher
 	ips    *ipLimiter
 	locks  keyedLimiter[string]
 }
 
-// NewService tạo Service dùng pool.
-func NewService(pool *pgxpool.Pool) *Service {
+// NewService tạo Service dùng pool và hasher.
+func NewService(pool *pgxpool.Pool, hasher *Hasher) *Service {
 	return &Service{
 		pool:   pool,
-		hasher: passwords,
+		hasher: hasher,
 		ips:    newIPLimiter(loginsPerIP, maxTrackedIPs, loginIPWait),
 		locks:  newKeyedLimiter[string](1, 0),
 	}
@@ -85,7 +85,7 @@ func (s *Service) Login(ctx context.Context, username, password string, ip netip
 		err := s.pool.QueryRow(ctx, "SELECT id, password_hash, active FROM users WHERE lower(username) = $1", username).
 			Scan(&id, &hash, &active)
 		if errors.Is(err, pgx.ErrNoRows) {
-			hash = dummyHash
+			hash = s.hasher.dummy
 		} else if err != nil {
 			return false, err
 		}
@@ -145,7 +145,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, replacement strin
 	if err != nil {
 		return err
 	}
-	replacementHash, err := s.hasher.hash(ctx, replacement)
+	replacementHash, err := s.hasher.Hash(ctx, replacement)
 	if err != nil {
 		return err
 	}
@@ -242,6 +242,10 @@ var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{2,50}$`)
 // CreateManager tạo tài khoản quản lý từ lệnh trên server. Tên đã có thì báo lỗi và không đổi gì.
 // Giới hạn phải khớp StaffCreate trong api/openapi.yaml.
 func CreateManager(ctx context.Context, pool *pgxpool.Pool, username, displayName, password string) error {
+	return createManager(ctx, pool, passwords, username, displayName, password)
+}
+
+func createManager(ctx context.Context, pool *pgxpool.Pool, hasher *Hasher, username, displayName, password string) error {
 	username, displayName = strings.TrimSpace(username), strings.TrimSpace(displayName)
 	password = NormalizePassword(password)
 	if !usernamePattern.MatchString(username) {
@@ -257,7 +261,7 @@ func CreateManager(ctx context.Context, pool *pgxpool.Pool, username, displayNam
 		return errors.New("mật khẩu có ký tự không nhập được khi đăng nhập")
 	}
 
-	hash, err := HashPassword(ctx, password)
+	hash, err := hasher.Hash(ctx, password)
 	if err != nil {
 		return err
 	}

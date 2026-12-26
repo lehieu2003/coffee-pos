@@ -83,7 +83,7 @@ func newKeyedLimiter[K comparable](perKey, maxKeys int) keyedLimiter[K] {
 	return keyedLimiter[K]{perKey: perKey, maxKeys: maxKeys, entries: map[K]*limiterEntry{}}
 }
 
-// acquire giữ một chỗ của key, chờ theo ctx. Phải gọi hàm trả về để nhả chỗ.
+// acquire giữ một chỗ của key, chờ theo ctx. Còn chỗ thì luôn được nhận, kể cả khi ctx vừa hết hạn. Phải gọi hàm trả về để nhả chỗ.
 func (l *keyedLimiter[K]) acquire(ctx context.Context, key K) (release func(), err error) {
 	l.mu.Lock()
 	entry := l.entries[key]
@@ -106,12 +106,19 @@ func (l *keyedLimiter[K]) acquire(ctx context.Context, key K) (release func(), e
 			delete(l.entries, key)
 		}
 	}
+	free := func() {
+		<-entry.slots
+		leave()
+	}
+	// Thử trước, vì khi vừa còn chỗ vừa hết hạn thì select chọn ngẫu nhiên.
 	select {
 	case entry.slots <- struct{}{}:
-		return func() {
-			<-entry.slots
-			leave()
-		}, nil
+		return free, nil
+	default:
+	}
+	select {
+	case entry.slots <- struct{}{}:
+		return free, nil
 	case <-ctx.Done():
 		leave()
 		return nil, ctx.Err()

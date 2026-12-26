@@ -17,6 +17,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
+	"github.com/lehieu2003/coffee-pos/server/internal/auth/authtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
 )
 
@@ -68,7 +69,7 @@ func queryInt(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) int {
 // newService không giới hạn thời gian chờ khóa, vì các test ép thứ tự có thể giữ khóa lâu trên máy chậm. Nó cũng
 // không băm thật: mỗi lần băm tốn nhiều CPU, và các test song song sẽ phải chờ nhau.
 func newService(pool *pgxpool.Pool) *Service {
-	s := NewService(pool)
+	s := NewService(pool, authtest.NewHasher())
 	s.lockTimeout = 0
 	s.hash = func(context.Context, string) (string, error) { return "x", nil }
 	return s
@@ -257,7 +258,7 @@ func TestRevokedSessionCannotFinishRequest(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			pool := newPool(t)
-			w := world{pool: pool, staff: newService(pool), auth: auth.NewService(pool)}
+			w := world{pool: pool, staff: newService(pool), auth: auth.NewService(pool, authtest.NewHasher())}
 			w.boss = as(t, pool, addUser(t, pool, "boss", "manager"))
 			addUser(t, pool, "lan", "manager")
 			for _, ctx := range []*context.Context{&w.old, &w.other} {
@@ -331,6 +332,7 @@ func TestHashingHoldsNoConnection(t *testing.T) {
 	s := newService(pool)
 	ctx, lan := as(t, pool, addUser(t, pool, "boss", "manager")), addUser(t, pool, "lan", "cashier")
 	hashes := 0
+	hash := authtest.NewHasher().Hash
 	s.hash = func(ctx context.Context, password string) (string, error) {
 		hashes++
 		if n := pool.Stat().AcquiredConns(); n != 0 {
@@ -340,7 +342,7 @@ func TestHashingHoldsNoConnection(t *testing.T) {
 			JOIN pg_database d ON d.oid = l.database WHERE d.datname = current_database() AND l.locktype = 'advisory'`); n != 0 {
 			t.Error("đang giữ khóa trong lúc băm")
 		}
-		return auth.HashPassword(ctx, password)
+		return hash(ctx, password)
 	}
 	_, err := s.Create(ctx, NewStaff{Username: "minh", DisplayName: "Minh", Password: newPassword, Roles: []string{"cashier"}})
 	wantCode(t, err, "")
@@ -354,7 +356,7 @@ func TestChangesNeedCaller(t *testing.T) {
 	t.Parallel()
 	pool := newPool(t)
 	id := addUser(t, pool, "lan", "manager")
-	_, err := NewService(pool).Update(t.Context(), id, Changes{DisplayName: new("Lan")})
+	_, err := NewService(pool, authtest.NewHasher()).Update(t.Context(), id, Changes{DisplayName: new("Lan")})
 	wantCode(t, err, apierr.CodeUnauthenticated)
 }
 

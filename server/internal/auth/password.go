@@ -23,16 +23,14 @@ const (
 	keyLength  = 32
 )
 
-// params là tham số Argon2id. memory tính bằng KiB.
-type params struct {
-	memory, time uint32
-	threads      uint8
+// HashParams là tham số Argon2id. Memory tính bằng KiB.
+type HashParams struct {
+	Memory, Time uint32
+	Threads      uint8
 }
 
-var defaultParams = params{memory: 64 * 1024, time: 3, threads: 2}
-
-// passwords dùng chung cho cả tiến trình.
-var passwords = newHasher(hashLimit(runtime.GOMAXPROCS(0)), 5*time.Second)
+// passwords dùng chung cho cả tiến trình. Hết 5 giây chưa có chỗ thì báo quá tải.
+var passwords = NewHasher(HashParams{Memory: 64 * 1024, Time: 3, Threads: 2}, hashLimit(runtime.GOMAXPROCS(0)), 5*time.Second)
 
 var errBusy error = apierr.Error{
 	Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
@@ -45,39 +43,44 @@ func NormalizePassword(password string) string {
 	return norm.NFC.String(password)
 }
 
-// dummyHash không khớp mật khẩu nào. Dùng khi tên đăng nhập không tồn tại, để vẫn tốn công băm như thật.
-var dummyHash = func() string {
+// Hasher băm mật khẩu và giới hạn số lần băm đồng thời, vì mỗi lần khi chạy thật tốn 64 MiB.
+type Hasher struct {
+	params HashParams
+	slots  chan struct{}
+	wait   time.Duration
+	// dummy không khớp mật khẩu nào. Dùng khi tên đăng nhập không tồn tại, để vẫn tốn công băm như thật.
+	dummy string
+}
+
+// DefaultHasher trả về bộ băm dùng chung của cả tiến trình.
+func DefaultHasher() *Hasher { return passwords }
+
+// NewHasher tạo bộ băm riêng, cho test không phải chờ nhau. Khi chạy thật chỉ dùng DefaultHasher.
+func NewHasher(params HashParams, limit int, wait time.Duration) *Hasher {
 	random := make([]byte, saltLength+keyLength)
 	_, _ = rand.Read(random) // không bao giờ lỗi
-	return defaultParams.encode(random[:saltLength], random[saltLength:])
-}()
-
-// HashPassword băm mật khẩu bằng Argon2id. Khi quá nhiều lần băm đang chạy, nó chờ theo ctx nhưng không quá
-// 5 giây, rồi trả apierr.Error 503. Gọi trước khi mở transaction, để không giữ kết nối trong lúc chờ.
-func HashPassword(ctx context.Context, password string) (string, error) {
-	return passwords.hash(ctx, password)
-}
-
-// hasher giới hạn số lần băm đồng thời, vì mỗi lần tốn 64 MiB.
-type hasher struct {
-	slots chan struct{}
-	wait  time.Duration
-}
-
-func newHasher(limit int, wait time.Duration) *hasher {
-	return &hasher{slots: make(chan struct{}, limit), wait: wait}
+	return &Hasher{
+		params: params, slots: make(chan struct{}, limit), wait: wait,
+		dummy: params.encode(random[:saltLength], random[saltLength:]),
+	}
 }
 
 // acquire giữ một chỗ. Phải gọi hàm trả về để nhả chỗ.
-func (h *hasher) acquire(ctx context.Context) (release func(), err error) {
+func (h *Hasher) acquire(ctx context.Context) (release func(), err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	// Thử trước, vì khi vừa còn chỗ vừa hết hạn thì select chọn ngẫu nhiên.
+	select {
+	case h.slots <- struct{}{}:
+		return h.release, nil
+	default:
 	}
 	timer := time.NewTimer(h.wait)
 	defer timer.Stop()
 	select {
 	case h.slots <- struct{}{}:
-		return func() { <-h.slots }, nil
+		return h.release, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	case <-timer.C:
@@ -85,16 +88,20 @@ func (h *hasher) acquire(ctx context.Context) (release func(), err error) {
 	}
 }
 
-func (h *hasher) hash(ctx context.Context, password string) (string, error) {
+func (h *Hasher) release() { <-h.slots }
+
+// Hash băm mật khẩu bằng Argon2id. Khi quá nhiều lần băm đang chạy, nó chờ theo ctx nhưng có hạn, rồi trả
+// apierr.Error 503. Gọi trước khi mở transaction, để không giữ kết nối trong lúc chờ.
+func (h *Hasher) Hash(ctx context.Context, password string) (string, error) {
 	release, err := h.acquire(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer release()
-	return defaultParams.hash(NormalizePassword(password))
+	return h.params.hash(NormalizePassword(password))
 }
 
-func (h *hasher) verify(ctx context.Context, encoded, password string) (bool, error) {
+func (h *Hasher) verify(ctx context.Context, encoded, password string) (bool, error) {
 	release, err := h.acquire(ctx)
 	if err != nil {
 		return false, err
@@ -103,17 +110,17 @@ func (h *hasher) verify(ctx context.Context, encoded, password string) (bool, er
 	return verify(encoded, NormalizePassword(password))
 }
 
-func (p params) hash(password string) (string, error) {
+func (p HashParams) hash(password string) (string, error) {
 	salt := make([]byte, saltLength)
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	return p.encode(salt, argon2.IDKey([]byte(password), salt, p.time, p.memory, p.threads, keyLength)), nil
+	return p.encode(salt, argon2.IDKey([]byte(password), salt, p.Time, p.Memory, p.Threads, keyLength)), nil
 }
 
 // encode ghi theo dạng PHC. Tham số nằm trong chuỗi, nên đổi tham số không làm hỏng mật khẩu cũ.
-func (p params) encode(salt, key []byte) string {
-	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, p.memory, p.time, p.threads,
+func (p HashParams) encode(salt, key []byte) string {
+	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, p.Memory, p.Time, p.Threads,
 		base64.RawStdEncoding.EncodeToString(salt), base64.RawStdEncoding.EncodeToString(key))
 }
 
@@ -124,15 +131,15 @@ func verify(encoded, password string) (bool, error) {
 	if len(parts) != 6 || parts[0] != "" || parts[1] != "argon2id" || parts[2] != fmt.Sprintf("v=%d", argon2.Version) {
 		return false, errBadHash
 	}
-	var p params
-	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.memory, &p.time, &p.threads); err != nil {
+	var p HashParams
+	if _, err := fmt.Sscanf(parts[3], "m=%d,t=%d,p=%d", &p.Memory, &p.Time, &p.Threads); err != nil {
 		return false, errBadHash
 	}
 	salt, saltErr := base64.RawStdEncoding.DecodeString(parts[4])
 	key, keyErr := base64.RawStdEncoding.DecodeString(parts[5])
-	if saltErr != nil || keyErr != nil || p.memory == 0 || p.time == 0 || p.threads == 0 || len(key) != keyLength {
+	if saltErr != nil || keyErr != nil || p.Memory == 0 || p.Time == 0 || p.Threads == 0 || len(key) != keyLength {
 		return false, errBadHash
 	}
-	got := argon2.IDKey([]byte(password), salt, p.time, p.memory, p.threads, keyLength)
+	got := argon2.IDKey([]byte(password), salt, p.Time, p.Memory, p.Threads, keyLength)
 	return subtle.ConstantTimeCompare(got, key) == 1, nil
 }

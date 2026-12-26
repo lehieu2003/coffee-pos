@@ -34,8 +34,11 @@ func TestHashLimitFollowsCPU(t *testing.T) {
 	if got, want := cap(passwords.slots), hashLimit(runtime.GOMAXPROCS(0)); got != want {
 		t.Errorf("server cho %d lần băm cùng lúc, cần %d", got, want)
 	}
-	if NewService(nil).hasher != passwords {
-		t.Error("Service phải dùng chung giới hạn băm của cả tiến trình")
+	if passwords.wait != 5*time.Second {
+		t.Errorf("chờ băm %v, cần 5 giây", passwords.wait)
+	}
+	if DefaultHasher() != passwords {
+		t.Error("server phải dùng chung giới hạn băm của cả tiến trình")
 	}
 }
 
@@ -49,8 +52,8 @@ func TestLoginsInProgressLimitedPerIP(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			pool := dbtest.New(t)
-			s := NewService(pool)
-			s.ips.wait = 50 * time.Millisecond
+			s := newService(pool)
+			s.ips.wait = 0 // hết chỗ là bị chặn ngay, không phụ thuộc đồng hồ
 			// Giữ chỗ băm duy nhất, để các yêu cầu đang chạy không xong được.
 			s.hasher = newHasher(1, time.Minute)
 			release, err := s.hasher.acquire(t.Context())
@@ -92,7 +95,7 @@ func TestLoginsInProgressLimitedPerIP(t *testing.T) {
 
 func TestDefaultIPLimits(t *testing.T) {
 	t.Parallel()
-	l := NewService(nil).ips
+	l := newService(nil).ips
 	if l.perKey != 2 || l.wait != time.Second || l.maxKeys <= 0 {
 		t.Errorf("giới hạn mặc định sai: %d yêu cầu, chờ %v, %d IP", l.perKey, l.wait, l.maxKeys)
 	}
@@ -133,6 +136,34 @@ func TestIPLimiterForgetsIdleIPs(t *testing.T) {
 	}
 }
 
+// Hết hạn đúng lúc còn chỗ trống thì vẫn được nhận. Lặp lại vì select chọn ngẫu nhiên khi cả hai cùng sẵn sàng.
+func TestFreeSlotWinsOverExpiredWait(t *testing.T) {
+	t.Parallel()
+	expired, cancel := context.WithCancel(t.Context())
+	cancel()
+	keys := newKeyedLimiter[string](1, 0)
+	ips := newIPLimiter(1, 1, 0)
+	hashes := newHasher(1, 0)
+	for name, acquire := range map[string]func() (func(), error){
+		"keyedLimiter": func() (func(), error) { return keys.acquire(expired, "a") },
+		"ipLimiter":    func() (func(), error) { return ips.acquire(t.Context(), ip) },
+		"hasher":       func() (func(), error) { return hashes.acquire(t.Context()) },
+	} {
+		refused := 0
+		for range 200 {
+			release, err := acquire()
+			if err != nil {
+				refused++
+				continue
+			}
+			release()
+		}
+		if refused != 0 {
+			t.Errorf("%s: từ chối %d/200 lần dù còn chỗ", name, refused)
+		}
+	}
+}
+
 func TestFailuresLimitedPerIP(t *testing.T) {
 	t.Parallel()
 	for name, tt := range map[string]struct{ stored, same, other string }{
@@ -143,7 +174,7 @@ func TestFailuresLimitedPerIP(t *testing.T) {
 			t.Parallel()
 			pool := dbtest.New(t)
 			addUser(t, pool, "lan")
-			s := NewService(pool)
+			s := newService(pool)
 			same := netip.MustParseAddr(tt.same)
 			insert := func(n int, age string) {
 				exec(t, pool, `INSERT INTO login_attempts (kind, username, ip, cleared, created_at)
@@ -172,7 +203,7 @@ func TestConcurrentFailuresLimitedPerIP(t *testing.T) {
 	pool := dbtest.New(t)
 	exec(t, pool, `INSERT INTO login_attempts (kind, username, ip)
 		SELECT 'login', 'cu' || i, $1 FROM generate_series(1, 97) i`, ip)
-	services := []*Service{NewService(pool), NewService(pool)}
+	services := []*Service{newService(pool), newService(pool)}
 	for _, s := range services {
 		s.ips.perKey, s.ips.wait = 10, time.Minute
 	}
@@ -189,7 +220,7 @@ func TestSuccessClearsEarlierFailures(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	addUser(t, pool, "lan")
-	s := NewService(pool)
+	s := newService(pool)
 	other := netip.MustParseAddr("192.0.2.2")
 	fail := func(username string, from netip.Addr, times int) {
 		t.Helper()
@@ -244,7 +275,7 @@ func TestAccountChangedDuringOperation(t *testing.T) {
 				t.Parallel()
 				pool := dbtest.New(t)
 				id := addUser(t, pool, "lan")
-				s := NewService(pool)
+				s := newService(pool)
 				login, err := s.Login(t.Context(), "lan", password, ip)
 				if err != nil {
 					t.Fatal(err)
@@ -302,13 +333,13 @@ func TestPasswordUnicodeForms(t *testing.T) {
 		t.Fatal("mật khẩu thử phải có dấu")
 	}
 	pool := dbtest.New(t)
-	if err := CreateManager(t.Context(), pool, "nfd", "Lan", nfd); err != nil {
+	if err := createManager(t.Context(), pool, newHasher(1, time.Minute), "nfd", "Lan", nfd); err != nil {
 		t.Fatal(err)
 	}
-	if err := CreateManager(t.Context(), pool, "nfc", "Lan", nfc); err != nil {
+	if err := createManager(t.Context(), pool, newHasher(1, time.Minute), "nfc", "Lan", nfc); err != nil {
 		t.Fatal(err)
 	}
-	s := NewService(pool)
+	s := newService(pool)
 	for _, username := range []string{"nfd", "nfc"} {
 		for _, input := range []string{nfc, nfd} {
 			if _, err := s.Login(t.Context(), username, input, ip); err != nil {
@@ -318,7 +349,7 @@ func TestPasswordUnicodeForms(t *testing.T) {
 	}
 
 	// 5 chữ, nhưng dạng NFD có 10 ký tự.
-	if err := CreateManager(t.Context(), pool, "ngan", "Lan", norm.NFD.String("ééééé")); err == nil {
+	if err := createManager(t.Context(), pool, newHasher(1, time.Minute), "ngan", "Lan", norm.NFD.String("ééééé")); err == nil {
 		t.Error("độ dài phải tính sau khi chuẩn hóa")
 	}
 }
