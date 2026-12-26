@@ -121,11 +121,12 @@ func problems(tt *ui.Tester) []string {
 	}
 	for i, a := range apart {
 		for _, b := range apart[i+1:] {
+			// Chỉ so phần đang thấy: nút bị vùng cuộn che thì không bấm nhầm được.
 			// Lớp nổi nằm đè lên nội dung bên dưới; nút trong ô nhập thuộc về ô đó.
 			if layer(a.ID) != layer(b.ID) || inside(a.ID, b.ID) || inside(b.ID, a.ID) {
 				continue
 			}
-			if gap, ok := gapBetween(a.UnclippedBounds, b.UnclippedBounds); ok && gap < minGap-0.01 {
+			if gap, ok := gapBetween(a.Bounds, b.Bounds); ok && gap < minGap-0.01 {
 				out = append(out, fmt.Sprintf("%q và %q cách nhau %v, cần ít nhất %d", a.Name, b.Name, gap, minGap))
 			}
 		}

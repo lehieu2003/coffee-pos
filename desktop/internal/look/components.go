@@ -109,11 +109,12 @@ func (t Tone) colors() s.Attr {
 	}
 }
 
-// Status là nhãn trạng thái trong bảng và form, như "Hết hàng". Nó thấp và không có viền để không giống nút.
+// Status là nhãn trạng thái trong bảng và form, như "Hết hàng". Nó thấp và không có viền để không giống nút. Thiếu chỗ
+// thì chữ xuống dòng.
 func Status[V s.StringValue](tone Tone, text V) ui.Element {
 	// Nằm trong một hàng để nhãn không bị kéo dài trong cột hoặc dồn lên trên trong ô của bảng.
 	return ui.Row().Style(s.Align(s.Center)).Children(func() {
-		ui.Text(text).Style(s.FontSize(14), s.FontWeight(s.Medium), s.NoWrap(true), s.NoShrink(true),
+		ui.Text(text).Style(s.FontSize(14), s.FontWeight(s.Medium), s.MinWidth(0),
 			s.Padding(Space4, Space8), s.Radius(Radius), tone.colors())
 	})
 }
@@ -187,9 +188,16 @@ func Detail(title string, onClose, body, footer func()) ui.Element {
 }
 
 // Field là một ô có nhãn ở trên và lỗi ngay dưới. control dựng ô và trả về phần tử nhận lỗi.
+// Ô nhận focus thì cả nhãn và lỗi được cuộn vào chỗ nhìn thấy.
 // Dùng thay ui.Field, vì ui.Field cố định chữ báo lỗi ở cỡ 12.
 func Field(label string, failure *ui.Signal[string], control func() ui.Element) ui.Element {
-	return ui.Column().Style(s.Width(s.Fill), s.Gap(Space8)).Children(func() {
+	field := ui.Column()
+	ui.Watch(field.FocusWithin, func(on, _ bool) {
+		if on {
+			field.ScrollIntoView(ui.ScrollIntoViewOptions{})
+		}
+	})
+	return field.Style(s.Width(s.Fill), s.Gap(Space8)).Children(func() {
 		var el ui.Element
 		ui.Field(label, func() { el = control() }).Style(Body, s.Width(s.Fill))
 		message := ui.Text(failure).Style(s.FontSize(14), s.TextColor(s.Palette.Danger)).

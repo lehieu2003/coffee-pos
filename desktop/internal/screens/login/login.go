@@ -14,6 +14,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 // checkEvery là khoảng cách giữa hai lần kiểm tra kết nối.
@@ -144,6 +145,9 @@ func form(o Options, title, username string, typing *ui.Signal[bool]) {
 		}).Style(look.Body)
 		if username != "" {
 			// App cũ không đăng nhập lại được, nên đây là lối ra duy nhất khỏi hộp thoại.
+			if unsaved.Pending(c) {
+				ui.Text("Đăng xuất sẽ bỏ nội dung chưa lưu.").Style(look.Body)
+			}
 			look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
 				backend.RunContext(context.Background(), c, func(ctx context.Context) (bool, error) {
 					return true, o.Session.Logout(ctx)

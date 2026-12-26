@@ -125,3 +125,18 @@ func TestFindsCrowdedControls(t *testing.T) {
 		t.Errorf("hai nút của hai hàng sát nhau phải bị báo một lần: %q", p)
 	}
 }
+
+// Nút cuộn khuất dưới chân form không bấm nhầm được, nên không bị coi là sát nút ở chân.
+func TestIgnoresCoveredControls(t *testing.T) {
+	tt := open(t, func() {
+		ui.ScrollView().Style(s.Width(200), s.Height(130)).Children(func() {
+			for range 4 {
+				ui.Button("Bỏ").Style(look.Control, s.Margin(0, 0, look.Space8), s.NoShrink(true))
+			}
+		})
+		ui.Button("Lưu").Style(look.Control, s.Margin(look.Space8, 0, 0))
+	})
+	if p := problems(tt); len(p) != 0 {
+		t.Errorf("%q", p)
+	}
+}

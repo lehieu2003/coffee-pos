@@ -227,3 +227,21 @@ func TestSelectScrollsLongList(t *testing.T) {
 		t.Errorf("đã chọn %d", selected.Peek())
 	}
 }
+
+func TestSwitch(t *testing.T) {
+	on, changed := ui.NewSignal(false), 0
+	tt := uitest.New(t, func() {
+		ui.Row().Style(s.Padding(24)).Children(func() {
+			look.Switch(on, "Hết hàng: Bạc xỉu").OnChange(func() { changed++ })
+		})
+	})
+	uitest.Click(t, tt, "Hết hàng: Bạc xỉu")
+	if a, ok := tt.AccessByRole(ui.RoleSwitch, "Hết hàng: Bạc xỉu"); !ok || !a.Checked || !on.Peek() {
+		t.Errorf("bấm mà không bật: %+v", a)
+	}
+	tt.Key(0, ui.KeySpace)
+	tt.KeyUp(0, ui.KeySpace)
+	if on.Peek() || changed != 2 {
+		t.Errorf("phím cách: bật = %v, đổi %d lần", on.Peek(), changed)
+	}
+}

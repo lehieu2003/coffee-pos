@@ -13,6 +13,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
 // Screen là một mục ở thanh bên. Permission rỗng thì ai cũng thấy. Icon lấy từ package icon.
@@ -46,6 +47,9 @@ var roleNames = map[client.Role]string{
 func View(session *backend.Session, screens []Screen) func() {
 	return func() {
 		session.Attach(ui.Current())
+		unsaved.Host(session)
+		// Lời báo nằm ở trên, vì mép dưới có nút "Lưu" của khung chi tiết và "Thử lại" của danh sách.
+		ui.ToastViewport(func(v ui.Element) { v.Style(s.AlignSelf(s.Center), s.Margin(look.Space16, 0, 0)) })
 		allowed := ui.NewMemoFunc(func() []string {
 			var ids []string
 			for _, screen := range screens {
@@ -100,8 +104,13 @@ func View(session *backend.Session, screens []Screen) func() {
 
 // navItem là một mục ở thanh bên. Không dùng ui.SidebarItem vì nó cố định biểu tượng ở 16 và cắt tên dài.
 func navItem(screen Screen, current *ui.Signal[string]) {
+	c := ui.Current()
 	selected := func() bool { return current.Get() == screen.ID }
-	el := ui.ButtonBase().Label(screen.Title).OnClick(func() { current.Set(screen.ID) }).
+	el := ui.ButtonBase().Label(screen.Title).OnClick(func() {
+		if current.Peek() != screen.ID {
+			unsaved.Ask(c, func() { current.Set(screen.ID) })
+		}
+	}).
 		Style(item, s.When(selected, picked))
 	ui.Effect(func() {
 		if selected() {
@@ -148,8 +157,10 @@ func account(session *backend.Session) {
 		ui.Text(staff(func(v *client.Staff) string { return roles(v.Roles) })).Style(look.Small)
 	})
 	look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
-		// Lỗi được bỏ qua: máy này đã đăng xuất, kể cả khi không báo được cho server.
-		backend.Run(c, func(ctx context.Context) (bool, error) { return true, session.Logout(ctx) }, func(bool, error) {})
+		unsaved.Ask(c, func() {
+			// Lỗi được bỏ qua: máy này đã đăng xuất, kể cả khi không báo được cho server.
+			backend.Run(c, func(ctx context.Context) (bool, error) { return true, session.Logout(ctx) }, func(bool, error) {})
+		})
 	}})
 }
 
