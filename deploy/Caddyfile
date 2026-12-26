@@ -12,6 +12,9 @@
 		-Server
 		X-Content-Type-Options nosniff
 	}
+	# Trình duyệt chỉ dùng HTTPS trong một năm. Không gồm tên miền con, vì chúng có thể thuộc dịch vụ khác.
+	@https protocol https
+	header @https Strict-Transport-Security max-age=31536000
 	# Caddy bỏ X-Forwarded-For do client gửi và ghi IP thật.
 	reverse_proxy server:8080 {
 		# Giữ yêu cầu lại trong lúc server đổi image.

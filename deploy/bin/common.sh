@@ -4,22 +4,56 @@
 # COFFEE_ENV    tên môi trường, như staging
 # COFFEE_ROOT   mặc định /opt/coffee-pos; trạng thái của môi trường nằm ở $COFFEE_ROOT/$COFFEE_ENV
 
-# Phạm vi ký tự trong regex không phụ thuộc ngôn ngữ của máy.
+# Phạm vi ký tự trong regex và thứ tự sắp xếp không phụ thuộc ngôn ngữ của máy.
 export LC_ALL=C
 umask 077
+
+# SSH rớt thì ghi ra màn hình bị lỗi. Lỗi đó không được làm dừng script giữa chừng.
+trap '' PIPE
 
 deploy_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck disable=SC2034 # backup.sh và deploy_test.sh dùng.
 rclone_image=rclone/rclone:1.76.1@sha256:62dae32d3bf7a5d665b6bdb184ae8a154f94a4ef3481de0172d9f25768166134
 
-# Không để script dừng giữa chừng khi SSH mất kết nối.
+# log là file ghi chi tiết; start_log đặt lại. log_echo=true thì chi tiết cũng hiện ra màn hình.
+log=/dev/null
+log_echo=false
+
 say() { printf '%s\n' "$*" 2>/dev/null || true; }
 die() {
   local code=$1
   shift
   # Thứ tự này gửi thông báo đến stderr, còn lỗi của chính printf thì bỏ qua.
   printf 'Lỗi: %s\n' "$*" >&2 2>/dev/null || true
+  write_log "Lỗi: $*"
   exit "$code"
+}
+
+# Đầy ổ đĩa thì mất log, nhưng script vẫn chạy tiếp.
+write_log() { { printf '%s\n' "$*" >>"$log"; } 2>/dev/null || true; }
+
+step() {
+  say "$1"
+  write_log "== $(date -u +%Y-%m-%dT%H:%M:%SZ) $1"
+}
+
+# logged <lệnh...>: chuyển đầu ra vào log và giữ nguyên mã thoát của lệnh. Lệnh ghi vào pipe chứ không ghi thẳng
+# vào file, nên không bao giờ gặp lỗi đầy ổ đĩa.
+logged() {
+  { "$@" 2>&1 </dev/null; } | {
+    while IFS= read -r line || [ -n "$line" ]; do
+      write_log "$line"
+      if [ "$log_echo" = true ]; then say "$line"; fi
+    done
+  }
+}
+
+# start_log <tên>: ghi vào <tên>.log, giữ một file cũ khi quá 1 MiB. Gọi khi đang giữ khóa.
+start_log() {
+  log=$state/$1.log
+  if [ "$(wc -c 2>/dev/null <"$log" || echo 0)" -gt 1048576 ]; then
+    mv -f "$log" "$log.1" 2>/dev/null || true
+  fi
 }
 
 # setting <tên>: đọc một biến trong file môi trường mà không chạy nội dung của file.
@@ -30,17 +64,23 @@ load_env() {
   local name=${COFFEE_ENV:-} pattern='^[a-z][a-z0-9-]{0,30}$'
   [[ $name =~ $pattern ]] || die 2 "COFFEE_ENV phải là tên môi trường, như staging"
   state=${COFFEE_ROOT:-/opt/coffee-pos}/$name
+  project=coffee-pos-$name
   [ -r "$state/env" ] || die 2 "không đọc được $state/env"
+  if [ -n "$(find -L "$state/env" -perm -004)" ]; then
+    die 2 "mọi người dùng trên máy đọc được file bí mật; hãy chạy: chmod 600 $state/env"
+  fi
   [ -n "$(setting POSTGRES_PASSWORD)" ] || die 2 "thiếu POSTGRES_PASSWORD"
   [ -n "$(setting SITE_ADDRESS)" ] || die 2 "thiếu SITE_ADDRESS"
 }
 
 # Đặt target và recipient.
 load_backup_config() {
-  local s3='^s3://[a-z0-9][a-z0-9.-]+(/[A-Za-z0-9._/-]+)?$' key='^age1[a-z0-9]+$' name
+  local s3='^s3://[a-z0-9][a-z0-9.-]+(/[A-Za-z0-9._/-]+)?$' name
   recipient=$(setting BACKUP_AGE_RECIPIENT)
-  [[ $recipient =~ $key ]] || die 2 "BACKUP_AGE_RECIPIENT phải là khóa công khai age1..."
   command -v age >/dev/null || die 2 "chưa cài age"
+  # Mã hóa thử, vì bản age trên máy có thể không dùng được loại khóa mà age-keygen mới hơn tạo ra.
+  [[ $recipient == age1* ]] && age -r "$recipient" <<<thử >/dev/null 2>&1 ||
+    die 2 "BACKUP_AGE_RECIPIENT phải là khóa công khai age1... mà age trên máy này dùng được"
 
   target=$(setting BACKUP_TARGET)
   if [ -z "$target" ]; then
@@ -86,8 +126,34 @@ current_image() { if [ -f "$state/current" ]; then cat "$state/current"; fi; }
 compose() {
   local use=${image:-$(current_image)}
   # Lệnh không đụng đến server vẫn cần một tên image để đọc được compose.yaml.
-  SERVER_IMAGE=${use:-none} docker compose --project-name "coffee-pos-$COFFEE_ENV" \
+  SERVER_IMAGE=${use:-none} docker compose --project-name "$project" \
     --env-file "$state/env" --file "$deploy_dir/compose.yaml" "$@"
+}
+
+# containers <service> [tham số của docker ps...]
+containers() {
+  local service=$1
+  shift
+  docker ps -q --filter "label=com.docker.compose.project=$project" \
+    --filter "label=com.docker.compose.service=$service" "$@"
+}
+
+postgres_running() { [ -n "$(containers postgres --filter status=running)" ]; }
+
+# PostgreSQL không đọc được dữ liệu của phiên bản lớn khác, nên phải biết trước khi thay container.
+check_postgres_version() {
+  local volume=${project}_postgres-data postgres found
+  docker volume inspect "$volume" >/dev/null 2>&1 || return 0
+  postgres=$(compose config --images postgres) || die 2 "không đọc được compose.yaml"
+  # In phiên bản của image, rồi các phiên bản có trong volume.
+  # shellcheck disable=SC2016 # Biến của shell trong container.
+  found=$(docker run --rm --network none --entrypoint sh -v "$volume:/data:ro" "$postgres" \
+    -c 'echo $PG_MAJOR $(cat /data/*/docker/PG_VERSION 2>/dev/null)' 2>/dev/null) ||
+    die 1 "không kiểm tra được phiên bản PostgreSQL; chưa đổi gì"
+  case " ${found#* } " in
+    " $found " | *" ${found%% *} "*) ;;
+    *) die 2 "database là PostgreSQL ${found#* } nhưng compose.yaml dùng PostgreSQL ${found%% *}; xem mục nâng cấp PostgreSQL trong runbook" ;;
+  esac
 }
 
 # sql <database> <câu lệnh>
@@ -112,8 +178,27 @@ check_dump() {
 # Chờ /readyz của server trong mạng nội bộ. Image của server không có shell, nên gọi từ Caddy.
 wait_ready() {
   local deadline=$((SECONDS + ${READY_TIMEOUT:-60}))
-  until compose exec -T caddy wget -q -T 2 -O /dev/null http://server:8080/readyz </dev/null 2>/dev/null; do
+  until compose exec -T caddy wget -q -T 2 -O /dev/null http://server:8080/readyz </dev/null >/dev/null 2>&1; do
     [ "$SECONDS" -lt "$deadline" ] || return 1
     sleep 1
   done
+}
+
+# Xóa container server không chạy mà lượt bị kill để lại, kể cả của lệnh migrate. Compose không tự tạo lại
+# server khi còn container đang thay dở.
+remove_leftovers() {
+  local id
+  for id in $(containers server -a --filter status=created --filter status=exited --filter status=dead); do
+    logged docker rm -f "$id" || true
+  done
+}
+
+# Chạy server bằng $image hoặc bản hiện tại. Chỉ thành công khi đúng image đó đang phục vụ.
+start_server() {
+  local id
+  remove_leftovers
+  logged compose up -d --no-deps server || return 1
+  wait_ready || return 1
+  id=$(containers server --filter label=com.docker.compose.oneoff=False) || return 1
+  [ "$(docker inspect -f '{{.Config.Image}}' "$id" 2>/dev/null)" = "${image:-$(current_image)}" ]
 }

@@ -2,11 +2,15 @@
 # Sao lưu database của môi trường COFFEE_ENV: pg_dump, kiểm tra, mã hóa bằng age, gửi đến BACKUP_TARGET.
 # Cách dùng: COFFEE_ENV=staging backup.sh
 #
-# Bản quá 30 ngày chỉ bị xóa sau khi bản mới đã nằm ở đích.
+# Sau khi bản mới đã nằm ở đích, bản quá 30 ngày bị xóa, nhưng luôn giữ ít nhất 7 bản mới nhất.
+# Kết quả cũng ghi vào $COFFEE_ROOT/$COFFEE_ENV/backup.log.
 # Mã thoát: 0 đã có bản mới ở đích, 1 thất bại, 2 cấu hình sai.
 set -euo pipefail
 # shellcheck source=deploy/bin/common.sh
 . "$(dirname "$0")/common.sh"
+
+keep_days=30
+keep_count=7
 
 # rclone <tham số...>: thư mục tạm là /backup, đích là remote "target".
 # Bí mật truyền qua môi trường, không nằm trên dòng lệnh.
@@ -25,14 +29,25 @@ rclone() (
     "$rclone_image" --config "" --log-level ERROR --contimeout 15s "$@" </dev/null
 )
 
-upload_s3() {
-  local size
-  rclone copyto "/backup/$name" "$remote/$name" || return 1
-  size=$(rclone lsf --format s "$remote/$name") || return 1
-  [ "$size" = "$(wc -c <"$work/$name" | tr -d ' ')" ]
+# In tên các bản sao lưu của đúng môi trường này ở đích, cũ trước. File khác không bao giờ được đụng đến.
+list_backups() {
+  local names status=0
+  if [ -n "$remote" ]; then
+    names=$(rclone lsf --files-only "$remote") || status=$?
+    # 3 nghĩa là thư mục chưa có.
+    [ "$status" = 0 ] || [ "$status" = 3 ] || return 1
+  elif [ -d "$target" ]; then
+    names=$(cd "$target" && find . -maxdepth 1 -type f) || return 1
+  fi
+  sed -nE "s#^(\./)?(coffee-pos-$COFFEE_ENV-[0-9]{8}T[0-9]{6}Z(-empty)?\.dump\.age)\$#\2#p" <<<"${names:-}" | sort
 }
 
-upload_directory() {
+upload() {
+  if [ -n "$remote" ]; then
+    rclone copyto "/backup/$name" "$remote/$name" || return 1
+    [ "$(rclone lsf --format s "$remote/$name")" = "$(wc -c <"$work/$name" | tr -d ' ')" ]
+    return
+  fi
   mkdir -p "$target" || return 1
   if cp "$work/$name" "$target/$name.partial" && cmp -s "$work/$name" "$target/$name.partial" &&
     mv "$target/$name.partial" "$target/$name"; then
@@ -42,12 +57,43 @@ upload_directory() {
   return 1
 }
 
+# Xóa bản quá hạn, trừ các bản mới nhất. Tuổi tính theo giờ trong tên file.
+delete_expired() {
+  local cutoff prefix=coffee-pos-$COFFEE_ENV- old
+  # GNU, rồi BSD.
+  cutoff=$(date -u -d "$keep_days days ago" +%Y%m%dT%H%M%SZ 2>/dev/null ||
+    date -u -v "-${keep_days}d" +%Y%m%dT%H%M%SZ) || return 1
+  list_backups >"$work/all" || return 1
+  awk -v keep="$keep_count" -v cutoff="$cutoff" -v at="$((${#prefix} + 1))" '
+    { names[NR] = $0 }
+    END { for (i = 1; i <= NR - keep; i++) if (substr(names[i], at, 16) < cutoff) print names[i] }
+  ' "$work/all" >"$work/expired" || return 1
+  [ -s "$work/expired" ] || return 0
+  if [ -n "$remote" ]; then
+    rclone delete --files-from-raw /backup/expired "$remote"
+  else
+    while IFS= read -r old; do rm -f "${target:?}/${old:?}" || return 1; done <"$work/expired"
+  fi
+}
+
+# Nhân viên không bao giờ bị xóa, nên database không có nhân viên nào là database mới hoặc đã mất dữ liệu.
+count_staff() {
+  local table
+  table=$(sql coffee "SELECT to_regclass('public.users') IS NOT NULL") || return 1
+  if [ "$table" = t ]; then sql coffee "SELECT count(*) FROM users"; else echo 0; fi
+}
+
 main() {
-  local digits='[0-9][0-9][0-9][0-9]' name old remote=''
+  local name staff suffix='' existing remote=''
   [ $# = 0 ] || die 2 "backup.sh không nhận tham số"
   load_env
   load_backup_config
   take_lock
+  start_log backup
+  if [[ $target == s3://* ]]; then
+    remote=target:${target#s3://}
+    remote=${remote%/}
+  fi
 
   make_work_dir
   trap 'rm -rf "${work:?}"' EXIT
@@ -56,26 +102,25 @@ main() {
   compose exec -T postgres pg_dump -U coffee -Fc coffee >"$work/plain.dump" </dev/null || die 1 "pg_dump thất bại"
   check_dump "$work/plain.dump" || die 1 "bản sao lưu hỏng hoặc không có bảng nào"
 
-  name=coffee-pos-$COFFEE_ENV-$(date -u +%Y%m%dT%H%M%SZ).dump.age
+  # Database mất dữ liệu mà vẫn sao lưu đều thì các bản trống sẽ dần thay hết bản tốt.
+  staff=$(count_staff) || die 1 "không đọc được database"
+  if [ "$staff" = 0 ]; then
+    suffix=-empty
+    existing=$(list_backups) || die 1 "không đọc được danh sách bản sao lưu ở $target"
+    if grep -qv -e '-empty\.dump\.age$' <<<"${existing:--empty.dump.age}"; then
+      die 1 "database không có nhân viên nào, nhưng ở $target có bản sao lưu có dữ liệu. Khôi phục bằng restore.sh; nếu đây là hệ thống mới thì dùng BACKUP_TARGET khác"
+    fi
+  fi
+
+  name=coffee-pos-$COFFEE_ENV-$(date -u +%Y%m%dT%H%M%SZ)$suffix.dump.age
   age -r "$recipient" -o "$work/$name" "$work/plain.dump" || die 1 "mã hóa thất bại"
   rm -f "${work:?}/plain.dump"
   [ "$(head -c 21 "$work/$name")" = age-encryption.org/v1 ] || die 1 "file mã hóa không hợp lệ"
 
-  # Chỉ khớp bản sao lưu của đúng môi trường này.
-  old="coffee-pos-$COFFEE_ENV-${digits}${digits}T${digits}[0-9][0-9]Z.dump.age"
-  if [[ $target == s3://* ]]; then
-    remote=target:${target#s3://}
-    remote=${remote%/}
-    upload_s3 || die 1 "không gửi được bản sao lưu lên $target; giữ nguyên các bản cũ"
-    # Khóa S3 có thể không được phép xóa; khi đó bucket phải tự xóa bản cũ.
-    rclone delete --max-depth 1 --use-server-modtime --min-age 30d --include "/$old" "$remote" ||
-      say "Cảnh báo: không xóa được bản quá 30 ngày."
-  else
-    upload_directory || die 1 "không ghi được bản sao lưu vào $target; giữ nguyên các bản cũ"
-    find "$target" -maxdepth 1 -type f -name "$old" -mtime +30 -exec rm -f {} + ||
-      say "Cảnh báo: không xóa được bản quá 30 ngày."
-  fi
-  say "Đã sao lưu: $target/$name"
+  upload || die 1 "không gửi được bản sao lưu đến $target; giữ nguyên các bản cũ"
+  # Khóa S3 có thể không được phép xóa; khi đó bucket phải tự xóa bản cũ.
+  delete_expired || step "Cảnh báo: không xóa được bản quá $keep_days ngày"
+  step "Đã sao lưu: $target/$name"
 }
 
 main "$@"

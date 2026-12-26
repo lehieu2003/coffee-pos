@@ -1,59 +1,73 @@
 #!/usr/bin/env bash
-# Test deploy.sh, backup.sh và restore.sh trên Docker cục bộ. Cần Docker và Go (hoặc age có sẵn).
+# Test deploy.sh, backup.sh và restore.sh trên Docker cục bộ. Cần Docker và Go.
 #
-#   TEST_SERVER=fake   server giả chỉ có /healthz, /readyz, /v1/meta (mặc định); migrate vẫn là lệnh thật
-#   TEST_SERVER=real   coffee-server thật
-#   deploy_test.sh deploy s3   chỉ chạy các phần đó, trong args, deploy, backup, s3
+#   TEST_SERVER=real   coffee-server thật (mặc định). Bản lỗi có chủ đích luôn là server giả.
+#   TEST_SERVER=fake   server giả cho cả bản tốt; migrate vẫn là lệnh thật
+#   deploy_test.sh deploy s3   chỉ chạy các phần đó, trong danh sách parts bên dưới
 #
 # Các phần chạy song song, mỗi phần một project Compose và cổng ngẫu nhiên trên 127.0.0.1.
-# Mọi container, volume, image và file tạm do test tạo được dọn khi kết thúc.
+# Mọi container, volume, image và file tạm do test tạo được dọn khi kết thúc hoặc bị ngắt.
 set -euo pipefail
 
-TEST_SERVER=${TEST_SERVER:-fake}
+TEST_SERVER=${TEST_SERVER:-real}
 case $TEST_SERVER in fake | real) ;; *) echo "TEST_SERVER phải là fake hoặc real" >&2; exit 2 ;; esac
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 bin=$root/deploy/bin
 run=t$$
 registry_image=registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
-# shellcheck disable=SC2016 # sed đọc nguyên văn.
-rclone_image=$(sed -n 's/^rclone_image=//p' "$bin/common.sh" 2>/dev/null || true)
-parts=${*:-args deploy backup s3}
+rclone_image=$(sed -n 's/^rclone_image=//p' "$bin/common.sh")
+postgres_image=$(sed -n 's/^    image: \(postgres:.*\)/\1/p' "$root/deploy/compose.yaml")
+parts=${*:-args deploy disk recover backup restore s3}
 
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
 export COFFEE_ROOT=$tmp/opt LOCK_TIMEOUT=60
 unset COFFEE_ENV COFFEE_LOCK_HELD SERVER_IMAGE SERVER_IMAGE_REPO
+jobs_started=''
+
+# sweep <project>: xóa mọi thứ của một project; lỗi khi còn sót.
+sweep() {
+  local label=label=com.docker.compose.project=$1 ids left=0
+  ids=$(docker ps -aq --filter "$label")
+  # shellcheck disable=SC2086 # Danh sách ID.
+  [ -z "$ids" ] || { left=1; docker rm -fv $ids >/dev/null 2>&1 || true; }
+  ids=$(docker volume ls -q --filter "$label")
+  # shellcheck disable=SC2086
+  [ -z "$ids" ] || { left=1; docker volume rm -f $ids >/dev/null 2>&1 || true; }
+  ids=$(docker network ls -q --filter "$label")
+  # shellcheck disable=SC2086
+  [ -z "$ids" ] || { left=1; docker network rm $ids >/dev/null 2>&1 || true; }
+  return "$left"
+}
 
 cleanup() {
-  local status=$? part ids
-  trap '' INT TERM
-  # shellcheck disable=SC2046 # Danh sách PID.
-  kill $(jobs -p) 2>/dev/null || true
+  local status=$? part pid ref i
+  trap '' INT TERM HUP
+  # deploy.sh bỏ qua TERM, nên phải kill -9 cả nhóm tiến trình của từng phần trước khi dọn.
+  for pid in $jobs_started; do kill -9 -- "-$pid" 2>/dev/null || true; done
   wait 2>/dev/null || true
+  docker rm -fv "coffee-pos-$run-registry" "coffee-pos-$run-s3-store" "coffee-pos-$run-host" >/dev/null 2>&1 || true
   for part in $parts; do
-    ids=$(docker ps -aq --filter "label=com.docker.compose.project=coffee-pos-$run-$part")
-    # shellcheck disable=SC2086 # Danh sách ID.
-    [ -z "$ids" ] || docker rm -fv $ids >/dev/null 2>&1 || true
-    ids=$(docker volume ls -q --filter "label=com.docker.compose.project=coffee-pos-$run-$part")
-    # shellcheck disable=SC2086
-    [ -z "$ids" ] || docker volume rm -f $ids >/dev/null 2>&1 || true
-    ids=$(docker network ls -q --filter "label=com.docker.compose.project=coffee-pos-$run-$part")
-    # shellcheck disable=SC2086
-    [ -z "$ids" ] || docker network rm $ids >/dev/null 2>&1 || true
+    # Docker có thể đang làm nốt yêu cầu cuối của tiến trình vừa bị kill.
+    for ((i = 0; i < 10; i++)); do
+      if sweep "coffee-pos-$run-$part"; then break; fi
+      sleep 0.5
+    done
   done
-  docker rm -fv "coffee-pos-$run-registry" "coffee-pos-$run-s3-store" >/dev/null 2>&1 || true
   if [ -n "${repo:-}" ]; then
-    ids=$(docker image ls -q --filter "reference=$repo" | sort -u)
-    # shellcheck disable=SC2086
-    [ -z "$ids" ] || docker image rm -f $ids >/dev/null 2>&1 || true
+    # Xóa theo tên, không theo ID: lượt test khác có thể có image cùng nội dung.
+    docker image ls --digests --filter "reference=$repo" --format '{{.Repository}}:{{.Tag}} {{.Repository}}@{{.Digest}}' |
+      tr ' ' '\n' | grep -v '<none>' | sort -u | while read -r ref; do
+      docker image rm "$ref" >/dev/null 2>&1 || true
+    done
   fi
-  rm -rf "$tmp"
+  rm -rf "${tmp:?}"
   exit "$status"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'exit 143' TERM HUP
 
 # --- Công cụ kiểm tra. Mỗi phần chạy trong subshell riêng, có biến failed và thư mục work riêng.
 
@@ -82,24 +96,40 @@ same() {
   if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: có [$2], cần [$3]"; fi
 }
 
-# write_env <đích sao lưu>
-write_env() {
-  mkdir -p "$state"
-  cat >"$state/env" <<ENV
+# says <tên> <chữ>: đầu ra của lệnh expect gần nhất có chữ này.
+says() {
+  if grep -qF -- "$2" "$work/out"; then ok "$1"; else bad "$1: không thấy [$2]"; sed 's/^/        /' "$work/out"; fi
+}
+
+# env_file <đích sao lưu> [địa chỉ]
+env_file() {
+  cat <<ENV
 SERVER_IMAGE_REPO=$repo
-SITE_ADDRESS=:80
-HTTP_PORT=127.0.0.1:
-HTTPS_PORT=127.0.0.1:
+SITE_ADDRESS=${2:-:80}
+BIND_ADDRESS=127.0.0.1
+HTTP_PORT=0
+HTTPS_PORT=0
 POSTGRES_PASSWORD=test-only
 BACKUP_AGE_RECIPIENT=$recipient
 BACKUP_TARGET=$1
 ENV
 }
 
-container() {
-  docker ps -q --filter "label=com.docker.compose.project=coffee-pos-$COFFEE_ENV" \
-    --filter "label=com.docker.compose.service=$1"
+write_env() {
+  mkdir -p "$state"
+  env_file "$@" >"$state/env"
+  chmod 600 "$state/env"
 }
+
+# container <service> [tham số của docker ps...]
+container() {
+  local service=$1
+  shift
+  docker ps -q --filter "label=com.docker.compose.project=coffee-pos-$COFFEE_ENV" \
+    --filter "label=com.docker.compose.service=$service" "$@"
+}
+
+running_image() { docker inspect -f '{{.Config.Image}}' "$(container server)" 2>/dev/null; }
 
 sql() { docker exec -i "$(container postgres)" psql -XqtA -v ON_ERROR_STOP=1 -U coffee -d "${2:-coffee}" -c "$1"; }
 
@@ -114,18 +144,34 @@ seed() {
       SELECT c.id, 'Món ' || n, 'mon ' || n FROM categories c, generate_series(1, 5) n;"
 }
 
+port() { docker port "$(container caddy)" "$1/tcp" | sed -n '1s/.*://p'; }
 get() {
   local path=$1
   shift
-  curl -fsS -m 5 "$@" "http://$(docker port "$(container caddy)" 80/tcp | head -1)$path"
+  curl -fsS -m 5 "$@" "http://127.0.0.1:$(port 80)$path"
 }
 version() { get /v1/meta | sed -n 's/.*"version":"\([^"]*\)".*/\1/p'; }
-backups() { find "$1" -name '*.dump.age' | wc -l | tr -d ' '; }
+backups() { find "$1" -name "coffee-pos-$COFFEE_ENV-*.dump.age" | wc -l | tr -d ' '; }
 
-old_backup() {
+# old_backups <thư mục> <số lượng>: các bản từ năm 2020.
+old_backups() {
+  local i name
   mkdir -p "$1"
-  echo cũ >"$1/coffee-pos-$COFFEE_ENV-20200101T000000Z.dump.age"
-  touch -t 202001010000 "$1/coffee-pos-$COFFEE_ENV-20200101T000000Z.dump.age"
+  for ((i = 1; i <= $2; i++)); do
+    name=$1/coffee-pos-$COFFEE_ENV-$(printf '202001%02d' "$i")T000000Z.dump.age
+    echo cũ >"$name"
+    touch -t "$(printf '202001%02d0000' "$i")" "$name"
+  done
+}
+
+# until_true <số giây> <lệnh...>
+until_true() {
+  local deadline=$((SECONDS + $1))
+  shift
+  until "$@" 2>/dev/null; do
+    [ "$SECONDS" -lt "$deadline" ] || return 1
+    sleep 0.05
+  done
 }
 
 # --- Các phần
@@ -138,7 +184,7 @@ part_args() {
   printf '#!/bin/sh\ntouch "%s"\nexit 1\n' "$work/docker-called" >"$work/stub/docker"
   chmod +x "$work/stub/docker"
   export PATH=$work/stub:$PATH
-  cd "$work"
+  cd "$work" || return
   before=$(find "$state" | sort)
 
   while IFS='|' read -r name value; do
@@ -171,34 +217,52 @@ CASES
   expect 2 "từ chối COFFEE_ENV có đường dẫn" env COFFEE_ENV=../x "$bin/deploy.sh" "$repo@sha256:$hex"
   expect 2 "từ chối môi trường chưa cấu hình" env COFFEE_ENV=missing "$bin/deploy.sh" "$repo@sha256:$hex"
   # Như command= trong authorized_keys, sshd chạy lệnh qua shell của người dùng.
+  # shellcheck disable=SC2016 # Chuỗi tấn công, không được mở rộng.
   expect 2 "khóa SSH giới hạn lệnh không chạy được lệnh khác" \
     env SSH_ORIGINAL_COMMAND='$(touch pwned); touch pwned' sh -c "'$bin/deploy.sh' \"\$SSH_ORIGINAL_COMMAND\""
-
-  same "không chạy docker" "$([ -e "$work/docker-called" ] && echo có || echo không)" không
   same "không chạy lệnh chèn vào" "$([ -e "$work/pwned" ] && echo có || echo không)" không
   same "không đổi file" "$(find "$state" | sort)" "$before"
 
+  # Cấu hình sai cũng phải dừng trước khi chạy docker.
   mkdir -p "$COFFEE_ROOT/production"
   sed '/^BACKUP_TARGET=/d' "$state/env" >"$COFFEE_ROOT/production/env"
-  expect lỗi "production thiếu đích sao lưu" env COFFEE_ENV=production "$bin/backup.sh"
-  same "lỗi nêu tên biến" "$(grep -c BACKUP_TARGET "$work/out")" 1
+  chmod 600 "$COFFEE_ROOT/production/env"
+  expect 2 "production thiếu đích thì không sao lưu" env COFFEE_ENV=production "$bin/backup.sh"
+  says "lỗi nêu tên biến" BACKUP_TARGET
   expect 2 "production thiếu đích thì không triển khai" \
     env COFFEE_ENV=production "$bin/deploy.sh" "$repo@sha256:$hex"
-  same "chưa chạy docker" "$([ -e "$work/docker-called" ] && echo có || echo không)" không
+
+  # age trong apt không mã hóa được cho khóa hậu lượng tử mà age-keygen mới tạo.
+  for value in age1pq1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq age1sai ''; do
+    sed -i.bak "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=$value/" "$state/env"
+    expect 2 "deploy.sh từ chối khóa [$value]" "$bin/deploy.sh" "$repo@sha256:$hex"
+    expect 2 "backup.sh từ chối khóa [$value]" "$bin/backup.sh"
+    says "lỗi nêu tên biến" BACKUP_AGE_RECIPIENT
+  done
+
+  write_env "$work/target"
+  chmod 644 "$state/env"
+  expect 2 "từ chối file env ai cũng đọc được" "$bin/deploy.sh" "$repo@sha256:$hex"
+  says "chỉ lệnh cần chạy" "chmod 600 $state/env"
+  expect 2 "backup.sh cũng từ chối" "$bin/backup.sh"
+  same "không chạy docker" "$([ -e "$work/docker-called" ] && echo có || echo không)" không
 }
 
 part_deploy() {
-  local id holder missing caddy_ip
+  local id holder missing caddy_ip big
   write_env "$work/target"
 
   expect 1 "lần đầu lỗi, chưa có bản trước" env READY_TIMEOUT=2 "$bin/deploy.sh" "$broken"
-  same "không để lại bản lỗi" "$(container server)$(cat "$state/current" 2>/dev/null)" ""
+  same "không để lại bản lỗi" "$(container server -a)$(cat "$state/current" 2>/dev/null)" ""
 
   expect 0 "triển khai lần đầu" "$bin/deploy.sh" "$v1"
   same "bản 1 phục vụ" "$(version)" 1.0.0
   same "current là bản 1" "$(cat "$state/current")" "$v1"
   same "chỉ Caddy mở cổng" "$(docker ps --filter "label=com.docker.compose.project=coffee-pos-$COFFEE_ENV" \
     --format '{{.Label "com.docker.compose.service"}} {{.Ports}}' | sed -n 's/^\([a-z]*\) .*->.*/\1/p')" caddy
+  same "mặc định chỉ nghe IPv4" "$(SERVER_IMAGE=x SITE_ADDRESS=x POSTGRES_PASSWORD=x \
+    docker compose -f "$root/deploy/compose.yaml" config --format json |
+    tr -d ' \n' | grep -o '"host_ip":"[^"]*"' | xargs)" "host_ip:0.0.0.0 host_ip:0.0.0.0"
   same "server không chạy bằng root" "$(docker inspect -f '{{.Config.User}}' "$(container server)")" 65532
   same "mọi container có giới hạn CPU và RAM" "$(docker inspect -f '{{if and .HostConfig.Memory .HostConfig.NanoCpus}}ok{{end}}' \
     "$(container server)" "$(container postgres)" "$(container caddy)" | xargs)" "ok ok ok"
@@ -207,15 +271,25 @@ part_deploy() {
   same "server tin địa chỉ của Caddy" \
     "$(grep -Eq '^(10|172\.(1[6-9]|2[0-9]|3[01])|192\.168)\.' <<<"$caddy_ip" && echo có || echo "$caddy_ip")" có
   if [ "$TEST_SERVER" = fake ]; then
-    same "Caddy bỏ X-Forwarded-For do client gửi" \
-      "$(get /forwarded-for -H 'X-Forwarded-For: 203.0.113.9' | grep -Ec '^\[[0-9a-f.:]+\]$')" 1
-    same "địa chỉ giả không đến server" "$(get /forwarded-for -H 'X-Forwarded-For: 203.0.113.9' | grep -c 203.0.113.9)" 0
+    get /forwarded-for -H 'X-Forwarded-For: 203.0.113.9' >"$work/ip"
+  else
+    curl -s -m 10 -o /dev/null -H 'Content-Type: application/json' -H 'X-Forwarded-For: 203.0.113.9' \
+      -d '{"username":"khong-co","password":"sai-mat-khau"}' "http://127.0.0.1:$(port 80)/v1/auth/login"
+    sql "SELECT host(ip) FROM login_attempts" >"$work/ip"
   fi
+  same "server nhận được một địa chỉ" "$(grep -c '[0-9a-f]' "$work/ip")" 1
+  same "Caddy bỏ X-Forwarded-For do client gửi" "$(grep -c 203.0.113.9 "$work/ip")" 0
+  same "địa chỉ là của client, không phải của Caddy" "$(grep -cF "$caddy_ip" "$work/ip")" 0
+  same "không có HSTS trên HTTP" "$(get /healthz -D - | grep -ci strict-transport)" 0
   seed
 
+  big=$((3 * 1024 * 1024))
+  head -c "$big" /dev/zero >"$state/deploy.log"
   expect 0 "triển khai bản 2" "$bin/deploy.sh" "$v2"
+  same "log lớn được xoay vòng" "$([ "$(wc -c <"$state/deploy.log")" -lt "$big" ] && wc -c <"$state/deploy.log.1" | tr -d ' ')" "$big"
   same "bản 2 phục vụ" "$(version)" 2.0.0
   same "current là bản 2" "$(cat "$state/current")" "$v2"
+  same "previous là bản 1" "$(cat "$state/previous")" "$v1"
   same "dữ liệu còn nguyên" "$(counts)" "3 5"
   same "đã sao lưu trước khi migrate" "$([ "$(backups "$work/target")" -ge 1 ] && echo có)" có
 
@@ -239,7 +313,7 @@ part_deploy() {
     exec sleep 60
   ) &
   holder=$!
-  while [ ! -e "$work/held" ] && kill -0 "$holder" 2>/dev/null; do sleep 0.1; done
+  until_true 10 test -e "$work/held"
   expect 1 "đang có lượt khác" env LOCK_TIMEOUT=1 "$bin/deploy.sh" "$v1"
   kill "$holder" 2>/dev/null || true
   wait "$holder" 2>/dev/null || true
@@ -254,74 +328,212 @@ part_deploy() {
   expect 3 "bản trước cũng lỗi" env READY_TIMEOUT=2 "$bin/deploy.sh" "$broken"
 }
 
-part_backup() {
-  local target=$work/target file rows
-  write_env "$target"
+# Đầy ổ đĩa ở thư mục trạng thái. Script chạy trong container có tmpfs nhỏ, nên không cần root trên máy.
+part_disk() {
+  local host=coffee-pos-$run-host fill
+  docker run -d --name "$host" --tmpfs /state:size=8m -v /var/run/docker.sock:/var/run/docker.sock \
+    -v "$root/deploy:$root/deploy:ro" -e "COFFEE_ENV=$COFFEE_ENV" -e COFFEE_ROOT=/state \
+    "$repo:host" sleep 600 >/dev/null
+  on_host() { docker exec -i "$host" "$@"; }
+  host_deploy() { docker exec -e "READY_TIMEOUT=${2:-60}" "$host" "$bin/deploy.sh" "$1"; }
+  on_host mkdir "/state/$COFFEE_ENV"
+  env_file /state/target | on_host sh -c "umask 077; cat >/state/$COFFEE_ENV/env"
+
+  # during_switch <lệnh>: chạy lệnh trong thư mục trạng thái ngay khi bắt đầu đổi image.
+  during_switch() {
+    on_host timeout 90 sh -c "cd /state/$COFFEE_ENV; : >deploy.log
+      until grep -q 'Đổi sang bản mới' deploy.log; do sleep 0.02; done; $1" >/dev/null 2>&1 &
+  }
+  # Lấp đầy ổ đĩa. deploy.log vẫn có thể còn chỗ trống trong block cuối, nên có thêm cách lấp cả phần đó.
+  fill='cat /dev/zero >full'
+  current() { on_host cat "/state/$COFFEE_ENV/current"; }
+  free_disk() {
+    wait "$!" 2>/dev/null || true
+    same "ổ đĩa đã đầy" "$(on_host sh -c "cd /state/$COFFEE_ENV; echo x >probe" 2>/dev/null && echo chưa || echo đầy)" đầy
+    on_host sh -c "cd /state/$COFFEE_ENV; rm -f full probe; : >deploy.log"
+  }
+
+  expect 0 "chuẩn bị" host_deploy "$v1"
+
+  during_switch "$fill"
+  expect 1 "đầy đĩa, bản mới lỗi" host_deploy "$broken" 4
+  same "bản trước đang chạy" "$(running_image) $(version)" "$v1 1.0.0"
+  same "current đúng với bản đang chạy" "$(current)" "$v1"
+  free_disk
+
+  during_switch "$fill; cat /dev/zero >>deploy.log"
+  expect 1 "đầy cả phần trống cuối deploy.log, bản mới lỗi" host_deploy "$broken" 4
+  same "bản trước đang chạy" "$(running_image) $(version)" "$v1 1.0.0"
+  same "current đúng với bản đang chạy" "$(current)" "$v1"
+  free_disk
+
+  during_switch "$fill; cat /dev/zero >>deploy.log"
+  expect 0 "đầy đĩa, bản mới tốt" host_deploy "$v2"
+  same "bản mới đang chạy" "$(running_image) $(version)" "$v2 2.0.0"
+  same "current đúng với bản đang chạy" "$(current)" "$v2"
+  free_disk
+
+  during_switch "rm -f current.new"
+  expect 1 "bản mới tốt nhưng không lưu được trạng thái" host_deploy "$v1"
+  same "quay lại bản trước" "$(running_image) $(version)" "$v2 2.0.0"
+  same "current đúng với bản đang chạy" "$(current)" "$v2"
+
+  on_host sh -c "cd /state/$COFFEE_ENV; $fill; cat /dev/zero >>deploy.log" >/dev/null 2>&1
+  expect 1 "đĩa đầy từ trước thì không đổi image" host_deploy "$v1"
+  same "bản cũ đang chạy" "$(running_image) $(version)" "$v2 2.0.0"
+}
+
+# leftover <tên> <nhãn thêm> <image>: container ở trạng thái created như khi script bị kill -9 giữa chừng.
+leftover() {
+  docker inspect -f '{{range $k, $v := .Config.Labels}}{{$k}}={{$v}}{{println}}{{end}}' "$(container server)" |
+    grep '^com.docker.compose' | grep -v "^${2%%=*}=" >"$work/labels"
+  echo "$2" >>"$work/labels"
+  docker create --name "$1" --label-file "$work/labels" "$3" >/dev/null
+}
+
+# Trạng thái lạ khi bắt đầu: container sót, database trống, sai phiên bản PostgreSQL.
+part_recover() {
+  local project=coffee-pos-$COFFEE_ENV copy=$work/deploy before id
+  write_env "$work/target"
   expect 0 "chuẩn bị" "$bin/deploy.sh" "$v1"
   seed
 
-  old_backup "$target"
+  leftover "0123456789ab_$project-server-1" "com.docker.compose.replace=$project-server-1" "$v1"
+  leftover "$project-server-run-0123456789ab" com.docker.compose.oneoff=True "$v1"
+  docker rm -f "$(container server)" >/dev/null
+  expect 0 "triển khai lại khi có container sót" env READY_TIMEOUT=15 "$bin/deploy.sh" "$v1"
+  same "chỉ còn một container server" "$(container server -a | wc -l | tr -d ' ')" 1
+  same "server phục vụ" "$(version)" 1.0.0
+
+  cp -R "$root/deploy" "$copy"
+  id=$(container postgres)
+  sed -i.bak "s|^    image: postgres:.*|    image: $repo:pg99|" "$copy/compose.yaml"
+  expect 2 "từ chối khi phiên bản PostgreSQL khác volume" "$copy/bin/deploy.sh" "$v2"
+  says "nói rõ hai phiên bản" 99
+  expect 2 "restore.sh cũng từ chối" "$copy/bin/restore.sh" --confirm-overwrite "$state/env"
+  same "PostgreSQL không bị đụng đến" "$(container postgres)" "$id"
+  same "server vẫn phục vụ" "$(version)" 1.0.0
+
+  # Cấu hình PostgreSQL mới làm nó không chạy được: phải có bản sao lưu từ trước đó.
+  before=$(backups "$work/target")
+  sed -i.bak "s|^    image: .*:pg99|    image: $repo:pgbad|" "$copy/compose.yaml"
+  expect 3 "PostgreSQL không lên thì không báo là vẫn phục vụ" "$copy/bin/deploy.sh" "$v2"
+  same "đã sao lưu trước khi thay PostgreSQL" "$(backups "$work/target")" "$((before + 1))"
+
+  docker rm -f "$(container server -a)" "$(container postgres -a)" >/dev/null
+  docker volume rm "${project}_postgres-data" >/dev/null
+  expect 2 "có current mà database trống" "$bin/deploy.sh" "$v1"
+  says "hướng dẫn khôi phục" restore.sh
+  same "không tạo bảng" "$(sql "SELECT count(*) FROM pg_stat_user_tables")" 0
+  expect 0 "khôi phục rồi triển khai được" \
+    "$bin/restore.sh" --identity "$tmp/key" "$(find "$work/target" -name '*.dump.age' | sort | tail -n 1)"
+  same "dữ liệu trở lại" "$(counts) $(version)" "3 5 1.0.0"
+}
+
+part_backup() {
+  local target=$work/target file day i
+  write_env "$target"
+  expect 0 "chuẩn bị" "$bin/deploy.sh" "$v1"
+  expect 0 "sao lưu khi chưa có nhân viên nào" "$bin/backup.sh"
+  same "bản trống có tên riêng" "$(find "$target" -name '*Z-empty.dump.age' | wc -l | tr -d ' ')" 1
+  rm -f "${target:?}"/*-empty.dump.age
+  seed
+
+  old_backups "$target" 10
   echo khác >"$target/ghi-chu.txt"
-  touch -t 202001010000 "$target/ghi-chu.txt"
-  sed -i.bak "s/^BACKUP_AGE_RECIPIENT=.*/BACKUP_AGE_RECIPIENT=age1sai/" "$state/env"
-  expect lỗi "khóa công khai sai" "$bin/backup.sh"
-  sed -i.bak "/^BACKUP_AGE_RECIPIENT=/d" "$state/env"
-  expect lỗi "thiếu khóa công khai" "$bin/backup.sh"
+  echo khác >"$target/coffee-pos-$COFFEE_ENV-2-20200101T000000Z.dump.age"
+  echo khác >"$target/coffee-pos-$COFFEE_ENV-20200101T000000Z.dump.age.bak"
+  touch -t 202001010000 "$target/ghi-chu.txt" "$target/"*-2-2020* "$target/"*.bak
   write_env /dev/null/target
   expect lỗi "đích không ghi được" "$bin/backup.sh"
   write_env "$target"
-  same "lỗi thì giữ bản cũ" "$(backups "$target")" 1
+  same "lỗi thì giữ bản cũ" "$(backups "$target")" 11
 
   expect 0 "sao lưu" "$bin/backup.sh"
-  same "xóa bản quá 30 ngày, giữ bản mới" "$(backups "$target")" 1
-  file=$(find "$target" -name '*.dump.age')
-  same "giữ file không phải bản sao lưu" "$(cat "$target/ghi-chu.txt")" khác
+  file=$(find "$target" -name "coffee-pos-$COFFEE_ENV-*" -newer "$state/env" -name '*Z.dump.age')
+  # 7 bản gần nhất (1 mới, 6 cũ) và bản của môi trường có tên gần giống.
+  same "bản nào cũng quá hạn thì vẫn giữ 7 bản" "$(backups "$target")" 8
+  same "giữ các bản mới nhất" "$(find "$target" -name '*-20200105T*' | wc -l | tr -d ' ')" 1
+  same "xóa các bản cũ nhất" "$(find "$target" -name '*-20200104T*' | wc -l | tr -d ' ')" 0
+  same "giữ file không phải của mình" "$(cat "$target/ghi-chu.txt" "$target/"*-2-2020* "$target/"*.bak | xargs)" "khác khác khác"
   same "bản sao lưu đã mã hóa" "$(head -c 21 "$file")" age-encryption.org/v1
   same "giải mã ra bản pg_dump" "$(age -d -i "$tmp/key" "$file" | head -c 5)" PGDMP
   same "không còn file chưa mã hóa" "$(find "$state" -name '*.dump' | wc -l | tr -d ' ')" 0
 
-  expect lỗi "không ghi đè khi thiếu cờ" "$bin/restore.sh" --identity "$tmp/key" "$file"
+  day=$(date -u +%Y%m%d)
+  for ((i = 0; i < 8; i++)); do echo mới >"$target/coffee-pos-$COFFEE_ENV-${day}T00000${i}Z.dump.age"; done
+  expect 0 "sao lưu khi có hơn 7 bản còn hạn" "$bin/backup.sh"
+  same "giữ mọi bản còn hạn, xóa bản quá hạn" "$(backups "$target")" 11
+
+  sql "DELETE FROM products; DELETE FROM users"
+  expect 1 "database mất hết dữ liệu thì báo lỗi" "$bin/backup.sh"
+  says "nói rõ lý do" "không có nhân viên"
+  expect 1 "và không triển khai" "$bin/deploy.sh" "$v2"
+  sql "DROP DATABASE coffee WITH (FORCE)" postgres
+  sql "CREATE DATABASE coffee" postgres
+  expect 1 "database không có bảng" "$bin/backup.sh"
+  same "lỗi thì giữ mọi bản cũ" "$(backups "$target")" 11
+}
+
+part_restore() {
+  local target=$work/target file pid got kept
+  write_env "$target"
+  expect 0 "chuẩn bị" "$bin/deploy.sh" "$v1"
+  seed
+  expect 0 "sao lưu" "$bin/backup.sh"
+  file=$(find "$target" -name '*Z.dump.age')
+
+  expect 1 "không ghi đè khi thiếu cờ" "$bin/restore.sh" --identity "$tmp/key" "$file"
   same "dữ liệu còn nguyên" "$(counts)" "3 5"
 
-  sql "DELETE FROM products; UPDATE users SET active = false"
+  sql "DELETE FROM products"
   age -d -i "$tmp/key" "$file" >"$work/plain"
   head -c "$(($(wc -c <"$work/plain") - 200))" "$work/plain" >"$work/truncated"
-  expect lỗi "từ chối bản bị cắt cụt" "$bin/restore.sh" --confirm-overwrite "$work/truncated"
+  expect 1 "từ chối bản bị cắt cụt" "$bin/restore.sh" --confirm-overwrite "$work/truncated"
   : >"$work/empty"
-  expect lỗi "từ chối bản rỗng" "$bin/restore.sh" --confirm-overwrite "$work/empty"
+  expect 1 "từ chối bản rỗng" "$bin/restore.sh" --confirm-overwrite "$work/empty"
   same "bản hỏng không đụng dữ liệu" "$(counts)" "3 0"
 
   expect 0 "khôi phục có cờ, đọc từ stdin" "$bin/restore.sh" --confirm-overwrite - <"$work/plain"
-  same "số nhân viên và món khớp" "$(counts)" "3 5"
-  same "server phục vụ lại" "$(version)" 1.0.0
-  rows=$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'coffee_before_%'" postgres)
-  same "giữ lại database cũ" "$(sql "SELECT count(*) FROM products" "${rows:-coffee}")" 0
+  same "số nhân viên và món khớp" "$(counts) $(version)" "3 5 1.0.0"
+  kept=$(sql "SELECT datname FROM pg_database WHERE datname LIKE 'coffee_before_%'" postgres)
+  same "giữ lại database cũ" "$(sql "SELECT count(*) FROM products" "${kept:-coffee}")" 0
+
+  # SSH rớt ngay sau khi server dừng: mọi lần ghi ra màn hình sau đó đều lỗi.
+  sql "DELETE FROM products"
+  { "$bin/restore.sh" --confirm-overwrite "$work/plain" 2>&1; echo $? >"$work/code"; } | sed '/Stopped/q' >"$work/out"
+  until_true 90 test -s "$work/code"
+  says "đã ngắt sau khi server dừng" Stopped
+  same "rớt SSH: vẫn khôi phục xong" "$(cat "$work/code") $(counts) $(version)" "0 3 5 1.0.0"
+
+  # Có terminal thì rớt SSH còn gửi HUP.
+  sql "DELETE FROM products"
+  "$bin/restore.sh" --confirm-overwrite "$work/plain" >"$work/out" 2>&1 &
+  pid=$!
+  server_down() { [ -z "$(container server)" ]; }
+  until_true 60 server_down
+  kill -HUP "$pid"
+  kill -TERM "$pid"
+  got=0
+  wait "$pid" || got=$?
+  same "HUP và TERM: vẫn khôi phục xong" "$got $(counts) $(version)" "0 3 5 1.0.0"
+  same "không còn file chưa mã hóa" "$(find "$state" -name '*.dump' | wc -l | tr -d ' ')" 0
 
   # Mất hẳn database.
   docker stop "$(container server)" >/dev/null
   sql "DROP DATABASE coffee WITH (FORCE)" postgres
   expect 0 "khôi phục sau khi mất database" "$bin/restore.sh" --identity "$tmp/key" "$file"
-  same "số nhân viên và món khớp" "$(counts)" "3 5"
-  same "server phục vụ lại" "$(version)" 1.0.0
-
-  docker stop "$(container server)" >/dev/null
-  sql "DROP DATABASE coffee WITH (FORCE)" postgres
-  sql "CREATE DATABASE coffee" postgres
-  old_backup "$target"
-  expect lỗi "database rỗng" "$bin/backup.sh"
-  same "lỗi thì giữ mọi bản cũ" "$(backups "$target")" 2
+  same "số nhân viên và món khớp" "$(counts) $(version)" "3 5 1.0.0"
 }
 
-# Kho tương thích S3 cục bộ, không gọi dịch vụ ngoài.
+# Kho tương thích S3 cục bộ, không gọi dịch vụ ngoài. Phần này cũng dùng HTTPS, chứng chỉ do Caddy tự ký.
 part_s3() {
-  local store=$work/store ip
+  local store=$work/store ip https
   mkdir -p "$store/bucket"
   docker run -d --name "coffee-pos-$run-s3-store" -v "$store:/data" "$rclone_image" \
     serve s3 --addr :9000 --auth-key test-id,test-secret /data >/dev/null
-  ip=$(docker inspect -f '{{.NetworkSettings.IPAddress}}{{range .NetworkSettings.Networks}} {{.IPAddress}}{{end}}' \
-    "coffee-pos-$run-s3-store" 2>/dev/null || docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "coffee-pos-$run-s3-store")
-  ip=$(xargs <<<"$ip" | cut -d' ' -f1)
-  write_env s3://bucket/nightly
+  ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "coffee-pos-$run-s3-store")
+  write_env s3://bucket/nightly localhost
   cat >>"$state/env" <<ENV
 BACKUP_S3_ENDPOINT=http://$ip:9000
 BACKUP_S3_REGION=us-east-1
@@ -329,50 +541,55 @@ BACKUP_S3_ACCESS_KEY_ID=test-id
 BACKUP_S3_SECRET_ACCESS_KEY=sai
 ENV
   expect 0 "chuẩn bị" "$bin/deploy.sh" "$v1"
+  https=$(port 443)
+  same "HSTS một năm trên HTTPS, không gồm tên miền con" \
+    "$(curl -sk -m 5 -o /dev/null -D - --resolve "localhost:$https:127.0.0.1" "https://localhost:$https/healthz" |
+      tr -d '\r' | sed -n 's/^strict-transport-security: //Ip')" max-age=31536000
   seed
-  old_backup "$store/bucket/nightly"
-  expect lỗi "bí mật S3 sai" "$bin/backup.sh"
-  same "lỗi thì giữ bản cũ" "$(backups "$store/bucket")" 1
+
+  old_backups "$store/bucket/nightly" 10
+  echo khác >"$store/bucket/nightly/coffee-pos-$COFFEE_ENV-2-20200101T000000Z.dump.age"
+  expect 1 "bí mật S3 sai" "$bin/backup.sh"
+  same "lỗi thì giữ bản cũ" "$(backups "$store/bucket")" 11
   same "bí mật không hiện ra" "$(grep -c 'sai$' "$work/out")" 0
 
   sed -i.bak 's/^BACKUP_S3_SECRET_ACCESS_KEY=.*/BACKUP_S3_SECRET_ACCESS_KEY=test-secret/' "$state/env"
   expect 0 "sao lưu lên S3" "$bin/backup.sh"
-  same "xóa bản quá 30 ngày, giữ bản mới" "$(backups "$store/bucket")" 1
-  same "bản mới giải mã được" "$(find "$store/bucket" -name '*.dump.age' -exec age -d -i "$tmp/key" {} \; | head -c 5)" PGDMP
+  same "vẫn giữ 7 bản, và file của môi trường khác" "$(backups "$store/bucket")" 8
+  same "bản mới giải mã được" \
+    "$(find "$store/bucket" -name "*-$(date -u +%Y)*" -exec age -d -i "$tmp/key" {} \; | head -c 5)" PGDMP
+  sql "DELETE FROM products; DELETE FROM users"
+  expect 1 "database mất hết dữ liệu thì báo lỗi" "$bin/backup.sh"
 }
 
 # --- Chuẩn bị: registry cục bộ, vì digest chỉ có khi image đã được đẩy lên registry.
 
-[ -x "$bin/deploy.sh" ] || { echo "FAIL  chưa có $bin/deploy.sh" >&2; exit 1; }
-
 mkdir -p "$tmp/tools" "$COFFEE_ROOT"
-if ! command -v age >/dev/null || ! command -v age-keygen >/dev/null; then
-  GOBIN=$tmp/tools CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.3.1 filippo.io/age/cmd/age-keygen@v1.3.1
-  export PATH=$tmp/tools:$PATH
-fi
+# Luôn dùng cùng phiên bản với gói apt của Debian 13, vì bản mới hơn tạo loại khóa mà nó không đọc được.
+GOBIN=$tmp/tools CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.2.1 filippo.io/age/cmd/age-keygen@v1.2.1
+export PATH=$tmp/tools:$PATH
 age-keygen -o "$tmp/key" 2>/dev/null
 recipient=$(age-keygen -y "$tmp/key")
 
 docker run -d --name "coffee-pos-$run-registry" -p 127.0.0.1::5000 --tmpfs /var/lib/registry "$registry_image" >/dev/null
-repo=localhost:$(docker port "coffee-pos-$run-registry" 5000/tcp | head -1 | sed 's/.*://')/coffee-pos-server
-for ((i = 0; i < 50; i++)); do
-  if curl -fs -m 2 "http://${repo%/*}/v2/" >/dev/null; then break; fi
-  sleep 0.2
-done
+repo=localhost:$(docker port "coffee-pos-$run-registry" 5000/tcp | sed -n '1s/.*://p')/coffee-pos-server
+until_true 10 curl -fs -m 2 -o /dev/null "http://${repo%/*}/v2/"
 
 # push <tag>: in ra image@digest rồi xóa bản cục bộ, để deploy.sh phải tự tải.
 push() {
   local ref
   docker push -q "$repo:$1" >/dev/null
-  ref=$(docker inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$1" | grep "^$repo@" | head -1)
+  ref=$(docker inspect -f '{{range .RepoDigests}}{{println .}}{{end}}' "$repo:$1" | sed -n "\|^$repo@|{p;q;}")
   docker image rm "$repo:$1" >/dev/null
   echo "$ref"
 }
 build_real() { docker build -q -f "$root/server/Dockerfile" --build-arg "VERSION=$2" -t "$1" "$root" >/dev/null; }
-build_fake() {
-  local tag=$1
-  shift
-  docker build -q --build-arg "BASE=$repo:base" "$@" -t "$repo:$tag" "$root/deploy/test" >/dev/null
+# build_test <tag> <target trong deploy/test/Dockerfile> [tham số...]
+build_test() {
+  local tag=$1 target=$2
+  shift 2
+  docker build -q --target "$target" --build-arg "BASE=$repo:base" --build-arg "POSTGRES=$postgres_image" \
+    "$@" -t "$repo:$tag" "$root/deploy/test" >/dev/null
 }
 
 build_real "$repo:base" 1.0.0
@@ -381,17 +598,20 @@ if [ "$TEST_SERVER" = real ]; then
   build_real "$repo:v1" 1.0.0
   build_real "$repo:v2" 2.0.0
 else
-  build_fake v1 --build-arg FAKE_VERSION=1.0.0
-  build_fake v2 --build-arg FAKE_VERSION=2.0.0
+  build_test v1 server --build-arg FAKE_VERSION=1.0.0
+  build_test v2 server --build-arg FAKE_VERSION=2.0.0
 fi
-build_fake broken --build-arg FAKE_READYZ=fail
-build_fake bad-migrate --build-arg FAKE_MIGRATE=fail
+build_test broken server --build-arg FAKE_READYZ=fail
+build_test bad-migrate server --build-arg FAKE_MIGRATE=fail
+build_test host host
+build_test pg99 postgres --build-arg FAKE_MAJOR=99
+build_test pgbad postgres-broken
 v1=$(push v1) v2=$(push v2) broken=$(push broken) bad_migrate=$(push bad-migrate)
 
 # --- Chạy song song, in kết quả theo thứ tự.
 
-run_part() (
-  trap - EXIT INT TERM
+run_part() {
+  trap - EXIT INT TERM HUP
   # Lỗi ngoài expect không dừng phần này, nhưng luôn làm nó thất bại qua các bước sau.
   set +e
   failed=0
@@ -401,10 +621,16 @@ run_part() (
   mkdir -p "$work"
   "part_$1"
   echo "$failed" >"$work/result"
-)
+  echo "      $1: $SECONDS giây"
+}
 
-for part in $parts; do run_part "$part" >"$tmp/$part.log" 2>&1 & done
-# Không dùng "wait" theo từng PID, vì kết quả nằm trong file.
+# Mỗi phần có nhóm tiến trình riêng, để cleanup dừng được cả các tiến trình con.
+set -m
+for part in $parts; do
+  run_part "$part" >"$tmp/$part.log" 2>&1 </dev/null &
+  jobs_started="$jobs_started $!"
+done
+set +m
 wait
 status=0
 for part in $parts; do
