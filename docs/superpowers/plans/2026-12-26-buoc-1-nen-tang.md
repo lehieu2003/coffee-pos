@@ -292,12 +292,12 @@ Giá trị đã chốt:
 
 **Interfaces:**
 - Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen{ID, Title, Permission string; Icon *ui.SVG; View func()}`, các thành phần của `look`, `icon`, `uitest`.
-- Produces: `staff.View(api backend.API) func()`.
+- Produces: `staff.View(api backend.API, session *backend.Session) func()`. Màn cần phiên để biết tài khoản nào là của chính mình.
 
 - [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`; lưu xong thì tải lại danh sách trong cùng `call`. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`; lưu xong thì cập nhật bảng bằng kết quả server trả về, rồi tải lại danh sách bằng một `Run` khác: gộp vào cùng `call` thì tải lại lỗi sẽ bị báo thành lưu lỗi. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 
