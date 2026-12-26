@@ -79,7 +79,9 @@ build-desktop:
 	cd desktop && go build -trimpath -o build/ .
 
 # Kiểm tra image build được cho cả hai kiến trúc, không lưu image lại.
+# Có lệnh rỗng để make không dùng mẫu build-%.
 build-deploy: build-deploy-amd64 build-deploy-arm64
+	@:
 
 build-deploy-amd64 build-deploy-arm64:
 	docker buildx build --platform linux/$(@:build-deploy-%=%) --output type=cacheonly -f server/Dockerfile .

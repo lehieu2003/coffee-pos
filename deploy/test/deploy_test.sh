@@ -345,12 +345,13 @@ part_disk() {
       until grep -q 'Đổi sang bản mới' deploy.log; do sleep 0.02; done; $1" >/dev/null 2>&1 &
   }
   # Lấp đầy ổ đĩa. deploy.log vẫn có thể còn chỗ trống trong block cuối, nên có thêm cách lấp cả phần đó.
-  fill='cat /dev/zero >full'
+  fill='cat /dev/zero >full 2>/tmp/fill'
   current() { on_host cat "/state/$COFFEE_ENV/current"; }
   free_disk() {
     wait "$!" 2>/dev/null || true
-    same "ổ đĩa đã đầy" "$(on_host sh -c "cd /state/$COFFEE_ENV; echo x >probe" 2>/dev/null && echo chưa || echo đầy)" đầy
-    on_host sh -c "cd /state/$COFFEE_ENV; rm -f full probe; : >deploy.log"
+    # Không thử ghi lúc này: đổi tên file trạng thái có thể vừa giải phóng một block.
+    same "ổ đĩa đã đầy khi đổi image" "$(on_host grep -c "No space left" /tmp/fill)" 1
+    on_host sh -c "cd /state/$COFFEE_ENV; rm -f full /tmp/fill; : >deploy.log"
   }
 
   expect 0 "chuẩn bị" host_deploy "$v1"
