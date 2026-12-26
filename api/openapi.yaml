@@ -1,0 +1,1214 @@
+openapi: 3.0.3
+info:
+  title: Coffee POS API
+  version: 1.0.0
+  description: |
+    Nguồn chuẩn của API. Sửa file này rồi chạy `make generate`.
+
+    - Thời gian là UTC theo RFC 3339. Tiền là số nguyên VND.
+    - Mọi phản hồi 4xx và 5xx của API dùng schema `Error`. Proxy phía trước server có thể trả lỗi không phải JSON.
+    - App phải xử lý được trạng thái không khai báo ở từng operation, như 413 `payload_too_large`, 501 `not_implemented`
+      và 503 `unavailable`: đọc theo schema `Error` nếu được, không thì coi là lỗi chung.
+    - `x-permission` là quyền cần có. Operation có `bearerAuth` mà không có `x-permission` chỉ cần đăng nhập.
+    - Server cắt khoảng trắng ở hai đầu tên và tên đăng nhập trước khi kiểm tra, không cắt mật khẩu.
+      Độ dài tính theo ký tự Unicode, không theo byte.
+    - Tên trùng được so không phân biệt hoa thường, khoảng trắng thừa và dạng Unicode.
+    - Trường không có trong hợp đồng bị bỏ qua.
+    - Danh sách rỗng là `[]`, không phải `null`.
+servers:
+  - url: /
+security:
+  - bearerAuth: []
+tags:
+  - name: meta
+  - name: auth
+  - name: staff
+  - name: menu
+
+paths:
+  /v1/meta:
+    get:
+      operationId: getMeta
+      tags: [meta]
+      summary: Phiên bản server và phiên bản desktop tối thiểu
+      security: []
+      responses:
+        '200':
+          description: Thông tin server
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Meta'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Đăng nhập
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Đăng nhập thành công
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: "`invalid_credentials`: tên đăng nhập hoặc mật khẩu sai, hoặc tài khoản đã bị khóa. Không cho biết là trường hợp nào."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: "`too_many_attempts`: sai quá nhiều lần, thử lại sau."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Đăng xuất phiên hiện tại
+      responses:
+        '204':
+          description: Token không còn hiệu lực
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Nhân viên đang đăng nhập
+      responses:
+        '200':
+          description: Nhân viên đang đăng nhập
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Staff'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/me/password:
+    post:
+      operationId: changeMyPassword
+      tags: [auth]
+      summary: Đổi mật khẩu của mình
+      description: |
+        Phiên hiện tại được giữ, mọi phiên khác của nhân viên mất hiệu lực.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '204':
+          description: Đã đổi mật khẩu
+        '400':
+          description: "`invalid_request`, hoặc `invalid_credentials` với `field` là `current_password` khi mật khẩu hiện tại sai. Không dùng 401 để app không hiểu nhầm là hết phiên."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          description: "`too_many_attempts`: nhập sai mật khẩu hiện tại quá nhiều lần, thử lại sau."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/staff:
+    get:
+      operationId: listStaff
+      tags: [staff]
+      summary: Mọi nhân viên, kể cả đã khóa
+      description: |
+        Xếp theo `display_name`, rồi `username`.
+      x-permission: staff.manage
+      responses:
+        '200':
+          description: Danh sách nhân viên
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffList'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createStaff
+      tags: [staff]
+      summary: Thêm nhân viên
+      description: |
+        Nhân viên mới luôn đang hoạt động.
+      x-permission: staff.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffCreate'
+      responses:
+        '201':
+          description: Nhân viên vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Staff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`duplicate_name` với `field` là `username`: tên đăng nhập đã có, không phân biệt hoa thường."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/staff/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    patch:
+      operationId: updateStaff
+      tags: [staff]
+      summary: Sửa, khóa hoặc mở khóa nhân viên
+      description: |
+        Chỉ đổi trường được gửi. Khóa tài khoản làm mọi phiên của nhân viên mất hiệu lực ngay.
+      x-permission: staff.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffUpdate'
+      responses:
+        '200':
+          description: Nhân viên sau khi sửa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Staff'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`last_manager`: không thể khóa hoặc bỏ vai trò của quản lý đang hoạt động cuối cùng."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/staff/{id}/password:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: resetStaffPassword
+      tags: [staff]
+      summary: Đặt lại mật khẩu cho nhân viên
+      description: |
+        Mọi phiên của nhân viên đó mất hiệu lực.
+      x-permission: staff.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResetPasswordRequest'
+      responses:
+        '204':
+          description: Đã đặt lại mật khẩu
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/menu:
+    get:
+      operationId: getMenu
+      tags: [menu]
+      summary: Toàn bộ menu
+      description: |
+        Mặc định bỏ danh mục, món, size, nhóm và tùy chọn ngừng dùng, cùng món thuộc danh mục ngừng dùng.
+        Mọi ID được nhắc đến, như `category_id` và `modifier_group_ids`, đều có trong cùng phản hồi.
+        Danh mục, món, size và tùy chọn xếp theo `position` rồi `name`; `modifier_groups` xếp theo `name`.
+        `modifier_group_ids` của món giữ đúng thứ tự đã gửi khi lưu món.
+
+        Form sửa danh mục, món hoặc nhóm phải đọc bằng `include_inactive=true`. PUT thay toàn bộ nội dung,
+        nên form đọc từ menu mặc định sẽ làm mất liên kết với nhóm ngừng dùng.
+      x-permission: menu.read
+      parameters:
+        - name: include_inactive
+          in: query
+          description: Lấy cả mục ngừng dùng. Bị bỏ qua, không báo lỗi, khi người gọi không có `menu.manage`.
+          schema:
+            type: boolean
+            default: false
+      responses:
+        '200':
+          description: Menu
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Menu'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/categories:
+    post:
+      operationId: createCategory
+      tags: [menu]
+      summary: Thêm danh mục
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryCreate'
+      responses:
+        '201':
+          description: Danh mục vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`duplicate_name` với `field` là `name`: danh mục trùng tên, kể cả với danh mục ngừng dùng; khi đó `message` nói rõ danh mục kia đang ngừng dùng."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/categories/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    put:
+      operationId: updateCategory
+      tags: [menu]
+      summary: Sửa danh mục
+      description: |
+        Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryUpdate'
+      responses:
+        '200':
+          description: Danh mục sau khi sửa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`duplicate_name` như `createCategory`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/products:
+    post:
+      operationId: createProduct
+      tags: [menu]
+      summary: Thêm món cùng size và giá
+      description: |
+        - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
+        - `category_id` hoặc `modifier_group_ids` không tồn tại, hoặc `modifier_group_ids` có ID trùng, trả `invalid_request` ở trường đó.
+        - `modifier_group_ids` được lưu đúng thứ tự đã gửi.
+        - Phản hồi có cả size và nhóm ngừng dùng.
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductCreate'
+      responses:
+        '201':
+          description: Món vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`duplicate_name` với `field` là `name` khi danh mục đã có món cùng tên, kể cả món ngừng dùng (`message` nói rõ món kia đang ngừng dùng), hoặc `variants[i].name` khi hai size trong yêu cầu trùng tên."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/products/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    put:
+      operationId: updateProduct
+      tags: [menu]
+      summary: Sửa món cùng size và giá
+      description: |
+        Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`; nếu không, liên kết với nhóm ngừng dùng sẽ mất.
+
+        - Size đang có: gửi kèm `id`. Size mới: bỏ `id`.
+        - Size đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại size đã ngừng dùng.
+        - Size không kèm `id` nhưng trùng tên một size ngừng dùng của chính món này, kể cả size vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+        - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
+        - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
+        - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
+        - `sold_out` không đổi; dùng `setProductAvailability`.
+        - Phản hồi có cả size và nhóm ngừng dùng.
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductUpdate'
+      responses:
+        '200':
+          description: Món sau khi sửa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`duplicate_name` như `createProduct`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/products/{id}/availability:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    patch:
+      operationId: setProductAvailability
+      tags: [menu]
+      summary: Đánh dấu món hết hàng hoặc còn hàng
+      description: |
+        Không đổi `version`. Khi người gọi không có `menu.manage`, phản hồi lọc như `getMenu` mặc định:
+        bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
+      x-permission: menu.availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Availability'
+      responses:
+        '200':
+          description: Món sau khi đổi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/modifier-groups:
+    post:
+      operationId: createModifierGroup
+      tags: [menu]
+      summary: Thêm nhóm tùy chọn
+      description: |
+        Đường, đá và topping đều là nhóm.
+
+        - `min_select` lớn hơn `max_select` trả `invalid_request` với `field` là `min_select`.
+        - Nhóm đang dùng phải có số tùy chọn đang dùng không ít hơn `min_select`, nếu không cũng trả `invalid_request` với `field` là `min_select`.
+        - Phản hồi có cả tùy chọn ngừng dùng.
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModifierGroupCreate'
+      responses:
+        '201':
+          description: Nhóm vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModifierGroup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`duplicate_name` với `field` là `name` khi nhóm trùng tên, kể cả với nhóm ngừng dùng (`message` nói rõ nhóm kia đang ngừng dùng), hoặc `modifiers[i].name` khi hai tùy chọn trong yêu cầu trùng tên."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/modifier-groups/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    put:
+      operationId: updateModifierGroup
+      tags: [menu]
+      summary: Sửa nhóm tùy chọn
+      description: |
+        Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        Form sửa phải đọc bằng `getMenu` với `include_inactive=true`.
+
+        - Tùy chọn đang có: gửi kèm `id`. Tùy chọn mới: bỏ `id`.
+        - Tùy chọn đang có mà không được gửi thì chuyển `active = false`, giữ nguyên `id`. Vì vậy không cần gửi lại tùy chọn đã ngừng dùng.
+        - Tùy chọn không kèm `id` nhưng trùng tên một tùy chọn ngừng dùng của chính nhóm này, kể cả tùy chọn vừa bị bỏ trong yêu cầu này: server dùng lại dòng cũ, giữ `id` cũ, với dữ liệu mới.
+        - Tùy chọn kèm `id` đổi sang tên của một tùy chọn ngừng dùng không được gửi: trả `duplicate_name` với `field` là `modifiers[i].name`.
+        - `id` của tùy chọn thuộc nhóm khác hoặc không tồn tại trả `invalid_request` với `field` là `modifiers[i].id`.
+        - Kiểm tra `min_select` như khi thêm nhóm.
+        - `sold_out` không đổi; dùng `setModifierAvailability`.
+        - Phản hồi có cả tùy chọn ngừng dùng.
+      x-permission: menu.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ModifierGroupUpdate'
+      responses:
+        '200':
+          description: Nhóm sau khi sửa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModifierGroup'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`duplicate_name` như `createModifierGroup`. `version_conflict`:người khác đã sửa trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/modifiers/{id}/availability:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    patch:
+      operationId: setModifierAvailability
+      tags: [menu]
+      summary: Đánh dấu tùy chọn hết hàng hoặc còn hàng
+      description: |
+        Không đổi `version` của nhóm. Khi người gọi không có `menu.manage`, tùy chọn không có trong `getMenu` mặc định trả `not_found`.
+      x-permission: menu.availability
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Availability'
+      responses:
+        '200':
+          description: Tùy chọn sau khi đổi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Modifier'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Token nhận từ `login`.
+
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: "`invalid_request`: dữ liệu sai; `field` chỉ ra trường sai nếu xác định được."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: "`unauthenticated`: thiếu token, token sai, hết hạn, đã đăng xuất hoặc tài khoản đã bị khóa."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: "`forbidden`: đã đăng nhập nhưng không có quyền."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: "`not_found`: không có đối tượng với `id` này."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Internal:
+      description: "`internal`: lỗi server; chi tiết chỉ nằm trong log, tra bằng `request_id`."
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+
+  schemas:
+    ErrorCode:
+      type: string
+      description: Mã ổn định để app xử lý. Bản sau có thể thêm mã; app gặp mã lạ thì hiện `message`.
+      enum:
+        - invalid_request
+        - unauthenticated
+        - invalid_credentials
+        - too_many_attempts
+        - forbidden
+        - not_found
+        - duplicate_name
+        - version_conflict
+        - last_manager
+        - internal
+        - payload_too_large
+        - not_implemented
+        - unavailable
+    Error:
+      type: object
+      required: [code, message, request_id]
+      properties:
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+        message:
+          type: string
+          description: Thông báo tiếng Việt cho người dùng.
+        field:
+          type: string
+          description: Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
+        request_id:
+          type: string
+          description: Mã để tra log.
+    Role:
+      type: string
+      description: Thu ngân, pha chế, giao đồ, quản lý.
+      enum: [cashier, barista, server, manager]
+    Permission:
+      type: string
+      description: Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả. Bản sau có thể thêm quyền.
+      enum: [staff.manage, menu.manage, menu.availability, menu.read]
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 100
+    Username:
+      type: string
+      description: Không phân biệt hoa thường.
+      minLength: 2
+      maxLength: 50
+      pattern: '^[A-Za-z0-9._-]+$'
+    NewPassword:
+      type: string
+      format: password
+      writeOnly: true
+      x-go-type-skip-optional-pointer: true
+      minLength: 10
+      maxLength: 128
+    CurrentPassword:
+      type: string
+      description: Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
+      format: password
+      writeOnly: true
+      x-go-type-skip-optional-pointer: true
+      minLength: 1
+      maxLength: 128
+    Price:
+      type: integer
+      format: int64
+      description: Số tiền VND.
+      minimum: 0
+      maximum: 100000000
+    Position:
+      type: integer
+      format: int32
+      description: Thứ tự hiển thị, nhỏ đứng trước. Được phép trùng.
+      minimum: 0
+      maximum: 10000
+    SelectCount:
+      type: integer
+      format: int32
+      minimum: 0
+      maximum: 50
+    Meta:
+      type: object
+      required: [version, min_desktop_version]
+      properties:
+        version:
+          type: string
+          description: Phiên bản server.
+        min_desktop_version:
+          type: string
+          description: App desktop cũ hơn bản này phải cập nhật.
+          example: 0.1.0
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          description: Cắt khoảng trắng hai đầu và không phân biệt hoa thường, như `createStaff`. Chỉ giới hạn độ dài, để tên không tồn tại trả `invalid_credentials`.
+          minLength: 1
+          maxLength: 100
+        password:
+          $ref: '#/components/schemas/CurrentPassword'
+    LoginResult:
+      type: object
+      required: [token, expires_at, staff]
+      properties:
+        token:
+          type: string
+          description: Bí mật. Gửi lại trong header `Authorization`, không ghi vào log.
+        expires_at:
+          type: string
+          format: date-time
+        staff:
+          $ref: '#/components/schemas/Staff'
+    ChangePasswordRequest:
+      type: object
+      required: [current_password, new_password]
+      properties:
+        current_password:
+          $ref: '#/components/schemas/CurrentPassword'
+        new_password:
+          $ref: '#/components/schemas/NewPassword'
+    ResetPasswordRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          $ref: '#/components/schemas/NewPassword'
+    Staff:
+      type: object
+      required: [id, username, display_name, roles, permissions, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          $ref: '#/components/schemas/Username'
+        display_name:
+          $ref: '#/components/schemas/Name'
+        roles:
+          type: array
+          items:
+            $ref: '#/components/schemas/Role'
+        permissions:
+          type: array
+          readOnly: true
+          description: Suy ra từ `roles`.
+          items:
+            $ref: '#/components/schemas/Permission'
+        active:
+          type: boolean
+          description: '`false` là đã khóa.'
+    StaffList:
+      type: object
+      required: [staff]
+      properties:
+        staff:
+          type: array
+          items:
+            $ref: '#/components/schemas/Staff'
+    StaffCreate:
+      type: object
+      required: [username, display_name, roles, password]
+      properties:
+        username:
+          $ref: '#/components/schemas/Username'
+        display_name:
+          $ref: '#/components/schemas/Name'
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Role'
+        password:
+          $ref: '#/components/schemas/NewPassword'
+    StaffUpdate:
+      type: object
+      description: Gửi ít nhất một trường. `username` không đổi được; mật khẩu đổi qua `resetStaffPassword`.
+      minProperties: 1
+      properties:
+        display_name:
+          $ref: '#/components/schemas/Name'
+        roles:
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items:
+            $ref: '#/components/schemas/Role'
+        active:
+          type: boolean
+          description: '`false` để khóa, `true` để mở khóa.'
+    Menu:
+      type: object
+      required: [categories, products, modifier_groups]
+      properties:
+        categories:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+        products:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+        modifier_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/ModifierGroup'
+    Category:
+      type: object
+      required: [id, name, position, active, version]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/Name'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          description: Tăng sau mỗi lần sửa bằng PUT.
+    CategoryCreate:
+      type: object
+      required: [name, position, active]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    CategoryUpdate:
+      type: object
+      required: [name, position, active, version]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Giá trị `version` đã đọc trước khi sửa.
+    Product:
+      type: object
+      required: [id, category_id, name, description, position, active, sold_out, version, variants, modifier_group_ids]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        category_id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/Name'
+        description:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 500
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        sold_out:
+          type: boolean
+          readOnly: true
+          description: Tạm hết hàng. Chỉ đổi qua operation availability.
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          description: Tăng sau mỗi lần sửa bằng PUT.
+        variants:
+          type: array
+          items:
+            $ref: '#/components/schemas/Variant'
+        modifier_group_ids:
+          type: array
+          items:
+            {type: string, format: uuid}
+    ProductCreate:
+      type: object
+      required: [category_id, name, description, position, active, variants, modifier_group_ids]
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/Name'
+        description:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 500
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        variants:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: '#/components/schemas/VariantCreate'
+        modifier_group_ids:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            {type: string, format: uuid}
+    ProductUpdate:
+      type: object
+      required: [category_id, name, description, position, active, version, variants, modifier_group_ids]
+      properties:
+        category_id:
+          type: string
+          format: uuid
+        name:
+          $ref: '#/components/schemas/Name'
+        description:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 500
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Giá trị `version` đã đọc trước khi sửa.
+        variants:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Giới hạn tính trên số dòng gửi lên, không tính size ngừng dùng đã lưu.
+          items:
+            $ref: '#/components/schemas/VariantUpdate'
+        modifier_group_ids:
+          type: array
+          maxItems: 20
+          uniqueItems: true
+          items:
+            {type: string, format: uuid}
+    Variant:
+      type: object
+      description: Size của món.
+      required: [id, name, price, position, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    VariantCreate:
+      type: object
+      required: [name, price, position, active]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    VariantUpdate:
+      type: object
+      required: [name, price, position, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID của size đang có. Không gửi trường này khi thêm size mới.
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    ModifierGroup:
+      type: object
+      description: Khách chọn từ `min_select` đến `max_select` tùy chọn. Mức đường là nhóm có cả hai bằng 1.
+      required: [id, name, min_select, max_select, active, version, modifiers]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/Name'
+        min_select:
+          $ref: '#/components/schemas/SelectCount'
+        max_select:
+          $ref: '#/components/schemas/SelectCount'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          description: Tăng sau mỗi lần sửa bằng PUT.
+        modifiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Modifier'
+    ModifierGroupCreate:
+      type: object
+      required: [name, min_select, max_select, active, modifiers]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        min_select:
+          $ref: '#/components/schemas/SelectCount'
+        max_select:
+          $ref: '#/components/schemas/SelectCount'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        modifiers:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ModifierCreate'
+    ModifierGroupUpdate:
+      type: object
+      required: [name, min_select, max_select, active, version, modifiers]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        min_select:
+          $ref: '#/components/schemas/SelectCount'
+        max_select:
+          $ref: '#/components/schemas/SelectCount'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Giá trị `version` đã đọc trước khi sửa.
+        modifiers:
+          type: array
+          maxItems: 50
+          description: Giới hạn tính trên số dòng gửi lên, không tính tùy chọn ngừng dùng đã lưu.
+          items:
+            $ref: '#/components/schemas/ModifierUpdate'
+    Modifier:
+      type: object
+      required: [id, name, price, position, active, sold_out]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+        sold_out:
+          type: boolean
+          readOnly: true
+          description: Tạm hết hàng. Chỉ đổi qua operation availability.
+    ModifierCreate:
+      type: object
+      required: [name, price, position, active]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    ModifierUpdate:
+      type: object
+      required: [name, price, position, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: ID của tùy chọn đang có. Không gửi trường này khi thêm tùy chọn mới.
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+        position:
+          $ref: '#/components/schemas/Position'
+        active:
+          type: boolean
+          description: '`false` là ngừng dùng.'
+    Availability:
+      type: object
+      required: [sold_out]
+      properties:
+        sold_out:
+          type: boolean
+          description: '`true` là hết hàng.'

@@ -1,0 +1,12 @@
+package: httpapi
+output: internal/httpapi/api.gen.go
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  # GetSpec cho server đọc x-permission và danh sách operation.
+  embedded-spec: true
+compatibility:
+  # Trường readOnly bắt buộc vẫn là giá trị thường, không thành con trỏ.
+  disable-required-readonly-as-pointer: true
+  always-prefix-enum-values: true

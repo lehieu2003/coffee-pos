@@ -2,6 +2,8 @@ name: CI
 
 on:
   pull_request:
+    # Gắn hoặc gỡ nhãn api-breaking phải tạo lượt CI mới; "Re-run" vẫn dùng danh sách nhãn cũ.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
   push:
     branches: [main]
 
@@ -52,6 +54,26 @@ jobs:
           go-version-file: api/go.mod
           cache-dependency-path: api/go.*
       - run: make check MODULES=api
+
+  # Thay đổi phá vỡ hợp đồng API chỉ qua được khi PR có nhãn api-breaking.
+  api-breaking:
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Commit merge của PR và cha thứ nhất của nó, là nhánh đích.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: api/go.mod
+          cache-dependency-path: api/go.*
+      - run: make api-breaking BASE='HEAD^1'
+        env:
+          ALLOW_BREAKING: ${{ contains(github.event.pull_request.labels.*.name, 'api-breaking') }}
 
   server:
     needs: changes
@@ -111,7 +133,7 @@ jobs:
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, server, desktop, desktop-build]
+    needs: [changes, api, api-breaking, server, desktop, desktop-build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -15,16 +15,18 @@ export GOTOOLCHAIN := go$(shell awk '$$1 == "go" { print $$2 }' server/go.mod)
 export CGO_ENABLED := 0
 
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
+OASDIFF := github.com/oasdiff/oasdiff@v1.46.0
 VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/version.Version
 
-# Lệnh go báo lỗi với module chưa có file Go nào (api, cho đến khi có hợp đồng API).
+# Lệnh go báo lỗi với module chưa có file Go nào.
 has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 1; }; \
 	find $(1) -name '*.go' | grep -q . || { echo "$(1): chưa có file Go, bỏ qua"; exit 0; }
 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-changed-parts
+.PHONY: check lint test build generate generate-check test-changed-parts api-breaking
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -69,5 +71,36 @@ build-desktop:
 build-%:
 	@$(call has_go,$*); cd $* && go build ./...
 
+# Go client dùng chung.
+generate-api:
+	cd api && $(OAPI_CODEGEN) --config oapi-client.yaml openapi.yaml && go generate ./...
+
+generate-server:
+	cd server && $(OAPI_CODEGEN) --config oapi-server.yaml ../api/openapi.yaml && go generate ./...
+
 generate-%:
 	@$(call has_go,$*); cd $* && go generate ./...
+
+# Báo lỗi khi hợp đồng API có thay đổi phá vỡ so với một commit:
+#   make api-breaking BASE=origin/main
+# ALLOW_BREAKING=true vẫn in thay đổi nhưng cho qua.
+# Thêm giá trị enum vào phản hồi, như mã lỗi mới, chỉ là cảnh báo: app phải chịu được giá trị lạ.
+api-breaking: export BASE := $(BASE)
+api-breaking: export ALLOW_BREAKING := $(ALLOW_BREAKING)
+api-breaking:
+	@set -eu; \
+	git rev-parse --quiet --verify "$$BASE^{commit}" >/dev/null || { echo "BASE không phải commit: '$$BASE'" >&2; exit 2; }; \
+	if [ -z "$$(git ls-tree "$$BASE" -- api/openapi.yaml)" ]; then \
+		echo "$$BASE chưa có api/openapi.yaml, bỏ qua."; exit 0; \
+	fi; \
+	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+	git show "$$BASE:api/openapi.yaml" >"$$tmp/base.yaml"; \
+	echo "response-property-enum-value-added warn" >"$$tmp/levels.txt"; \
+	GOBIN="$$tmp" go install $(OASDIFF); \
+	status=0; \
+	"$$tmp/oasdiff" breaking --fail-on ERR --severity-levels "$$tmp/levels.txt" \
+		--allow-external-refs=false "$$tmp/base.yaml" api/openapi.yaml || status=$$?; \
+	if [ "$$status" = 1 ] && [ "$$ALLOW_BREAKING" = true ]; then \
+		echo "Có thay đổi phá vỡ, được cho qua."; exit 0; \
+	fi; \
+	exit "$$status"

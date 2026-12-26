@@ -112,7 +112,7 @@ Schema chính:
 - `Category`: `id`, `name`, `position`, `active`, `version`.
 - `Product`: `id`, `category_id`, `name`, `description`, `position`, `active`, `sold_out`, `version`, `variants[]` (`id`, `name`, `price`, `position`, `active`), `modifier_group_ids[]`.
 - `ModifierGroup`: `id`, `name`, `min_select`, `max_select`, `active`, `version`, `modifiers[]` (`id`, `name`, `price`, `position`, `active`, `sold_out`). Đường, đá và topping đều là nhóm; mức đường là nhóm có min = max = 1.
-- `Error`: `code`, `message`, `field?`, `request_id`. Mã: `invalid_request`, `unauthenticated`, `invalid_credentials`, `too_many_attempts`, `forbidden`, `not_found`, `duplicate_name`, `version_conflict`, `last_manager`, `internal`.
+- `Error`: `code`, `message`, `field?`, `request_id`. Mã: `invalid_request`, `unauthenticated`, `invalid_credentials`, `too_many_attempts`, `forbidden`, `not_found`, `duplicate_name`, `version_conflict`, `last_manager`, `internal`, `payload_too_large`, `not_implemented`, `unavailable`.
 - Giá: `int64`, 0 đến 100.000.000. Tên: 1–100 ký tự.
 
 - [ ] **Step 1: Viết test** `TestSpecIsValid` (kin-openapi `Validate`) và `TestOperations`: tập `operationId` đúng bằng bảng trên; mọi operation không công khai đều khai báo `bearerAuth` và phản hồi 401, 403.
@@ -136,7 +136,7 @@ Schema chính:
   - `dbtest.New(t *testing.T) *pgxpool.Pool`: một container cho cả package, mỗi test một database đã migrate, chạy song song được.
   - Lệnh `coffee-server migrate`.
 
-Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categories`, `products`, `product_variants`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `audit_logs`. ID là UUID, mặc định `uuidv7()`. `roles` có sẵn 4 vai trò. Ràng buộc: giá trong khoảng của Task 2; `0 <= min_select <= max_select`; `version` bắt đầu từ 1; `users.username` duy nhất ở dạng thường; `name_key` duy nhất trong danh mục (với món), trong nhóm (với tùy chọn), toàn bảng (với danh mục và nhóm). `audit_logs`: `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after` (jsonb), `reason`, `request_id`, `created_at`; trigger chặn `UPDATE` và `DELETE`.
+Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categories`, `products`, `product_variants`, `modifier_groups`, `modifiers`, `product_modifier_groups`, `audit_logs`. ID là UUID, mặc định `uuidv7()`. `roles` có sẵn 4 vai trò. Ràng buộc: giá trong khoảng của Task 2; `0 <= min_select <= max_select`; `version` bắt đầu từ 1; `users.username` duy nhất ở dạng thường; `name_key` duy nhất trong danh mục (với món), trong món (với size), trong nhóm (với tùy chọn), toàn bảng (với danh mục và nhóm). `product_modifier_groups` có `position` để giữ thứ tự nhóm của món. `audit_logs`: `actor_id`, `action`, `entity_type`, `entity_id`, `before`, `after` (jsonb), `reason`, `request_id`, `created_at`; trigger chặn `UPDATE` và `DELETE`.
 
 - [ ] **Step 1: Viết test** `TestMigrateFromEmpty` (chạy hai lần không lỗi, có 4 vai trò), `TestAuditIsAppendOnly` (`UPDATE` và `DELETE` đều lỗi), `TestNegativePriceRejected`, `TestInTxRollsBack` (hàm trả lỗi thì không có dòng nào), `TestLoadRequiresDatabaseURL`.
 - [ ] **Step 2: Chạy** `cd server && go test ./internal/db ./internal/config`, mong đợi FAIL.
@@ -163,7 +163,7 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
   - `httpapi.APIError{Status int; Code, Message, Field string}`: service trả lỗi này, middleware đổi sang JSON. Lỗi khác trả `internal`, chi tiết chỉ vào log.
   - Lệnh `coffee-server serve` và `coffee-server create-manager --username --display-name`, đọc mật khẩu từ stdin.
 
-Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần băm đồng thời. Mật khẩu 10–128 ký tự. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ. Quá 5 lần sai trong 15 phút theo cặp tên đăng nhập + IP thì trả 429. IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`.
+Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần băm đồng thời. Mật khẩu 10–128 ký tự. Token 32 byte ngẫu nhiên, database lưu SHA-256. Phiên 12 giờ. Quá 5 lần sai trong 15 phút theo cặp tên đăng nhập + IP thì trả 429. Đổi mật khẩu sai mật khẩu hiện tại quá 5 lần trong 15 phút cũng trả 429. IP chỉ lấy từ `X-Forwarded-For` khi kết nối đến từ `TRUSTED_PROXIES`.
 
 - [ ] **Step 1: Viết test:**
   - `TestLoginSuccess`: token gọi được `getMe`; database không chứa token gốc.
@@ -173,11 +173,13 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestInactiveStaffRejectedImmediately`: khóa tài khoản xong, token cũ trả 401.
   - `TestExpiredSession`, `TestLogoutRevokesToken`.
   - `TestChangePasswordRevokesOtherSessions`: phiên hiện tại còn, phiên khác mất.
-  - `TestEveryOperationEnforcesPermission`: duyệt mọi operation trong OpenAPI với từng vai trò, so với bảng quyền của Task 2; không có token thì 401, thiếu quyền thì 403.
+  - `TestChangePasswordThrottled`: sai mật khẩu hiện tại lần thứ 6 trả 429.
+  - `TestEveryOperationEnforcesPermission`: duyệt mọi operation trong OpenAPI với từng vai trò, so với bảng quyền của Task 2; không có token thì 401, thiếu quyền thì 403. So theo method và đường dẫn, vì `GetSpec()` viết hoa chữ đầu của `operationId`.
+  - `TestValidationUsesContract`: `PUT` món thiếu `variants[0].price` trả 400, `field = "variants[0].price"`; giá `35.5` và UUID sai trả 400 dạng JSON `Error`; tên chỉ có khoảng trắng bị từ chối; yêu cầu sai mà không có token vẫn trả 401; đường dẫn lạ (404) và sai method (405) trả JSON `Error`.
   - `TestSecretsNotLogged`: log không chứa mật khẩu hoặc token.
   - `TestReadyzFailsWithoutDatabase`: `/healthz` 200, `/readyz` 503.
 - [ ] **Step 2: Chạy** `cd server && go test ./internal/auth ./internal/httpapi`, mong đợi FAIL.
-- [ ] **Step 3: Viết code.** Vai trò đọc từ database ở mỗi yêu cầu. Operation chưa có code trả 501 sau bước kiểm tra quyền. Middleware: request ID, log JSON, bắt panic, giới hạn body 1 MiB, timeout, xác thực, quyền. `serve` dừng êm khi nhận SIGTERM.
+- [ ] **Step 3: Viết code.** Vai trò đọc từ database ở mỗi yêu cầu. Operation chưa có code trả 501 `not_implemented` sau bước kiểm tra quyền. Middleware theo thứ tự: request ID, log JSON, bắt panic, giới hạn body 1 MiB, timeout, xác thực, quyền, kiểm tra yêu cầu theo `GetSpec()`. Tên và tên đăng nhập được cắt khoảng trắng hai đầu trước khi kiểm tra độ dài. Mọi lỗi mặc định của code sinh ra (body, tham số, 404, 405) đổi sang JSON `Error`, có `field` dạng `variants[0].price` khi xác định được trường. `serve` dừng êm khi nhận SIGTERM.
 - [ ] **Step 4: Chạy lại** với `-race`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(server): add login, sessions and permissions`
 
@@ -198,6 +200,7 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestConcurrentManagerRemoval`: hai quản lý khóa nhau cùng lúc thì đúng một yêu cầu thành công.
   - `TestResetPasswordRevokesSessions`.
   - `TestStaffChangesAudited`: có before và after, không chứa mật khẩu hay mã băm.
+  - `TestStaffEmptyListsAreArrays`: danh sách rỗng trong phản hồi là `[]`, không phải `null`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL với 501.
 - [ ] **Step 3: Viết code.** Kiểm tra quản lý cuối cùng trong transaction có `pg_advisory_xact_lock` dùng chung cho mọi thay đổi vai trò và trạng thái.
 - [ ] **Step 4: Chạy lại** với `-race -count=5` cho test đồng thời, mong đợi PASS.
@@ -219,8 +222,13 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestProductNeedsActiveVariant`: không có size đang bán trả 400, `field = "variants"`.
   - `TestUpdateProductVersionConflict`: hai lần `PUT` cùng `version`, lần sau 409 `version_conflict`, dữ liệu là của lần đầu.
   - `TestRemovedVariantIsDeactivated`: size không còn trong `PUT` chuyển `active = false`, ID giữ nguyên.
-  - `TestVariantOfOtherProductRejected`: gửi ID size của món khác trả 400.
+  - `TestVariantOfOtherProductRejected`: gửi ID size của món khác trả 400, `field = "variants[0].id"`; tương tự `modifiers[0].id` với nhóm.
+  - `TestDuplicateChildNames`: hai size hoặc hai tùy chọn trùng tên trong một yêu cầu trả 409 `duplicate_name`, `field` là `variants[1].name` hoặc `modifiers[1].name`.
+  - `TestInactiveChildReused`: thêm lại size hoặc tùy chọn đã ngừng dùng, không kèm `id`, thì giữ ID cũ với giá mới; tên của món, danh mục, nhóm ngừng dùng thì trả 409 và `message` nói mục đó đang ngừng dùng.
+  - `TestModifierGroupOrderKept`: `modifier_group_ids` đọc lại đúng thứ tự đã gửi; ID trùng trả 400, `field = "modifier_group_ids"`.
+  - `TestGroupNeedsEnoughModifiers`: nhóm đang dùng có ít tùy chọn đang dùng hơn `min_select` trả 400, `field = "min_select"`.
   - `TestMenuHidesInactive`: mặc định ẩn món và danh mục ngừng dùng; `include_inactive=true` chỉ có tác dụng với `menu.manage`.
+  - `TestEmptyMenuReturnsArrays`: danh sách rỗng là `[]`, không phải `null`.
   - `TestBaristaTogglesSoldOut`: barista tắt được món nhưng `updateProduct` trả 403.
   - `TestPriceChangeAudited`: nhật ký có giá cũ và mới.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
@@ -254,9 +262,11 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestShellShowsAllowedScreens`: barista không thấy "Nhân viên".
   - `TestOfflineBanner`: mất mạng thì hiện "Mất kết nối", có lại thì ẩn.
   - `TestUpdateRequired`: app cũ hơn `min_desktop_version` hiện yêu cầu cập nhật và không cho đăng nhập.
+  - `TestNilSlicesSentAsArrays`: `backend.New` gọi server HTTP thật trong test (`httptest`); tạo món không có nhóm tùy chọn gửi `[]`, không phải `null`.
+  - `TestUndeclaredStatus`: 413, 501, 503 có JSON `Error` thì thành `backend.Error` đúng mã; thân không phải JSON thì thành lỗi chung.
   - Mọi test màn hình kiểm tra `tt.Untracked()` rỗng.
 - [ ] **Step 2: Chạy** `cd desktop && go test ./...`, mong đợi FAIL.
-- [ ] **Step 3: Viết code.** Khóa bí mật: `session:<serverURL>`. Địa chỉ server mặc định gán bằng `-ldflags`; sửa được ở mục "Máy chủ" trên màn đăng nhập, lưu trong `config.json` tại `mygo.PathUserData`. Kiểm tra kết nối qua `getMeta` mỗi 10 giây, timeout yêu cầu 10 giây. Khi `NeedsLogin`, hiện hộp thoại đăng nhập **đè lên** màn hiện tại, không đóng màn đó; đăng nhập bằng tài khoản khác thì mới đóng.
+- [ ] **Step 3: Viết code.** Backend đổi slice `nil` thành `[]` trước khi gửi, và đọc `Body` khi gặp trạng thái ngoài hợp đồng. Khóa bí mật: `session:<serverURL>`. Địa chỉ server mặc định gán bằng `-ldflags`; sửa được ở mục "Máy chủ" trên màn đăng nhập, lưu trong `config.json` tại `mygo.PathUserData`. Kiểm tra kết nối qua `getMeta` mỗi 10 giây, timeout yêu cầu 10 giây. Khi `NeedsLogin`, hiện hộp thoại đăng nhập **đè lên** màn hiện tại, không đóng màn đó; đăng nhập bằng tài khoản khác thì mới đóng.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS và không có cảnh báo.
 - [ ] **Step 5: Mở app thật** bằng `go tool mygo dev`, chụp màn đăng nhập ở 1280×800, sáng và tối, đính kèm báo cáo.
 - [ ] **Step 6: Commit** `feat(desktop): add login and app shell`
@@ -297,8 +307,9 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
   - `TestSessionExpiryKeepsForm`: lưu bị `ErrUnauthenticated`, đăng nhập lại, form còn nội dung và lưu được.
   - `TestBaristaSeesOnlyAvailability`: có công tắc "Hết hàng", không có nút "Sửa".
   - `TestSearchIgnoresDiacritics`: gõ `bac xiu` ra "Bạc xỉu"; gõ `den da` ra "Đen đá".
+  - `TestInactiveGroupLinkKept`: món có nhóm đang ngừng dùng, đổi tên món rồi lưu, `Fake` vẫn nhận ID của nhóm đó.
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn.
+- [ ] **Step 3: Viết màn hình**: danh mục bên trái, bảng món bên phải, form món (tên, danh mục, mô tả, size và giá, nhóm tùy chọn), tab quản lý nhóm tùy chọn. Form đọc bằng `include_inactive=true`.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS. Chụp màn hình thật ở 1280×800.
 - [ ] **Step 5: Commit** `feat(desktop): add menu screen`
 
