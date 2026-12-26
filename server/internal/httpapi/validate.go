@@ -1,0 +1,172 @@
+package httpapi
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"io"
+	"maps"
+	"mime"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/getkin/kin-openapi/openapi3"
+	"github.com/google/uuid"
+
+	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
+)
+
+// trimmedFields là các trường được cắt khoảng trắng hai đầu trước khi kiểm tra, theo hợp đồng.
+var trimmedFields = map[string]bool{"name": true, "display_name": true, "username": true}
+
+// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã cắt khoảng trắng và
+// không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
+// mà không được kiểm tra.
+func validateBody(r *http.Request, schema *openapi3.Schema) error {
+	data, err := io.ReadAll(r.Body)
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		return APIError{
+			Status: http.StatusRequestEntityTooLarge, Code: apierr.CodePayloadTooLarge, Message: "Nội dung gửi lên quá lớn",
+		}
+	}
+	if err != nil {
+		return invalidRequest("Không đọc được nội dung gửi lên", "")
+	}
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		return invalidRequest("Nội dung gửi lên phải là JSON", "")
+	}
+
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	if err := decoder.Decode(&value); err != nil {
+		return invalidRequest("Nội dung gửi lên không phải JSON hợp lệ", "")
+	}
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		return invalidRequest("Nội dung gửi lên không phải JSON hợp lệ", "")
+	}
+
+	value, err = normalize(schema, value, nil)
+	if err != nil {
+		return err
+	}
+	err = schema.VisitJSON(value, openapi3.VisitAsRequest(), openapi3.DisableSchemaErrorDetails(),
+		openapi3.WithStringFormatValidator("uuid", openapi3.NewCallbackValidator(validateUUID)))
+	if err != nil {
+		var schemaErr *openapi3.SchemaError
+		if errors.As(err, &schemaErr) {
+			return invalidRequest(schemaMessage(schemaErr.SchemaField), fieldName(schemaErr.JSONPointer()))
+		}
+		return invalidRequest("Yêu cầu không hợp lệ", "")
+	}
+
+	data, err = json.Marshal(value)
+	if err != nil {
+		return err
+	}
+	r.Body = io.NopCloser(bytes.NewReader(data))
+	r.ContentLength = int64(len(data))
+	return nil
+}
+
+// normalize sửa value theo schema, và bắt những lỗi mà việc kiểm tra theo schema bỏ sót:
+// U+0000, thứ PostgreSQL không lưu được, và số nguyên không vừa int64.
+func normalize(schema *openapi3.Schema, value any, path []string) (any, error) {
+	switch v := value.(type) {
+	case map[string]any:
+		// Duyệt theo thứ tự cố định để luôn báo cùng một lỗi.
+		for _, key := range slices.Sorted(maps.Keys(v)) {
+			property := schema.Properties[key]
+			if property == nil {
+				delete(v, key)
+				continue
+			}
+			child, err := normalize(property.Value, v[key], append(path, key))
+			if err != nil {
+				return nil, err
+			}
+			if text, ok := child.(string); ok && trimmedFields[key] {
+				child = strings.TrimSpace(text)
+			}
+			v[key] = child
+		}
+	case []any:
+		if schema.Items == nil {
+			break
+		}
+		for i := range v {
+			child, err := normalize(schema.Items.Value, v[i], append(path, strconv.Itoa(i)))
+			if err != nil {
+				return nil, err
+			}
+			v[i] = child
+		}
+	case string:
+		if strings.ContainsRune(v, 0) {
+			return nil, invalidRequest("Có ký tự không hợp lệ", fieldName(path))
+		}
+	case json.Number:
+		if schema.Type.Is(openapi3.TypeInteger) {
+			if _, err := strconv.ParseInt(v.String(), 10, 64); err != nil {
+				return nil, invalidRequest("Phải là số nguyên trong khoảng cho phép", fieldName(path))
+			}
+		}
+	}
+	return value, nil
+}
+
+func validateUUID(s string) error {
+	// uuid.Parse còn nhận dạng urn:uuid:, có ngoặc và không có gạch.
+	if len(s) != 36 {
+		return errors.New("sai độ dài")
+	}
+	_, err := uuid.Parse(s)
+	return err
+}
+
+// fieldName đổi [variants 0 price] thành variants[0].price. Hợp đồng không có thuộc tính nào tên là số.
+func fieldName(path []string) string {
+	var b strings.Builder
+	for _, part := range path {
+		if _, err := strconv.Atoi(part); err == nil {
+			b.WriteString("[" + part + "]")
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte('.')
+		}
+		b.WriteString(part)
+	}
+	return b.String()
+}
+
+// schemaMessage nhận từ khóa của schema bị vi phạm. Không đưa giá trị vào thông báo vì nó có thể là mật khẩu.
+func schemaMessage(keyword string) string {
+	switch keyword {
+	case "required":
+		return "Thiếu thông tin bắt buộc"
+	case "minLength":
+		return "Nội dung quá ngắn hoặc để trống"
+	case "maxLength":
+		return "Nội dung quá dài"
+	case "minimum":
+		return "Số quá nhỏ"
+	case "maximum":
+		return "Số quá lớn"
+	case "minItems", "minProperties":
+		return "Cần ít nhất một mục"
+	case "maxItems":
+		return "Có quá nhiều mục"
+	case "uniqueItems":
+		return "Có mục bị trùng"
+	case "pattern":
+		return "Có ký tự không được phép"
+	case "enum":
+		return "Giá trị không nằm trong danh sách cho phép"
+	default:
+		return "Dữ liệu không đúng dạng"
+	}
+}
