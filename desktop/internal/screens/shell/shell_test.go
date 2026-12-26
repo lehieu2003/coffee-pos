@@ -2,6 +2,7 @@ package shell
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -94,21 +95,94 @@ func TestShowsStaff(t *testing.T) {
 	}
 }
 
+// top là vị trí của text, để biết nội dung có bị xô đi không.
+func top(t *testing.T, tt *ui.Tester, text string) ui.Rect {
+	t.Helper()
+	r, ok := tt.Find(text)
+	if !ok {
+		t.Fatalf("không thấy %q trong %q", text, tt.Texts())
+	}
+	return r
+}
+
 func TestOfflineBanner(t *testing.T) {
 	f := signedIn(client.RoleManager)
 	tt := uitest.New(t, View(f.Session, screens()))
 	if tt.HasText("Mất kết nối") || !tt.HasText("Đã kết nối") {
 		t.Errorf("đang có %q", tt.Texts())
 	}
+	before, menu := top(t, tt, "Danh sách món"), top(t, tt, "Menu")
+
+	// Một yêu cầu lỗi mà server vẫn trả lời getMeta thì chưa phải mất mạng.
 	f.Fail("ListStaff", backend.ErrOffline)
 	_, _ = f.ListStaff(t.Context())
+	uitest.WaitFor(t, tt, "getMeta", func() bool { return len(f.Calls("GetMeta")) == 1 })
+	tt.Frame()
+	if tt.HasText("Mất kết nối") {
+		t.Error("báo mất kết nối dù server vẫn trả lời")
+	}
+
+	f.Fail("GetMeta", backend.ErrOffline)
+	_, _ = f.GetMeta(t.Context())
 	uitest.WaitText(t, tt, "Mất kết nối")
 	if tt.HasText("Đã kết nối") {
 		t.Error("vẫn báo đã kết nối")
 	}
-	f.Fail("ListStaff", nil)
-	_, _ = f.ListStaff(t.Context())
+	if top(t, tt, "Danh sách món") != before || top(t, tt, "Menu") != menu {
+		t.Error("báo mất kết nối làm xô nội dung")
+	}
+	f.Fail("GetMeta", nil)
+	_, _ = f.GetMeta(t.Context())
 	uitest.WaitFor(t, tt, "hết Mất kết nối", func() bool { return !tt.HasText("Mất kết nối") })
+}
+
+func TestLongStaffName(t *testing.T) {
+	long := strings.TrimSpace(strings.Repeat("Nguyễn Thị ", 9))
+	f := backend.NewFake()
+	f.SignIn(f.AddStaff("lan", "mat-khau-dai", long, client.RoleManager))
+	tt := uitest.New(t, View(f.Session, screens()))
+	name, ok := tt.AccessNamed(long)
+	if !ok || name.Bounds.H > 50 || name.Bounds.H < 30 {
+		t.Errorf("tên dài phải chiếm đúng 2 dòng và trình đọc màn hình vẫn đọc đủ: %v, %v", name.Bounds, ok)
+	}
+	if err := tt.Hover(long); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(time.Second)
+	shown := 0
+	for _, text := range tt.Texts() {
+		if text == long {
+			shown++
+		}
+	}
+	if shown != 2 {
+		t.Errorf("rê chuột vào phải thấy đủ tên, đang có %q", tt.Texts())
+	}
+	if out := top(t, tt, "Đăng xuất"); out.Y+out.H > uitest.Height {
+		t.Errorf("tên dài đẩy Đăng xuất ra ngoài cửa sổ: %v", out)
+	}
+}
+
+// Đổi vai trò có hiệu lực ngay trên màn đang mở, không dựng lại nó.
+func TestRoleChangeKeepsScreen(t *testing.T) {
+	f := signedIn(client.RoleManager)
+	list := screens()
+	built := 0
+	list[0].View = func() {
+		built++
+		ui.Show(func() bool { return f.Session.Can("menu.manage") }, func() { ui.Button("Sửa").Style(look.Control) })
+	}
+	tt := uitest.New(t, View(f.Session, list))
+	if !tt.HasText("Sửa") {
+		t.Fatalf("đang có %q", tt.Texts())
+	}
+	lan := *f.Session.Staff.Peek()
+	lan.Permissions = []client.Permission{client.PermissionMenuRead}
+	f.Session.Staff.Set(&lan)
+	tt.Frame()
+	if tt.HasText("Sửa") || built != 1 {
+		t.Errorf("đang có %q, dựng %d lần", tt.Texts(), built)
+	}
 }
 
 func TestUpdateBanner(t *testing.T) {
@@ -116,8 +190,12 @@ func TestUpdateBanner(t *testing.T) {
 	f.Session.AppVersion = "0.1.0"
 	f.SetMinDesktopVersion("0.2.0")
 	tt := uitest.New(t, View(f.Session, screens()))
+	before := top(t, tt, "Danh sách món")
 	_, _ = f.GetMeta(t.Context())
 	uitest.WaitText(t, tt, "Cần cập nhật ứng dụng")
+	if top(t, tt, "Danh sách món") != before {
+		t.Error("báo cần cập nhật làm xô nội dung")
+	}
 	if !tt.HasText("Danh sách món") {
 		t.Error("cần cập nhật không được đóng màn hình đang dùng")
 	}

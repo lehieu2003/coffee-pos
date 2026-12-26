@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -51,6 +52,9 @@ type API interface {
 // Error là lỗi server trả về. Message là câu tiếng Việt hiện được cho người dùng.
 type Error struct {
 	Code, Message, Field string
+
+	// unreadable là phản hồi không theo hợp đồng, như trang lỗi của proxy.
+	unreadable bool
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -78,9 +82,13 @@ type Backend struct {
 	http    *http.Client
 	client  *client.Client
 
+	// mu giữ token và thứ tự báo cho Session khớp với thứ tự đổi token.
 	mu    sync.Mutex
 	token string
-	// saving để các lần ghi kho bí mật không chồng nhau.
+	// changes đếm số lần đổi token, để việc đang chờ biết phiên đã khác.
+	changes int
+	// saving để các lần ghi kho bí mật không chồng nhau. Kho có thể chờ người dùng rất lâu,
+	// nên không bao giờ giữ mu trong lúc gọi kho.
 	saving sync.Mutex
 }
 
@@ -93,7 +101,7 @@ func New(serverURL string, secrets SecretStore) (*Backend, error) {
 		return nil, err
 	}
 	b := &Backend{url: address, secrets: secrets}
-	b.Session = newSession(b.Logout)
+	b.Session = newSession(b.Logout, func(ctx context.Context) { _, _ = b.GetMeta(ctx) })
 	b.http = &http.Client{
 		Timeout: requestTimeout,
 		// Đi theo chuyển hướng có thể gửi mật khẩu hoặc token đến nơi khác.
@@ -104,16 +112,37 @@ func New(serverURL string, secrets SecretStore) (*Backend, error) {
 }
 
 func normalizeURL(s string) (string, error) {
-	u, err := url.Parse(strings.TrimSpace(s))
-	if err != nil || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	s = strings.TrimSpace(s)
+	u, err := url.Parse(s)
+	if err != nil || u.Hostname() == "" || u.User != nil || strings.ContainsAny(s, "?#") {
 		return "", errors.New("Địa chỉ máy chủ không đúng. Hãy nhập dạng https://ten-may-chu.") //nolint:staticcheck // Câu hiện cho người dùng.
 	}
-	u.Host = strings.ToLower(u.Host)
-	local := u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1"
+	host := strings.ToLower(u.Hostname())
+	local := host == "localhost" || host == "127.0.0.1"
 	if u.Scheme != "https" && (u.Scheme != "http" || !local) {
 		return "", errors.New("Địa chỉ máy chủ phải bắt đầu bằng https://") //nolint:staticcheck // Câu hiện cho người dùng.
 	}
-	return u.Scheme + "://" + u.Host + strings.TrimRight(u.EscapedPath(), "/"), nil
+	if u.Path != "" && u.Path != "/" {
+		return "", errors.New("Địa chỉ máy chủ chỉ gồm tên máy chủ, không có đường dẫn phía sau.") //nolint:staticcheck // Câu hiện cho người dùng.
+	}
+	port := u.Port()
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return "", errors.New("Cổng của máy chủ phải từ 1 đến 65535.") //nolint:staticcheck // Câu hiện cho người dùng.
+		}
+		port = strconv.Itoa(n)
+	}
+	if port == map[string]string{"https": "443", "http": "80"}[u.Scheme] {
+		port = ""
+	}
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]" // IPv6
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	return u.Scheme + "://" + host, nil
 }
 
 // URL là địa chỉ server đã chuẩn hóa.
@@ -127,22 +156,30 @@ func (b *Backend) currentToken() string {
 	return b.token
 }
 
-// replaceToken đổi token đang dùng từ from sang to. Trả false khi token đã bị đổi trước đó.
-func (b *Backend) replaceToken(from, to string) bool {
+// setToken đổi token và báo cho Session trong cùng khóa. Tách ra thì hai việc của hai lần đổi
+// có thể xen nhau, và giao diện dừng ở trạng thái của lần cũ. Gọi saveToken sau đó.
+func (b *Backend) setToken(token string, notify func()) (previous string) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.token != from {
-		return false
-	}
-	b.token = to
-	return true
+	return b.setTokenLocked(token, notify)
 }
 
-func (b *Backend) setToken(token string) (previous string) {
+func (b *Backend) setTokenLocked(token string, notify func()) (previous string) {
+	previous, b.token = b.token, token
+	b.changes++
+	notify()
+	return previous
+}
+
+// expire kết thúc phiên của token. Trả false khi token không còn là token đang dùng.
+func (b *Backend) expire(token string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	previous, b.token = b.token, token
-	return previous
+	if token == "" || b.token != token {
+		return false
+	}
+	b.setTokenLocked("", b.Session.expired)
+	return true
 }
 
 // saveToken làm kho bí mật khớp với token đang dùng. Kho lỗi thì phiên vẫn dùng được
@@ -157,30 +194,41 @@ func (b *Backend) saveToken() {
 }
 
 // Restore mở lại phiên đã lưu. Không có phiên, hoặc phiên đã hết hạn, thì không phải lỗi.
-// Trả ErrOffline khi chưa hỏi được server; phiên vẫn được giữ để gọi lại sau.
+// Chưa hỏi được server thì trả lỗi và giữ phiên đã lưu, để gọi lại sau.
+// Người dùng đăng nhập trong lúc chờ, hoặc ctx bị hủy, thì phiên đã lưu không được mở.
 func (b *Backend) Restore(ctx context.Context) error {
-	token := b.currentToken()
-	if token == "" {
-		saved, err := b.secrets.Get(b.secretKey())
-		if err != nil || saved == "" {
-			return nil //nolint:nilerr // Không đọc được kho thì coi như chưa đăng nhập.
-		}
-		if !b.replaceToken("", saved) {
-			return nil // Vừa đăng nhập trong lúc đọc kho.
-		}
-		token = saved
+	b.mu.Lock()
+	changes := b.changes
+	b.mu.Unlock()
+	unchanged := func() bool { return b.changes == changes && b.token == "" }
+
+	token, err := b.secrets.Get(b.secretKey())
+	if err != nil || token == "" {
+		return nil //nolint:nilerr // Không đọc được kho thì coi như chưa đăng nhập.
 	}
-	staff, err := b.GetMe(ctx)
+	b.mu.Lock()
+	ok := unchanged()
+	b.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	staff, err := send[client.Staff](ctx, b, token, 200, b.client.GetMe)
 	if errors.Is(err, ErrUnauthenticated) {
+		b.saveToken() // Token đang dùng rỗng thì kho được xóa.
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	if b.currentToken() == token {
-		b.Session.signedIn(staff)
+	if staff.Id == (client.ID{}) {
+		return unreadable()
 	}
-	return nil
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if ctx.Err() == nil && unchanged() {
+		b.setTokenLocked(token, func() { b.Session.signedIn(staff) })
+	}
+	return ctx.Err()
 }
 
 // send gửi một yêu cầu và đọc phản hồi. Mọi phương thức của API đi qua đây.
@@ -194,9 +242,8 @@ func send[T any](ctx context.Context, b *Backend, token string, status int, requ
 		})
 	})
 	b.Session.observe(err)
-	if errors.Is(err, ErrUnauthenticated) && b.replaceToken(token, "") {
+	if errors.Is(err, ErrUnauthenticated) && b.expire(token) {
 		b.saveToken()
-		b.Session.expired()
 	}
 	return v, err
 }
@@ -219,9 +266,13 @@ func receive[T any](ctx context.Context, status int, request func() (*http.Respo
 		return v, nil
 	}
 	if json.Unmarshal(body, &v) != nil {
-		return v, &Error{Code: string(client.ErrorCodeInternal), Message: serverTrouble}
+		return v, unreadable()
 	}
 	return v, nil
+}
+
+func unreadable() error {
+	return &Error{Code: string(client.ErrorCodeInternal), Message: serverTrouble, unreadable: true}
 }
 
 func offline(ctx context.Context) error {
@@ -235,7 +286,7 @@ func offline(ctx context.Context) error {
 func responseError(status int, body []byte) error {
 	var e client.Error
 	if json.Unmarshal(body, &e) != nil || e.Code == "" || e.Message == "" {
-		return &Error{Code: string(client.ErrorCodeInternal), Message: serverTrouble}
+		return unreadable()
 	}
 	if status == http.StatusUnauthorized && e.Code == client.ErrorCodeUnauthenticated {
 		return ErrUnauthenticated
@@ -275,12 +326,14 @@ func (b *Backend) Login(ctx context.Context, username, password string) (client.
 	result, err := receive[client.LoginResult](ctx, 200, func() (*http.Response, error) {
 		return b.client.Login(ctx, client.LoginRequest{Username: username, Password: password})
 	})
+	if err == nil && (result.Token == "" || result.Staff.Id == (client.ID{})) {
+		err = unreadable()
+	}
 	b.Session.observe(err)
 	if err != nil {
 		return client.Staff{}, err
 	}
-	b.setToken(result.Token)
-	b.Session.signedIn(result.Staff)
+	b.setToken(result.Token, func() { b.Session.signedIn(result.Staff) })
 	b.saveToken()
 	return result.Staff, nil
 }
@@ -288,9 +341,10 @@ func (b *Backend) Login(ctx context.Context, username, password string) (client.
 // Logout bỏ phiên trên máy này trước, để mất mạng vẫn đăng xuất được, rồi báo cho server.
 // Hủy ctx không dừng lời báo đó, vì màn hình gọi nó đóng ngay khi đăng xuất.
 func (b *Backend) Logout(ctx context.Context) error {
-	token := b.setToken("")
-	b.saveToken()
-	b.Session.signedOut()
+	token := b.setToken("", b.Session.signedOut)
+	var saved sync.WaitGroup
+	saved.Go(b.saveToken) // Kho đang chờ người dùng thì vẫn báo được cho server.
+	defer saved.Wait()
 	if token == "" {
 		return nil
 	}

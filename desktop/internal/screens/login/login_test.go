@@ -3,6 +3,7 @@ package login
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -319,4 +320,138 @@ func TestChangeServer(t *testing.T) {
 	if len(saved) != 1 || saved[0] != "https://moi.example.com" {
 		t.Errorf("đã lưu %q", saved)
 	}
+}
+
+func TestOfflineShownOnLoginPage(t *testing.T) {
+	f := newFake()
+	tt := open(t, f)
+	before, _ := tt.Find("Đăng nhập")
+	f.Fail("GetMeta", backend.ErrOffline)
+	_, _ = f.GetMeta(t.Context())
+	uitest.WaitText(t, tt, "Mất kết nối")
+	if after, _ := tt.Find("Đăng nhập"); after != before {
+		t.Errorf("báo mất kết nối làm xô form: %v thành %v", before, after)
+	}
+	f.Fail("GetMeta", nil)
+	_, _ = f.GetMeta(t.Context())
+	uitest.WaitFor(t, tt, "hết Mất kết nối", func() bool { return !tt.HasText("Mất kết nối") })
+}
+
+// Có mạng lại thì câu báo lỗi mạng của lần đăng nhập trước phải mất, không thì nó nói sai.
+func TestOfflineErrorClearsWhenBackOnline(t *testing.T) {
+	f := newFake()
+	f.Fail("Login", backend.ErrOffline)
+	f.Fail("GetMeta", backend.ErrOffline)
+	tt := open(t, f)
+	signIn(t, tt, "lan", password)
+	uitest.WaitText(t, tt, "Không kết nối được máy chủ")
+	uitest.WaitFor(t, tt, "mất mạng", func() bool { return !f.Session.Online.Peek() })
+	f.Fail("GetMeta", nil)
+	tt.Advance(checkEvery)
+	uitest.WaitFor(t, tt, "hết lỗi mạng", func() bool { return !tt.HasText("Không kết nối được máy chủ") })
+}
+
+// App cũ mà phiên hết hạn thì không đăng nhập lại được, nên phải có đường ra.
+func TestLogoutWhenUpdateRequired(t *testing.T) {
+	f := newFake()
+	tt := open(t, f)
+	signIn(t, tt, "lan", password)
+	uitest.WaitText(t, tt, "Xin chào Lan")
+	expire(t, tt, f)
+	if tt.HasText("Đăng xuất") {
+		t.Error("còn đăng nhập lại được thì không cần Đăng xuất")
+	}
+	f.SetMinDesktopVersion("0.2.0")
+	tt.Advance(checkEvery)
+	uitest.WaitText(t, tt, "Cần cập nhật ứng dụng")
+	uitest.Click(t, tt, "Đăng xuất")
+	uitest.WaitFor(t, tt, "đăng xuất", func() bool { return f.Session.Staff.Peek() == nil })
+	uitest.WaitFor(t, tt, "màn đăng nhập", func() bool {
+		return tt.HasText("Coffee POS") && !tt.HasText("Đăng xuất") && !tt.HasText("Xin chào")
+	})
+}
+
+// Người khác đang gõ tên mình thì phiên cũ không được tự mở đè lên.
+func TestTypingStopsRestore(t *testing.T) {
+	f := newFake()
+	f.Fail("GetMeta", backend.ErrOffline)
+	var restores int32
+	started, release := make(chan struct{}), make(chan struct{})
+	tt := uitest.New(t, View(Options{API: f, Session: f.Session, Restore: func(ctx context.Context) error {
+		atomic.AddInt32(&restores, 1)
+		close(started)
+		<-release
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		_, err := f.Login(ctx, "lan", password)
+		return err
+	}}, app(f)))
+	uitest.WaitText(t, tt, "Mật khẩu")
+	f.Fail("GetMeta", nil)
+
+	uitest.Fill(t, tt, "Tên đăng nhập", "minh")
+	tt.Advance(checkEvery)
+	uitest.WaitFor(t, tt, "lần kiểm tra thứ ba", func() bool {
+		if len(f.Calls("GetMeta")) == 2 && atomic.LoadInt32(&restores) == 0 {
+			tt.Advance(checkEvery) // Chỉ có tác dụng khi lần thứ hai đã xong.
+		}
+		return len(f.Calls("GetMeta")) == 3 || atomic.LoadInt32(&restores) > 0
+	})
+	if atomic.LoadInt32(&restores) != 0 {
+		t.Fatal("mở phiên cũ khi form đã có nội dung")
+	}
+
+	// Xóa hết thì phiên cũ được mở lại, nhưng gõ tiếp trong lúc chờ thì hủy.
+	uitest.Fill(t, tt, "Tên đăng nhập", "")
+	tt.Advance(checkEvery)
+	uitest.WaitFor(t, tt, "mở phiên cũ", func() bool {
+		select {
+		case <-started:
+			return true
+		default:
+			return false
+		}
+	})
+	uitest.Fill(t, tt, "Tên đăng nhập", "minh")
+	close(release)
+	uitest.WaitFor(t, tt, "vẫn kiểm tra kết nối", func() bool {
+		tt.Advance(checkEvery)
+		return len(f.Calls("GetMeta")) >= 5
+	})
+	if v := uitest.Value(t, tt, "Tên đăng nhập"); v != "minh" {
+		t.Errorf("tên đăng nhập = %q", v)
+	}
+}
+
+// Hộp thoại mở từ kết quả của yêu cầu không được nằm trên hộp đăng nhập lại; lưu dở thì tự lưu tiếp.
+func TestExpiryDuringSave(t *testing.T) {
+	f := newFake()
+	conflict := ui.NewSignal(false)
+	tt := uitest.New(t, View(Options{API: f, Session: f.Session}, func() {
+		c := ui.Current()
+		backend.BindScreen(c)
+		ui.Button("Lưu").Style(look.Control).OnClick(func() {
+			backend.Run(c, func(ctx context.Context) (client.Menu, error) { return f.GetMenu(ctx, true) },
+				func(client.Menu, error) { conflict.Set(true) })
+		})
+		ui.Dialog(conflict, func(panel ui.Element) { ui.Text("Món này vừa được người khác sửa") })
+	}))
+	signIn(t, tt, "lan", password)
+	uitest.WaitText(t, tt, "Lưu")
+	release := f.Hold("GetMenu")
+	uitest.Click(t, tt, "Lưu")
+	uitest.WaitFor(t, tt, "yêu cầu", func() bool { return len(f.Calls("GetMenu")) == 1 })
+	f.Expire()
+	_, _ = f.ListStaff(t.Context())
+	uitest.WaitText(t, tt, "Phiên đăng nhập đã hết hạn")
+	release()
+	time.Sleep(20 * time.Millisecond)
+	tt.Frame()
+	if conflict.Peek() {
+		t.Fatal("hộp thoại của màn hình mở đè lên hộp đăng nhập lại")
+	}
+	uitest.Fill(t, tt, "Mật khẩu", password)
+	uitest.Click(t, tt, "Đăng nhập")
+	uitest.WaitText(t, tt, "Món này vừa được người khác sửa")
 }

@@ -26,6 +26,7 @@ var (
 	side    = s.Of(s.Width(220), s.Height(s.Fill), s.Padding(12), s.Gap(12), s.Background(s.Palette.Surface), s.BorderWidth(0, 1, 0, 0), s.BorderColor(s.Palette.Border))
 	content = s.Of(s.Grow(1), s.MinWidth(0), s.Height(s.Fill))
 	body    = s.Of(s.Grow(1), s.MinHeight(0))
+	status  = s.Of(s.Direction(s.Horizontal), s.Align(s.Center), s.Width(s.Fill), s.MinHeight(36), s.Gap(8), s.Padding(0, 8))
 	dot     = s.Of(s.Width(8), s.Height(8), s.Radius(4), s.Background(s.Palette.Success))
 )
 
@@ -76,8 +77,6 @@ func View(session *backend.Session, screens []Screen) func() {
 				account(session)
 			})
 			ui.Column().Style(content).Children(func() {
-				banner("Mất kết nối", func() bool { return !session.Online.Get() })
-				banner("Cần cập nhật ứng dụng", func() bool { return session.RequiredVersion.Get() != "" })
 				ui.Column().Style(body).Children(func() {
 					ui.DynamicOn(current.Get, func(id string) {
 						if id == "" {
@@ -95,11 +94,8 @@ func View(session *backend.Session, screens []Screen) func() {
 	}
 }
 
-func banner(text string, show func() bool) {
-	ui.Show(show, func() { ui.Text(text).Role(ui.RoleStatus).Style(look.Banner) })
-}
-
-// account là góc dưới thanh bên: kết nối, người đang dùng và nút đăng xuất.
+// account là góc dưới thanh bên: trạng thái app, người đang dùng và nút đăng xuất.
+// Trạng thái nằm ở đây, trên một chỗ giữ sẵn, để báo mất kết nối không xô nội dung đang làm dở.
 func account(session *backend.Session) {
 	c := ui.Current()
 	staff := func(text func(*client.Staff) string) func() string {
@@ -110,14 +106,20 @@ func account(session *backend.Session) {
 			return ""
 		}
 	}
+	ui.Show(func() bool { return session.RequiredVersion.Get() != "" }, func() {
+		ui.Text("Cần cập nhật ứng dụng").Role(ui.RoleStatus).Style(status, look.Banner)
+	})
 	ui.Show(session.Online, func() {
-		ui.Row().Style(s.Gap(8), s.Padding(0, 8)).Children(func() {
+		ui.Row().Style(status).Children(func() {
 			ui.Box().Style(dot)
 			ui.Text("Đã kết nối").Style(look.Muted)
 		})
+	}, func() {
+		ui.Text("Mất kết nối").Role(ui.RoleStatus).Style(status, look.Banner)
 	})
 	ui.Column().Style(s.Gap(2), s.Padding(0, 8)).Children(func() {
-		ui.Text(staff(func(v *client.Staff) string { return v.DisplayName })).Style(s.FontSize(16), s.FontWeight(s.Semibold))
+		name := staff(func(v *client.Staff) string { return v.DisplayName })
+		ui.Text(name).Tooltip(name).Style(s.FontSize(16), s.FontWeight(s.Semibold), s.MaxLines(2))
 		ui.Text(staff(func(v *client.Staff) string { return roles(v.Roles) })).Style(look.Muted)
 	})
 	ui.Button("Đăng xuất").Style(look.Control).OnClick(func() {

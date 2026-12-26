@@ -85,12 +85,13 @@ func (a *app) view() {
 		login.View(login.Options{
 			API: b, Session: b.Session, Restore: b.Restore,
 			ServerURL: b.URL(), SetServer: a.setServer,
-		}, shell.View(b.Session, screens(b)))()
+		}, shell.View(b.Session, screens(b, b.Session)))()
 	})
 }
 
-// screens là các màn hình của app, theo thứ tự ở thanh bên.
-func screens(_ backend.API) []shell.Screen {
+// screens là các màn hình của app, theo thứ tự ở thanh bên. Màn hình hỏi quyền bằng session.Can ngay trong
+// binding, để đổi vai trò có hiệu lực mà không phải dựng lại màn đang mở.
+func screens(_ backend.API, _ *backend.Session) []shell.Screen {
 	return nil
 }
 

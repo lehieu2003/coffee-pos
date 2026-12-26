@@ -17,7 +17,7 @@ import (
 type Session struct {
 	// Staff là nhân viên đang đăng nhập, nil khi chưa đăng nhập. Hết phiên vẫn giữ giá trị này.
 	Staff *ui.Signal[*client.Staff]
-	// Online là false khi lần liên lạc gần nhất với server thất bại.
+	// Online là false khi getMeta, là phép kiểm tra kết nối, thất bại.
 	Online *ui.Signal[bool]
 	// NeedsLogin là true khi phiên đã hết hạn và phải đăng nhập lại.
 	NeedsLogin *ui.Signal[bool]
@@ -27,24 +27,35 @@ type Session struct {
 	AppVersion string
 
 	logout func(context.Context) error
+	// probe hỏi getMeta và báo kết quả qua observeMeta.
+	probe func(context.Context)
 
 	mu      sync.Mutex
 	post    func(func())
 	pending []func()
+	probing bool
+
+	// waiting là các việc chờ đăng nhập lại xong. Chỉ dùng trên luồng chính.
+	waiting []func()
 }
 
-func newSession(logout func(context.Context) error) *Session {
+func newSession(logout func(context.Context) error, probe func(context.Context)) *Session {
 	return &Session{
 		Staff:           ui.NewSignal[*client.Staff](nil),
 		Online:          ui.NewSignal(true),
 		NeedsLogin:      ui.NewSignal(false),
 		RequiredVersion: ui.NewSignal(""),
 		logout:          logout,
+		probe:           probe,
 	}
 }
 
-// Attach cho phép phiên cập nhật signal của mình trên luồng chính của cửa sổ c.
-func (s *Session) Attach(c *ui.Context) { s.attach(c.Post) }
+// Attach cho phép phiên cập nhật signal của mình trên luồng chính của cửa sổ c, và cho Run biết
+// phiên của cửa sổ đó. Gọi trong lúc dựng view.
+func (s *Session) Attach(c *ui.Context) {
+	s.attach(c.Post)
+	bindSession(c, s)
+}
 
 func (s *Session) attach(post func(func())) {
 	s.mu.Lock()
@@ -79,39 +90,83 @@ func (s *Session) update(fn func()) {
 	s.post(fn)
 }
 
-func (s *Session) signedIn(staff client.Staff) {
-	s.update(func() {
-		s.Staff.Set(&staff)
-		s.NeedsLogin.Set(false)
-	})
+func (s *Session) signedIn(staff client.Staff) { s.update(func() { s.setStaff(&staff) }) }
+
+func (s *Session) signedOut() { s.update(func() { s.setStaff(nil) }) }
+
+// setStaff chạy trên luồng chính.
+func (s *Session) setStaff(staff *client.Staff) {
+	s.Staff.Set(staff)
+	s.NeedsLogin.Set(false)
+	waiting := s.waiting
+	s.waiting = nil
+	for _, fn := range waiting {
+		fn()
+	}
 }
 
-func (s *Session) signedOut() {
-	s.update(func() {
-		s.Staff.Set(nil)
-		s.NeedsLogin.Set(false)
-	})
+// whenSignedIn chạy fn ngay, hoặc khi đăng nhập lại xong nếu phiên đang hết hạn. Gọi trên luồng chính.
+func (s *Session) whenSignedIn(fn func()) {
+	if s.NeedsLogin.Peek() {
+		s.waiting = append(s.waiting, fn)
+		return
+	}
+	fn()
+}
+
+// staffID là ID của người đang đăng nhập, rỗng khi chưa đăng nhập. Gọi trên luồng chính.
+func (s *Session) staffID() client.ID {
+	if staff := s.Staff.Peek(); staff != nil {
+		return staff.Id
+	}
+	return client.ID{}
 }
 
 func (s *Session) expired() { s.update(func() { s.NeedsLogin.Set(true) }) }
 
 func (s *Session) setOnline(online bool) { s.update(func() { s.Online.Set(online) }) }
 
-// observe cập nhật Online theo kết quả một yêu cầu. Yêu cầu bị hủy hoặc phản hồi lạ không nói lên điều gì.
+// observe cập nhật Online theo kết quả một yêu cầu thường. Lỗi có mã của server nghĩa là vẫn có mạng.
+// Một yêu cầu thất bại chưa phải là mất mạng: hỏi getMeta ngay để biết chắc.
 func (s *Session) observe(err error) {
 	if errors.Is(err, ErrOffline) {
-		s.setOnline(false)
-	} else if err == nil {
+		s.checkConnection()
+	} else if answered(err) {
 		s.setOnline(true)
 	}
 }
 
-// observeMeta cập nhật Online và RequiredVersion theo kết quả của getMeta, là phép thử kết nối:
-// proxy trả lời thay cho server đã dừng cũng là mất kết nối.
+// answered cho biết err là câu trả lời của chính server, không phải của mạng hay proxy.
+func answered(err error) bool {
+	if err == nil || errors.Is(err, ErrUnauthenticated) {
+		return true
+	}
+	var e *Error
+	return errors.As(err, &e) && !e.unreadable
+}
+
+// checkConnection hỏi getMeta ở goroutine khác. Đang hỏi rồi thì không hỏi thêm.
+func (s *Session) checkConnection() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.probing {
+		return
+	}
+	s.probing = true
+	go func() {
+		s.probe(context.Background())
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.probing = false
+	}()
+}
+
+// observeMeta cập nhật Online và RequiredVersion theo kết quả của getMeta. Proxy trả lời thay cho
+// server đã dừng cũng là mất kết nối.
 func (s *Session) observeMeta(meta client.Meta, err error) {
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
-			s.setOnline(false)
+			s.setOnline(answered(err))
 		}
 		return
 	}

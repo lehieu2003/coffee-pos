@@ -190,9 +190,11 @@ func TestLogoutOffline(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.Close()
+	w := openWindow(b.Session)
 	if err := b.Logout(t.Context()); !errors.Is(err, ErrOffline) {
 		t.Errorf("err = %v", err)
 	}
+	w.wait(t, "mất mạng", func() bool { return !b.Session.Online.Peek() })
 	if len(secrets.all()) != 0 || b.Session.Staff.Peek() != nil {
 		t.Error("mất mạng thì không đăng xuất được trên máy này")
 	}

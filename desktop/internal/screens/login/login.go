@@ -30,9 +30,11 @@ type Options struct {
 }
 
 var (
-	page  = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Background(s.Palette.Surface))
-	card  = s.Of(s.Width(400), s.Padding(32), s.Gap(20), s.Radius(12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
-	cover = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
+	page = s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(24), s.Background(s.Palette.Surface))
+	card = s.Of(s.Width(400), s.Padding(32), s.Gap(20), s.Radius(12), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+	// message giữ sẵn chỗ hai dòng cho câu báo lỗi hoặc mất kết nối, để form không nhảy.
+	message = s.Of(s.Width(s.Fill), s.MinHeight(48))
+	cover   = s.Of(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Width(s.Fill), s.Height(s.Fill),
 		s.Align(s.Center), s.Justify(s.Center), s.Background(s.RGBA(0, 0, 0, 0.5)))
 )
 
@@ -41,8 +43,8 @@ var (
 func View(o Options, app func()) func() {
 	return func() {
 		o.Session.Attach(ui.Current())
-		starting := ui.NewSignal(o.Restore != nil)
-		watchConnection(o, starting)
+		starting, typing := ui.NewSignal(o.Restore != nil), ui.NewSignal(false)
+		watchConnection(o, starting, typing)
 
 		ui.DynamicOn(func() string {
 			if staff := o.Session.Staff.Get(); staff != nil {
@@ -59,7 +61,7 @@ func View(o Options, app func()) func() {
 					ui.Spinner().Label("Đang mở").Style(s.FontSize(24))
 				}, func() {
 					ui.Column().Style(card).Children(func() {
-						form(o, "Coffee POS", "")
+						form(o, "Coffee POS", "", typing)
 						if o.SetServer != nil {
 							server(o)
 						}
@@ -72,7 +74,7 @@ func View(o Options, app func()) func() {
 			ui.Overlay(func() {
 				ui.Column().Style(cover).Modal().Children(func() {
 					ui.Column().Role(ui.RoleDialog).Label("Đăng nhập lại").Style(card).Children(func() {
-						form(o, "Phiên đăng nhập đã hết hạn", o.Session.Staff.Peek().Username)
+						form(o, "Phiên đăng nhập đã hết hạn", o.Session.Staff.Peek().Username, typing)
 					})
 				})
 			})
@@ -80,8 +82,9 @@ func View(o Options, app func()) func() {
 	}
 }
 
-// watchConnection hỏi server mỗi 10 giây. Lần đầu liên lạc được thì mở lại phiên đã lưu.
-func watchConnection(o Options, starting *ui.Signal[bool]) {
+// watchConnection hỏi server mỗi 10 giây. Lần đầu liên lạc được thì mở lại phiên đã lưu, trừ khi
+// form đang có nội dung: người đang gõ có thể không phải chủ của phiên cũ.
+func watchConnection(o Options, starting, typing *ui.Signal[bool]) {
 	c := ui.Current()
 	ctx, cancel := context.WithCancel(context.Background())
 	stop := func() {}
@@ -95,6 +98,13 @@ func watchConnection(o Options, starting *ui.Signal[bool]) {
 		restored = restored || signedIn
 	})
 
+	stopRestore := func() {}
+	ui.Watch(typing.Get, func(now, _ bool) {
+		if now {
+			stopRestore()
+		}
+	})
+
 	var check func()
 	next := func() {
 		starting.Set(false)
@@ -102,13 +112,16 @@ func watchConnection(o Options, starting *ui.Signal[bool]) {
 	}
 	check = func() {
 		backend.RunContext(ctx, c, o.API.GetMeta, func(_ client.Meta, err error) {
-			if err != nil || restored || o.Session.RequiredVersion.Peek() != "" {
+			if err != nil || restored || typing.Peek() || o.Session.RequiredVersion.Peek() != "" {
 				next()
 				return
 			}
-			backend.RunContext(ctx, c, func(ctx context.Context) (bool, error) {
-				return true, o.Restore(ctx)
+			restoring, cancelRestore := context.WithCancel(ctx)
+			stopRestore = cancelRestore
+			backend.RunContext(ctx, c, func(context.Context) (bool, error) {
+				return true, o.Restore(restoring)
 			}, func(_ bool, err error) {
+				cancelRestore()
 				restored = restored || err == nil
 				next()
 			})
@@ -117,8 +130,9 @@ func watchConnection(o Options, starting *ui.Signal[bool]) {
 	check()
 }
 
-// form là nội dung chung của màn đăng nhập và hộp thoại đăng nhập lại.
-func form(o Options, title, username string) {
+// form là nội dung chung của màn đăng nhập và hộp thoại đăng nhập lại; username rỗng ở màn đăng nhập.
+func form(o Options, title, username string, typing *ui.Signal[bool]) {
+	c := ui.Current()
 	ui.Text(title).Style(look.Title)
 	ui.Show(func() bool { return o.Session.RequiredVersion.Get() != "" }, func() {
 		ui.Column().Style(s.Gap(8), s.FontSize(16)).Children(func() {
@@ -127,10 +141,18 @@ func form(o Options, title, username string) {
 				return "Hãy báo quản lý cài bản " + o.Session.RequiredVersion.Get() + " trở lên."
 			})
 		})
-	}, func() { credentials(o, username) })
+		if username != "" {
+			// App cũ không đăng nhập lại được, nên đây là lối ra duy nhất khỏi hộp thoại.
+			ui.Button("Đăng xuất").Style(look.Control).OnClick(func() {
+				backend.RunContext(context.Background(), c, func(ctx context.Context) (bool, error) {
+					return true, o.Session.Logout(ctx)
+				}, func(bool, error) {})
+			})
+		}
+	}, func() { credentials(o, username, typing) })
 }
 
-func credentials(o Options, initial string) {
+func credentials(o Options, initial string, typing *ui.Signal[bool]) {
 	c := ui.Current()
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.OnCleanup(cancel)
@@ -138,6 +160,16 @@ func credentials(o Options, initial string) {
 	username, password := ui.NewSignal(initial), ui.NewSignal("")
 	usernameError, passwordError, failure := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
 	busy := ui.NewSignal(false)
+	ui.Watch(func() bool { return username.Get() != "" || password.Get() != "" }, func(now, _ bool) { typing.Set(now) })
+	ui.OnCleanup(func() { typing.Set(false) })
+
+	// Có mạng lại thì câu báo lỗi mạng không còn đúng.
+	failedOffline := false
+	ui.Watch(o.Session.Online.Get, func(online, _ bool) {
+		if online && failedOffline {
+			failure.Set("")
+		}
+	})
 	var usernameInput, passwordInput ui.Element
 
 	submit := func() {
@@ -164,6 +196,7 @@ func credentials(o Options, initial string) {
 			return o.API.Login(ctx, name, secret)
 		}, func(_ client.Staff, err error) {
 			busy.Set(false)
+			failedOffline = errors.Is(err, backend.ErrOffline)
 			if err == nil {
 				return
 			}
@@ -201,15 +234,21 @@ func credentials(o Options, initial string) {
 			in.Focus()
 		}
 	}).Error(passwordError).Style(s.FontSize(16))
-	ui.Show(func() bool { return failure.Get() != "" }, func() {
-		ui.Text(failure).Role(ui.RoleAlert).Style(look.Failure, s.FontSize(16))
-	})
 	ui.PrimaryButton(func() string {
 		if busy.Get() {
 			return "Đang đăng nhập…"
 		}
 		return "Đăng nhập"
 	}).Disabled(busy).OnClick(submit).Style(look.Control)
+	ui.Column().Style(message).Children(func() {
+		ui.Show(func() bool { return failure.Get() != "" }, func() {
+			ui.Text(failure).Role(ui.RoleAlert).Style(look.Failure, s.FontSize(16))
+		}, func() {
+			ui.Show(o.Session.Online, func() {}, func() {
+				ui.Text("Mất kết nối").Role(ui.RoleStatus).Style(s.FontSize(16), s.FontWeight(s.Semibold))
+			})
+		})
+	})
 }
 
 // server là mục sửa địa chỉ máy chủ, đóng sẵn vì chỉ dùng khi cài đặt.

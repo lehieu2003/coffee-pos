@@ -299,14 +299,14 @@ Giá trị đã chốt: Argon2id 64 MiB, 3 vòng, 2 luồng, tối đa 4 lần b
 
 **Interfaces:**
 - Consumes: như Task 8.
-- Produces: `money.Format(int64) string` (`35000` → `35.000đ`), `money.Parse(string) (int64, error)`; `menu.View(api backend.API, perms []string) func()`.
+- Produces: `money.Format(int64) string` (`35000` → `35.000đ`), `money.Parse(string) (int64, error)`; `menu.View(api backend.API, session *backend.Session) func()`. Màn hình hỏi quyền bằng `session.Can` ngay trong binding, để đổi vai trò có hiệu lực mà không dựng lại màn.
 
 - [ ] **Step 1: Viết test:**
   - `TestParse`: `35000`, `35.000`, `35,000`, `35.000đ` → 35000. `35.5`, `-1`, `abc`, rỗng, `100.000.001` → lỗi.
   - `TestCreateProduct`: "Bạc xỉu", M 35.000, L 45.000, `Fake` nhận đúng số nguyên.
   - `TestInvalidPriceStaysInForm`: lỗi hiện ở ô giá và không gửi yêu cầu.
   - `TestVersionConflict`: hiện "Món này vừa được người khác sửa", nội dung đang nhập còn nguyên, có nút "Tải bản mới".
-  - `TestSessionExpiryKeepsForm`: lưu bị `ErrUnauthenticated`, đăng nhập lại, form còn nội dung và lưu được.
+  - `TestSessionExpiryKeepsForm`: phiên hết hạn lúc đang lưu; đăng nhập lại thì `backend.Run` tự gửi lại yêu cầu, form còn nội dung và lưu được, không có hộp thoại nào đè lên hộp đăng nhập lại.
   - `TestBaristaSeesOnlyAvailability`: có công tắc "Hết hàng", không có nút "Sửa".
   - `TestSearchIgnoresDiacritics`: gõ `bac xiu` ra "Bạc xỉu"; gõ `den da` ra "Đen đá".
   - `TestInactiveGroupLinkKept`: món có nhóm đang ngừng dùng, đổi tên món rồi lưu, `Fake` vẫn nhận ID của nhóm đó.
