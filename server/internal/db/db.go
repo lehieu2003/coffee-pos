@@ -6,10 +6,14 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
+	"net"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
@@ -76,6 +80,25 @@ func Migrate(ctx context.Context, url string) error {
 		return fmt.Errorf("chạy migration: %w", err)
 	}
 	return nil
+}
+
+// IsUnavailable cho biết err là do không kết nối được đến PostgreSQL hoặc nó đang không nhận việc,
+// chứ không phải do câu SQL. Thử lại sau có thể được.
+func IsUnavailable(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		switch pgErr.Code {
+		case "57P01", "57P02", "57P03", "53300": // đang tắt, bị sập, đang khởi động, hết chỗ kết nối
+			return true
+		}
+		return strings.HasPrefix(pgErr.Code, "08") // lỗi kết nối
+	}
+	var (
+		connectErr *pgconn.ConnectError
+		netErr     net.Error
+	)
+	return errors.As(err, &connectErr) || errors.As(err, &netErr) ||
+		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
 // InTx chạy fn trong một transaction: fn trả nil thì commit, trả lỗi hoặc panic thì rollback.
