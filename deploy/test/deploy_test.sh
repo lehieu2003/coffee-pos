@@ -596,20 +596,38 @@ build_test() {
     "$@" -t "$repo:$tag" "$root/deploy/test" >/dev/null
 }
 
+# parallel <lệnh...>: chạy nền; wait_all lỗi khi có lệnh lỗi.
+build_jobs=''
+parallel() {
+  "$@" &
+  build_jobs="$build_jobs $!"
+}
+wait_all() {
+  local pid status=0
+  for pid in $build_jobs; do wait "$pid" || status=1; done
+  build_jobs=''
+  return "$status"
+}
+
+# Tải trước các image mà mọi phần cùng dùng.
+for image in "$postgres_image" "$rclone_image" "$(sed -n 's/^    image: \(caddy:.*\)/\1/p' "$root/deploy/compose.yaml")"; do
+  parallel docker pull -q "$image" >/dev/null
+done
+parallel build_test host host
 build_real "$repo:base" 1.0.0
 docker push -q "$repo:base" >/dev/null
 if [ "$TEST_SERVER" = real ]; then
-  build_real "$repo:v1" 1.0.0
-  build_real "$repo:v2" 2.0.0
+  parallel build_real "$repo:v1" 1.0.0
+  parallel build_real "$repo:v2" 2.0.0
 else
-  build_test v1 server --build-arg FAKE_VERSION=1.0.0
-  build_test v2 server --build-arg FAKE_VERSION=2.0.0
+  parallel build_test v1 server --build-arg FAKE_VERSION=1.0.0
+  parallel build_test v2 server --build-arg FAKE_VERSION=2.0.0
 fi
-build_test broken server --build-arg FAKE_READYZ=fail
-build_test bad-migrate server --build-arg FAKE_MIGRATE=fail
-build_test host host
-build_test pg99 postgres --build-arg FAKE_MAJOR=99
-build_test pgbad postgres-broken
+parallel build_test broken server --build-arg FAKE_READYZ=fail
+parallel build_test bad-migrate server --build-arg FAKE_MIGRATE=fail
+parallel build_test pg99 postgres --build-arg FAKE_MAJOR=99
+parallel build_test pgbad postgres-broken
+wait_all
 v1=$(push v1) v2=$(push v2) broken=$(push broken) bad_migrate=$(push bad-migrate)
 
 # --- Chạy song song, in kết quả theo thứ tự.
@@ -623,6 +641,7 @@ run_part() {
   export COFFEE_ENV=$run-$1
   state=$COFFEE_ROOT/$COFFEE_ENV
   mkdir -p "$work"
+  SECONDS=0
   "part_$1"
   echo "$failed" >"$work/result"
   echo "      $1: $SECONDS giây"

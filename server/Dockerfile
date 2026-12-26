@@ -5,11 +5,12 @@ ENV CGO_ENABLED=0 GOTOOLCHAIN=local
 WORKDIR /src
 COPY api/go.mod api/go.sum api/
 COPY server/go.mod server/go.sum server/
-RUN cd server && go mod download
+RUN --mount=type=cache,target=/go/pkg/mod cd server && go mod download
 COPY api/ api/
 COPY server/ server/
 ARG TARGETOS TARGETARCH VERSION=dev
-RUN cd server && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+  cd server && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
   -ldflags "-s -w -X github.com/lehieu2003/coffee-pos/server/internal/version.Version=$VERSION" \
   -o /coffee-server ./cmd/coffee-server
 
