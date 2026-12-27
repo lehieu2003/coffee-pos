@@ -23,7 +23,7 @@ type operation struct {
 	errors     []string
 }
 
-// Bảng operation trong kế hoạch bước 1, Task 2. Mọi operation đều có thêm lỗi 500.
+// Bảng operation trong kế hoạch bước 1, Task 2 và bước 2, Task 1. Mọi operation đều có thêm lỗi 500.
 var operations = map[string]operation{
 	"getMeta":                 {"GET /v1/meta", public, nil},
 	"login":                   {"POST /v1/auth/login", public, []string{"400", "401", "429"}},
@@ -43,6 +43,21 @@ var operations = map[string]operation{
 	"updateModifierGroup":     {"PUT /v1/modifier-groups/{id}", "menu.manage", []string{"400", "401", "403", "404", "409"}},
 	"setProductAvailability":  {"PATCH /v1/products/{id}/availability", "menu.availability", []string{"400", "401", "403", "404"}},
 	"setModifierAvailability": {"PATCH /v1/modifiers/{id}/availability", "menu.availability", []string{"400", "401", "403", "404"}},
+	"quoteOrder":              {"POST /v1/orders/quote", "orders.sell", []string{"400", "401", "403", "409"}},
+	"createOrder":             {"POST /v1/orders", "orders.sell", []string{"400", "401", "403", "409"}},
+	"payOrder":                {"POST /v1/orders/{id}/payment", "orders.sell", []string{"400", "401", "403", "404", "409"}},
+	"cancelOrder":             {"POST /v1/orders/{id}/cancel", "orders.sell", []string{"400", "401", "403", "404", "409"}},
+	"listOrders":              {"GET /v1/orders", "orders.read", []string{"400", "401", "403"}},
+	"getOrder":                {"GET /v1/orders/{id}", "orders.read", []string{"400", "401", "403", "404"}},
+	"getSettings":             {"GET /v1/settings", "orders.read", []string{"401", "403"}},
+	"updateSettings":          {"PUT /v1/settings", "settings.manage", []string{"400", "401", "403", "409"}},
+	"getCurrentShift":         {"GET /v1/shifts/current", "shifts.operate", []string{"401", "403"}},
+	"openShift":               {"POST /v1/shifts", "shifts.operate", []string{"400", "401", "403", "409"}},
+	"addCashMovement":         {"POST /v1/shifts/{id}/movements", "shifts.operate", []string{"400", "401", "403", "404", "409"}},
+	"countShift":              {"POST /v1/shifts/{id}/counts", "shifts.operate", []string{"400", "401", "403", "404", "409"}},
+	"closeShift":              {"POST /v1/shifts/{id}/close", "shifts.operate", []string{"400", "401", "403", "404", "409"}},
+	"listShifts":              {"GET /v1/shifts", "shifts.read", []string{"400", "401", "403"}},
+	"streamEvents":            {"GET /v1/events", signedIn, []string{"401", "403"}},
 }
 
 func loadSpec(t *testing.T) *openapi3.T {
@@ -164,6 +179,8 @@ func TestErrorCodes(t *testing.T) {
 		"invalid_request", "unauthenticated", "invalid_credentials", "too_many_attempts", "forbidden",
 		"not_found", "duplicate_name", "version_conflict", "last_manager", "internal",
 		"payload_too_large", "not_implemented", "unavailable",
+		"shift_required", "shift_already_open", "shift_has_pending_orders", "note_required", "idempotency_conflict",
+		"total_changed", "item_unavailable", "transfer_disabled", "invalid_state", "already_paid",
 	}
 	if !slices.Equal(schema.Value.Enum, want) {
 		t.Errorf("mã lỗi là %v, cần %v", schema.Value.Enum, want)
@@ -253,7 +270,7 @@ func TestUpdatesCarryVersionAndChildIDs(t *testing.T) {
 		}
 	})
 
-	for _, id := range []string{"updateCategory", "updateProduct", "updateModifierGroup"} {
+	for _, id := range []string{"updateCategory", "updateProduct", "updateModifierGroup", "updateSettings"} {
 		body := bodies[id]
 		if body == nil {
 			t.Errorf("%s: thiếu nội dung yêu cầu", id)
@@ -276,5 +293,147 @@ func TestUpdatesCarryVersionAndChildIDs(t *testing.T) {
 		if body.Properties["sold_out"] != nil {
 			t.Errorf("%s: sold_out chỉ đổi qua operation availability", id)
 		}
+	}
+}
+
+// Gửi lại các việc này có thể tạo đơn, thanh toán hoặc lần đếm thứ hai, nên khóa chống trùng là bắt buộc.
+func TestWriteOperationsRequireIdempotencyKey(t *testing.T) {
+	want := []string{
+		"addCashMovement", "cancelOrder", "closeShift", "countShift", "createOrder", "openShift", "payOrder",
+	}
+	var got []string
+	eachOperation(loadSpec(t), func(_ string, op *openapi3.Operation) {
+		p := op.Parameters.GetByInAndName(openapi3.ParameterInHeader, "Idempotency-Key")
+		if p == nil {
+			return
+		}
+		got = append(got, op.OperationID)
+		if !p.Required || !p.Schema.Value.Type.Is("string") || p.Schema.Value.Format != "uuid" {
+			t.Errorf("%s: Idempotency-Key phải bắt buộc và là UUID", op.OperationID)
+		}
+	})
+	slices.Sort(got)
+	if !slices.Equal(got, want) {
+		t.Errorf("operation có Idempotency-Key: %v, cần %v", got, want)
+	}
+}
+
+// Đơn lớn nhất gửi được, ở giá cao nhất của menu, vẫn nằm trong giới hạn của mọi trường tiền và trong
+// Number.MAX_SAFE_INTEGER của JavaScript.
+func TestLargestOrderFits(t *testing.T) {
+	schemas := loadSpec(t).Components.Schemas
+	if schemas["OrderLineInput"] == nil || schemas["Amount"] == nil || schemas["UnitPrice"] == nil {
+		t.Fatal("thiếu schema OrderLineInput, Amount hoặc UnitPrice")
+	}
+	line := schemas["OrderLineInput"].Value.Properties
+	price := int64(*schemas["Price"].Value.Max)
+	unit := price * int64(1+*line["modifier_ids"].Value.MaxItems) //nolint:gosec // giới hạn nhỏ
+	quantity := int64(*line["quantity"].Value.Max)
+	lines := int64(*schemas["OrderInput"].Value.Properties["lines"].Value.MaxItems) //nolint:gosec // giới hạn nhỏ
+	if quantity != 99 || lines != 50 {
+		t.Errorf("đơn có tối đa %d dòng × %d ly, cần 50 × 99", lines, quantity)
+	}
+	amount := schemas["Amount"].Value
+	if got := int64(*schemas["UnitPrice"].Value.Max); got != unit {
+		t.Errorf("đơn giá tối đa %d, cần %d", got, unit)
+	}
+	if total := unit * quantity * lines; total > int64(*amount.Max) {
+		t.Errorf("đơn lớn nhất là %d, vượt giới hạn %d", total, int64(*amount.Max))
+	}
+	if *amount.Max > 1<<53-1 {
+		t.Errorf("giới hạn %.0f không biểu diễn đúng được trong JavaScript", *amount.Max)
+	}
+
+	for schema, fields := range map[string][]string{
+		"OrderInput":        {"expected_total"},
+		"PaymentInput":      {"tendered"},
+		"Payment":           {"amount", "tendered", "change"},
+		"Quote":             {"subtotal", "discount", "total"},
+		"QuoteLine":         {"discount", "total"},
+		"Order":             {"subtotal", "discount", "total"},
+		"OrderLine":         {"discount", "total"},
+		"ShiftOpen":         {"opening_cash"},
+		"CashCountInput":    {"counted_cash"},
+		"CashCount":         {"counted_cash"},
+		"CashMovementInput": {"amount"},
+		"CashMovement":      {"amount"},
+		"Shift":             {"opening_cash"},
+	} {
+		for _, field := range fields {
+			ref := schemas[schema]
+			if ref == nil || ref.Value.Properties[field] == nil {
+				t.Errorf("thiếu %s.%s", schema, field)
+				continue
+			}
+			s := ref.Value.Properties[field].Value
+			if s.Format != "int64" || s.Min == nil || *s.Min < 0 || s.Max == nil || *s.Max != *amount.Max {
+				t.Errorf("%s.%s: tiền phải là int64 không âm, tối đa %.0f", schema, field, *amount.Max)
+			}
+		}
+	}
+}
+
+// Tiền đáng có và những số suy ra được nó chỉ nằm trong result, trường không bắt buộc và vắng mặt khi ca đang mở.
+func TestExpectedCashOnlyInShiftResult(t *testing.T) {
+	doc := loadSpec(t)
+	secret := []string{"cash_sales", "transfer_demo", "expected_cash", "difference"}
+	found := 0
+	eachOperation(doc, func(_ string, op *openapi3.Operation) {
+		for status, response := range op.Responses.Map() {
+			eachSchema(op.OperationID+" "+status, bodySchema(response.Value.Content), func(path string, s *openapi3.Schema) {
+				parent, name := path[:max(strings.LastIndex(path, "."), 0)], path[strings.LastIndex(path, ".")+1:]
+				if slices.Contains(secret, name) {
+					found++
+					if !strings.HasSuffix(parent, ".result") {
+						t.Errorf("%s: nằm ngoài result", path)
+					}
+				}
+				if slices.Contains(s.Required, "result") {
+					t.Errorf("%s: result phải vắng mặt được khi ca đang OPEN", path)
+				}
+			})
+		}
+	})
+	// getCurrentShift, openShift, addCashMovement, countShift, closeShift và listShifts.
+	if found != 6*len(secret) {
+		t.Errorf("thấy %d trường tiền đáng có, cần %d", found, 6*len(secret))
+	}
+}
+
+// Tham số của danh sách cũng có giới hạn, và cursor là chuỗi app không tự tạo.
+func TestListParameters(t *testing.T) {
+	want := map[string][]string{
+		"listOrders": {"cursor", "from", "number", "payment_status", "status", "to"},
+		"listShifts": {"cursor", "from", "to"},
+	}
+	eachOperation(loadSpec(t), func(_ string, op *openapi3.Operation) {
+		names, ok := want[op.OperationID]
+		if !ok {
+			return
+		}
+		delete(want, op.OperationID)
+		var got []string
+		for _, p := range op.Parameters {
+			got = append(got, p.Value.Name)
+			s := p.Value.Schema.Value
+			if p.Value.Required {
+				t.Errorf("%s: %s không được bắt buộc", op.OperationID, p.Value.Name)
+			}
+			if s.Type.Is("string") && s.MaxLength == nil && len(s.Enum) == 0 && s.Format != "date" ||
+				s.Type.Is("integer") && (s.Min == nil || s.Max == nil) {
+				t.Errorf("%s: %s thiếu giới hạn", op.OperationID, p.Value.Name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, names) {
+			t.Errorf("%s: tham số %v, cần %v", op.OperationID, got, names)
+		}
+		if next := bodySchema(op.Responses.Status(http.StatusOK).Value.Content).Value; next.Properties["next_cursor"] == nil ||
+			slices.Contains(next.Required, "next_cursor") {
+			t.Errorf("%s: next_cursor phải có và không bắt buộc", op.OperationID)
+		}
+	})
+	if len(want) != 0 {
+		t.Errorf("chưa thấy %v", slices.Sorted(maps.Keys(want)))
 	}
 }

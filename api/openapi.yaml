@@ -15,6 +15,9 @@ info:
     - Tên trùng được so không phân biệt hoa thường, khoảng trắng thừa và dạng Unicode.
     - Trường không có trong hợp đồng bị bỏ qua.
     - Danh sách rỗng là `[]`, không phải `null`.
+    - Server tự tính mọi số tiền. Số tiền app gửi lên chỉ để đối chiếu.
+    - Ngày bán hàng và bộ lọc theo ngày tính theo `Asia/Ho_Chi_Minh`.
+    - Ghi chú, lý do và thông tin quán cũng được cắt khoảng trắng hai đầu trước khi kiểm tra.
 servers:
   - url: /
 security:
@@ -24,6 +27,10 @@ tags:
   - name: auth
   - name: staff
   - name: menu
+  - name: orders
+  - name: settings
+  - name: shifts
+  - name: events
 
 paths:
   /v1/meta:
@@ -616,6 +623,559 @@ paths:
           $ref: '#/components/responses/NotFound'
         '500':
           $ref: '#/components/responses/Internal'
+  /v1/orders/quote:
+    post:
+      operationId: quoteOrder
+      tags: [orders]
+      summary: Báo giá cho giỏ hàng, không lưu gì
+      description: |
+        Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+      x-permission: orders.sell
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QuoteInput'
+      responses:
+        '200':
+          description: Giá của từng dòng và tổng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Quote'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`item_unavailable` như `createOrder`."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: Tra cứu đơn
+      description: |
+        Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+        `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+      x-permission: orders.read
+      parameters:
+        - name: from
+          in: query
+          description: Từ ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Đến ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+          schema:
+            type: string
+            format: date
+        - name: number
+          in: query
+          description: Đúng mã đơn, không cần số 0 ở đầu; `42` tìm ra đơn `042`.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 2147483647
+        - name: status
+          in: query
+          description: Trạng thái đơn.
+          schema:
+            $ref: '#/components/schemas/OrderStatus'
+        - name: payment_status
+          in: query
+          description: Trạng thái thanh toán.
+          schema:
+            $ref: '#/components/schemas/PaymentStatus'
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Một trang đơn hàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Tạo đơn, có thể thu tiền luôn
+      description: |
+        Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+        hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+
+        - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+          trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+        - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+        - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+      x-permission: orders.sell
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderInput'
+      responses:
+        '201':
+          description: Đơn vừa tạo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`item_unavailable`: món, size hoặc tùy chọn đã hết hàng hoặc ngừng dùng; `field` chỉ dòng, như `lines[1]`. `total_changed` với `field` là `expected_total`: tổng server tính khác `expected_total`; gọi `quoteOrder` để biết giá mới của từng dòng. `shift_required`: không có ca đang `OPEN`. `transfer_disabled`: máy chủ không nhận chuyển khoản. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: Một đơn hàng
+      description: |
+        Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+      x-permission: orders.read
+      responses:
+        '200':
+          description: Đơn hàng
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/orders/{id}/payment:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: payOrder
+      tags: [orders]
+      summary: Thu đủ tiền cho đơn đang chờ
+      description: |
+        Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+
+        - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+        - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+        - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+      x-permission: orders.sell
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentInput'
+      responses:
+        '200':
+          description: Đơn đã thanh toán
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`already_paid`: đơn đã được thu tiền. `invalid_state`: đơn đã hủy. `shift_required`: không có ca đang `OPEN`. `transfer_disabled`: máy chủ không nhận chuyển khoản. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/orders/{id}/cancel:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: cancelOrder
+      tags: [orders]
+      summary: Hủy đơn chưa thanh toán
+      description: |
+        Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+      x-permission: orders.sell
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrderCancel'
+      responses:
+        '200':
+          description: Đơn đã hủy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Order'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`already_paid`: đơn đã được thu tiền. `invalid_state`: đơn đã hủy từ trước. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/settings:
+    get:
+      operationId: getSettings
+      tags: [settings]
+      summary: Thông tin quán
+      description: |
+        Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+      x-permission: orders.read
+      responses:
+        '200':
+          description: Thông tin quán
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+    put:
+      operationId: updateSettings
+      tags: [settings]
+      summary: Sửa thông tin quán
+      description: |
+        Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+        `transfer_mode` không đổi được qua API.
+      x-permission: settings.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsUpdate'
+      responses:
+        '200':
+          description: Thông tin quán sau khi sửa
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Settings'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`version_conflict`: người khác đã sửa trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/shifts/current:
+    get:
+      operationId: getCurrentShift
+      tags: [shifts]
+      summary: Ca chưa chốt
+      description: |
+        Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+      x-permission: shifts.operate
+      responses:
+        '200':
+          description: Ca đang `OPEN` hoặc `COUNTING`, nếu có
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentShift'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/shifts:
+    get:
+      operationId: listShifts
+      tags: [shifts]
+      summary: Lịch sử ca
+      description: |
+        Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+        `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+      x-permission: shifts.read
+      parameters:
+        - name: from
+          in: query
+          description: Ca mở từ ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: Ca mở đến ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+          schema:
+            type: string
+            format: date
+        - $ref: '#/components/parameters/Cursor'
+      responses:
+        '200':
+          description: Một trang ca làm việc
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShiftList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
+    post:
+      operationId: openShift
+      tags: [shifts]
+      summary: Mở ca
+      description: |
+        Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+      x-permission: shifts.operate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftOpen'
+      responses:
+        '201':
+          description: Ca vừa mở
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shift'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: "`shift_already_open`: đã có ca chưa chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/shifts/{id}/movements:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: addCashMovement
+      tags: [shifts]
+      summary: Ghi thu khác hoặc chi khác
+      description: |
+        Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+        Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+      x-permission: shifts.operate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashMovementInput'
+      responses:
+        '200':
+          description: Ca sau khi ghi
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shift'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`invalid_state`: ca đang đếm hoặc đã chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/shifts/{id}/counts:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: countShift
+      tags: [shifts]
+      summary: Ghi một lần đếm két
+      description: |
+        Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+        Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+      x-permission: shifts.operate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CashCountInput'
+      responses:
+        '200':
+          description: Ca sau khi đếm
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shift'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`shift_has_pending_orders`: còn đơn chờ thanh toán; thu tiền hoặc hủy trước. `invalid_state`: ca đã chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/shifts/{id}/close:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    post:
+      operationId: closeShift
+      tags: [shifts]
+      summary: Chốt ca
+      description: |
+        Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+      x-permission: shifts.operate
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShiftClose'
+      responses:
+        '200':
+          description: Ca đã chốt
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shift'
+        '400':
+          description: "`invalid_request`: dữ liệu sai; `field` chỉ ra trường sai nếu xác định được. `note_required` với `field` là `note`: có chênh lệch nên phải ghi chú."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`invalid_state`: ca chưa đếm, đã chốt, hoặc `count_id` không phải lần đếm cuối cùng; tải lại ca. `idempotency_conflict`: khóa đã dùng cho nội dung khác."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/events:
+    get:
+      operationId: streamEvents
+      tags: [events]
+      summary: Luồng báo dữ liệu vừa thay đổi
+      description: |
+        Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+
+            event: changed
+            data: {"topic":"orders"}
+
+        Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+        Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+        Luồng đóng khi phiên không còn hiệu lực.
+      responses:
+        '200':
+          description: Luồng sự kiện, không tự kết thúc
+          content:
+            text/event-stream:
+              schema:
+                $ref: '#/components/schemas/ChangeEvent'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/Internal'
 
 components:
   securitySchemes:
@@ -632,6 +1192,25 @@ components:
       schema:
         type: string
         format: uuid
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+        Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+        Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+      schema:
+        type: string
+        format: uuid
+    Cursor:
+      name: cursor
+      in: query
+      description: Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
 
   responses:
     BadRequest:
@@ -683,6 +1262,16 @@ components:
         - payload_too_large
         - not_implemented
         - unavailable
+        - shift_required
+        - shift_already_open
+        - shift_has_pending_orders
+        - note_required
+        - idempotency_conflict
+        - total_changed
+        - item_unavailable
+        - transfer_disabled
+        - invalid_state
+        - already_paid
     Error:
       type: object
       required: [code, message, request_id]
@@ -694,7 +1283,7 @@ components:
           description: Thông báo tiếng Việt cho người dùng.
         field:
           type: string
-          description: Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
+          description: Trường sai trong nội dung yêu cầu, như `roles`, `variants`, `variants[0].price`, hoặc cả dòng như `lines[1]`. Chỉ số bắt đầu từ 0.
         request_id:
           type: string
           description: Mã để tra log.
@@ -704,8 +1293,8 @@ components:
       enum: [cashier, barista, server, manager]
     Permission:
       type: string
-      description: Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả. Bản sau có thể thêm quyền.
-      enum: [staff.manage, menu.manage, menu.availability, menu.read]
+      description: Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `cashier` thêm `orders.sell`, `orders.read` và `shifts.operate`; `manager` có tất cả. Bản sau có thể thêm quyền.
+      enum: [staff.manage, menu.manage, menu.availability, menu.read, settings.manage, orders.sell, orders.read, shifts.operate, shifts.read]
     Name:
       type: string
       minLength: 1
@@ -1212,3 +1801,580 @@ components:
         sold_out:
           type: boolean
           description: '`true` là hết hàng.'
+    Amount:
+      type: integer
+      format: int64
+      description: Số tiền VND của dòng, đơn hoặc két. Đủ cho 50 dòng × 99 ly với 100 tùy chọn ở giá cao nhất, và vẫn là số nguyên đúng trong JavaScript.
+      minimum: 0
+      maximum: 100000000000000
+    UnitPrice:
+      type: integer
+      format: int64
+      description: Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+      minimum: 0
+      maximum: 10100000000
+    Quantity:
+      type: integer
+      format: int32
+      minimum: 1
+      maximum: 99
+    OrderNote:
+      type: string
+      description: Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+      maxLength: 200
+    Reason:
+      type: string
+      description: Lý do, không được để trống.
+      minLength: 1
+      maxLength: 200
+    OrderStatus:
+      type: string
+      description: |
+        `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+        nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+      enum: [PENDING_PAYMENT, PAID, CANCELLED]
+    PaymentStatus:
+      type: string
+      enum: [UNPAID, PAID]
+    PaymentMethod:
+      type: string
+      description: Tiền mặt, chuyển khoản.
+      enum: [cash, transfer]
+    TransferMode:
+      type: string
+      readOnly: true
+      description: "`off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị."
+      enum: ['off', 'demo']
+    ShiftStatus:
+      type: string
+      description: "`OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại."
+      enum: [OPEN, COUNTING, CLOSED]
+    CashMovementKind:
+      type: string
+      description: Thu khác, chi khác.
+      enum: [in, out]
+    ChangeTopic:
+      type: string
+      description: Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+      enum: [menu, orders, settings, shifts]
+    StaffRef:
+      type: object
+      description: Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+      required: [id, display_name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        display_name:
+          $ref: '#/components/schemas/Name'
+    OrderLineInput:
+      type: object
+      required: [variant_id, modifier_ids, quantity, note]
+      properties:
+        variant_id:
+          type: string
+          format: uuid
+        modifier_ids:
+          type: array
+          description: Mỗi tùy chọn tối đa một lần; muốn gấp đôi thì menu phải có tùy chọn riêng. Không cần theo thứ tự.
+          maxItems: 100
+          uniqueItems: true
+          items:
+            {type: string, format: uuid}
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        note:
+          $ref: '#/components/schemas/OrderNote'
+    QuoteInput:
+      type: object
+      required: [lines]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OrderLineInput'
+    OrderInput:
+      type: object
+      required: [lines, expected_total]
+      properties:
+        lines:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/OrderLineInput'
+        expected_total:
+          type: integer
+          format: int64
+          description: Tổng thu ngân đang thấy, lấy từ `quoteOrder`. Khác với tổng server tính thì trả `total_changed`.
+          minimum: 0
+          maximum: 100000000000000
+        payment:
+          $ref: '#/components/schemas/PaymentInput'
+    PaymentInput:
+      type: object
+      required: [method]
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        tendered:
+          type: integer
+          format: int64
+          description: Tiền khách đưa. Bắt buộc với `cash` và ít nhất bằng tổng của đơn; không gửi với `transfer`.
+          minimum: 0
+          maximum: 100000000000000
+    OrderCancel:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          $ref: '#/components/schemas/Reason'
+    OrderLineModifier:
+      type: object
+      description: Tùy chọn đã chọn, xếp theo thứ tự nhóm của món rồi thứ tự trong nhóm.
+      required: [group_name, name, price]
+      properties:
+        group_name:
+          $ref: '#/components/schemas/Name'
+        name:
+          $ref: '#/components/schemas/Name'
+        price:
+          $ref: '#/components/schemas/Price'
+    QuoteLine:
+      type: object
+      required: [product_name, variant_name, unit_price, quantity, modifiers, note, discount, total]
+      properties:
+        product_name:
+          $ref: '#/components/schemas/Name'
+        variant_name:
+          $ref: '#/components/schemas/Name'
+        unit_price:
+          $ref: '#/components/schemas/UnitPrice'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        modifiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLineModifier'
+        note:
+          $ref: '#/components/schemas/OrderNote'
+        discount:
+          type: integer
+          format: int64
+          description: Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+          minimum: 0
+          maximum: 100000000000000
+        total:
+          type: integer
+          format: int64
+          description: "`unit_price` × `quantity` − `discount`."
+          minimum: 0
+          maximum: 100000000000000
+    Quote:
+      type: object
+      required: [lines, subtotal, discount, total]
+      properties:
+        lines:
+          type: array
+          items:
+            $ref: '#/components/schemas/QuoteLine'
+        subtotal:
+          type: integer
+          format: int64
+          description: Tổng `unit_price` × `quantity` của các dòng.
+          minimum: 0
+          maximum: 100000000000000
+        discount:
+          type: integer
+          format: int64
+          description: Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+          minimum: 0
+          maximum: 100000000000000
+        total:
+          type: integer
+          format: int64
+          description: "`subtotal` − `discount`, cũng là tổng `total` của các dòng."
+          minimum: 0
+          maximum: 100000000000000
+    OrderLine:
+      type: object
+      required: [id, product_name, variant_name, unit_price, quantity, modifiers, note, discount, total]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        product_name:
+          $ref: '#/components/schemas/Name'
+        variant_name:
+          $ref: '#/components/schemas/Name'
+        unit_price:
+          $ref: '#/components/schemas/UnitPrice'
+        quantity:
+          $ref: '#/components/schemas/Quantity'
+        modifiers:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderLineModifier'
+        note:
+          $ref: '#/components/schemas/OrderNote'
+        discount:
+          type: integer
+          format: int64
+          description: Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+          minimum: 0
+          maximum: 100000000000000
+        total:
+          type: integer
+          format: int64
+          description: "`unit_price` × `quantity` − `discount`."
+          minimum: 0
+          maximum: 100000000000000
+    Payment:
+      type: object
+      required: [method, demo, amount, confirmed_by, paid_at]
+      properties:
+        method:
+          $ref: '#/components/schemas/PaymentMethod'
+        demo:
+          type: boolean
+          description: '`true` là chuyển khoản minh họa, không có tiền thật. Tiền mặt luôn là `false`.'
+        amount:
+          type: integer
+          format: int64
+          description: Bằng `total` của đơn.
+          minimum: 0
+          maximum: 100000000000000
+        tendered:
+          type: integer
+          format: int64
+          description: Tiền khách đưa. Chỉ có với `cash`.
+          minimum: 0
+          maximum: 100000000000000
+        change:
+          type: integer
+          format: int64
+          description: Tiền thừa trả khách, bằng `tendered` − `amount`. Chỉ có với `cash`.
+          minimum: 0
+          maximum: 100000000000000
+        confirmed_by:
+          $ref: '#/components/schemas/StaffRef'
+        paid_at:
+          type: string
+          format: date-time
+          description: Lúc thu tiền.
+    Order:
+      type: object
+      description: "`payment` có khi và chỉ khi `payment_status` là `PAID`; `cancel_reason` có khi và chỉ khi `status` là `CANCELLED`."
+      required: [id, number, business_day, status, payment_status, lines, subtotal, discount, total, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        number:
+          type: string
+          description: Mã gọi khách, đánh lại từ `001` mỗi ngày bán hàng. Ít nhất 3 chữ số, dài hơn khi quá 999 đơn.
+          pattern: '^[0-9]{3,}$'
+          example: '042'
+        business_day:
+          type: string
+          format: date
+          description: Ngày bán hàng, là ngày của `created_at` theo giờ Việt Nam.
+        status:
+          $ref: '#/components/schemas/OrderStatus'
+        payment_status:
+          $ref: '#/components/schemas/PaymentStatus'
+        lines:
+          type: array
+          description: Theo thứ tự lúc tạo đơn.
+          items:
+            $ref: '#/components/schemas/OrderLine'
+        subtotal:
+          type: integer
+          format: int64
+          description: Tổng `unit_price` × `quantity` của các dòng.
+          minimum: 0
+          maximum: 100000000000000
+        discount:
+          type: integer
+          format: int64
+          description: Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+          minimum: 0
+          maximum: 100000000000000
+        total:
+          type: integer
+          format: int64
+          description: "`subtotal` − `discount`, cũng là tổng `total` của các dòng."
+          minimum: 0
+          maximum: 100000000000000
+        payment:
+          $ref: '#/components/schemas/Payment'
+        created_by:
+          $ref: '#/components/schemas/StaffRef'
+        created_at:
+          type: string
+          format: date-time
+          description: Lúc tạo đơn.
+        cancel_reason:
+          $ref: '#/components/schemas/Reason'
+        receipt_path:
+          type: string
+          description: Đường dẫn trang hóa đơn, như `/r/{token}`, nối sau `public_url`. Chỉ có khi đơn đã thanh toán. Ai có đường dẫn đều xem được hóa đơn, nên không ghi vào log.
+        demo_qr:
+          type: string
+          description: Nội dung QR minh họa, dạng `COFFEE POS DEMO <mã đơn> <số tiền>`; không phải lệnh chuyển tiền. Chỉ có khi đơn chờ thanh toán và `transfer_mode` là `demo`.
+    OrderList:
+      type: object
+      required: [orders]
+      properties:
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+        next_cursor:
+          type: string
+          description: Có khi còn trang sau.
+    Settings:
+      type: object
+      required: [shop_name, address, phone, receipt_footer, public_url, version, transfer_mode]
+      properties:
+        shop_name:
+          $ref: '#/components/schemas/Name'
+        address:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 200
+        phone:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 30
+          pattern: '^[0-9+(). -]*$'
+        receipt_footer:
+          type: string
+          description: Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+          maxLength: 300
+        public_url:
+          type: string
+          description: Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+          maxLength: 200
+          pattern: '^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?$'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          readOnly: true
+          description: Tăng sau mỗi lần sửa.
+        transfer_mode:
+          $ref: '#/components/schemas/TransferMode'
+    SettingsUpdate:
+      type: object
+      required: [shop_name, address, phone, receipt_footer, public_url, version]
+      properties:
+        shop_name:
+          $ref: '#/components/schemas/Name'
+        address:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 200
+        phone:
+          type: string
+          description: Có thể rỗng.
+          maxLength: 30
+          pattern: '^[0-9+(). -]*$'
+        receipt_footer:
+          type: string
+          description: Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+          maxLength: 300
+        public_url:
+          type: string
+          description: Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+          maxLength: 200
+          pattern: '^(https://[A-Za-z0-9.-]+(:[0-9]{1,5})?)?$'
+        version:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 9223372036854775807
+          description: Giá trị `version` đã đọc trước khi sửa.
+    ShiftOpen:
+      type: object
+      required: [opening_cash]
+      properties:
+        opening_cash:
+          type: integer
+          format: int64
+          description: Tiền đầu ca trong két.
+          minimum: 0
+          maximum: 100000000000000
+    CashMovementInput:
+      type: object
+      required: [kind, amount, reason]
+      properties:
+        kind:
+          $ref: '#/components/schemas/CashMovementKind'
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000000000
+        reason:
+          $ref: '#/components/schemas/Reason'
+    CashCountInput:
+      type: object
+      required: [counted_cash]
+      properties:
+        counted_cash:
+          type: integer
+          format: int64
+          description: Toàn bộ tiền mặt đếm được trong két, gồm cả tiền đầu ca.
+          minimum: 0
+          maximum: 100000000000000
+    ShiftClose:
+      type: object
+      required: [count_id]
+      properties:
+        count_id:
+          type: string
+          format: uuid
+          description: Lần đếm cuối cùng mà thu ngân đang thấy.
+        note:
+          type: string
+          description: Bắt buộc và không được trống khi có chênh lệch.
+          maxLength: 500
+    CashMovement:
+      type: object
+      required: [id, kind, amount, reason, created_by, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        kind:
+          $ref: '#/components/schemas/CashMovementKind'
+        amount:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 100000000000000
+        reason:
+          $ref: '#/components/schemas/Reason'
+        created_by:
+          $ref: '#/components/schemas/StaffRef'
+        created_at:
+          type: string
+          format: date-time
+          description: Lúc ghi.
+    CashCount:
+      type: object
+      required: [id, counted_cash, counted_by, counted_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        counted_cash:
+          type: integer
+          format: int64
+          description: Tiền mặt đếm được.
+          minimum: 0
+          maximum: 100000000000000
+        counted_by:
+          $ref: '#/components/schemas/StaffRef'
+        counted_at:
+          type: string
+          format: date-time
+          description: Lúc ghi lần đếm.
+    ShiftResult:
+      type: object
+      description: Kết quả đếm két.
+      required: [cash_sales, transfer_demo, expected_cash, difference]
+      properties:
+        cash_sales:
+          type: integer
+          format: int64
+          description: Tiền mặt đã thu trong ca.
+          minimum: 0
+        transfer_demo:
+          type: integer
+          format: int64
+          description: Chuyển khoản minh họa trong ca. Không tính vào két.
+          minimum: 0
+        expected_cash:
+          type: integer
+          format: int64
+          description: Tiền đầu ca + tiền mặt đã thu + thu khác − chi khác. Âm được khi khoản chi ghi nhiều hơn tiền trong két.
+        difference:
+          type: integer
+          format: int64
+          description: Lần đếm cuối cùng − `expected_cash`. Âm là thiếu, dương là thừa.
+    Shift:
+      type: object
+      description: Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`.
+      required: [id, status, opened_by, opened_at, opening_cash, movements, counts]
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        status:
+          $ref: '#/components/schemas/ShiftStatus'
+        opened_by:
+          $ref: '#/components/schemas/StaffRef'
+        opened_at:
+          type: string
+          format: date-time
+          description: Lúc mở ca.
+        opening_cash:
+          type: integer
+          format: int64
+          description: Tiền đầu ca trong két.
+          minimum: 0
+          maximum: 100000000000000
+        movements:
+          type: array
+          description: Cũ nhất trước.
+          items:
+            $ref: '#/components/schemas/CashMovement'
+        counts:
+          type: array
+          description: Mọi lần đếm, cũ nhất trước. Rỗng khi ca đang `OPEN`.
+          items:
+            $ref: '#/components/schemas/CashCount'
+        closed_by:
+          $ref: '#/components/schemas/StaffRef'
+        closed_at:
+          type: string
+          format: date-time
+          description: Lúc chốt ca.
+        note:
+          type: string
+          description: Ghi chú lúc chốt ca.
+          maxLength: 500
+        result:
+          $ref: '#/components/schemas/ShiftResult'
+    CurrentShift:
+      type: object
+      properties:
+        shift:
+          $ref: '#/components/schemas/Shift'
+    ShiftList:
+      type: object
+      required: [shifts]
+      properties:
+        shifts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shift'
+        next_cursor:
+          type: string
+          description: Có khi còn trang sau.
+    ChangeEvent:
+      type: object
+      description: Nội dung `data` của một sự kiện `changed`.
+      required: [topic]
+      properties:
+        topic:
+          $ref: '#/components/schemas/ChangeTopic'

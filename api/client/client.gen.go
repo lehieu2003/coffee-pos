@@ -16,29 +16,85 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CashMovementKind.
+const (
+	CashMovementKindIn  CashMovementKind = "in"
+	CashMovementKindOut CashMovementKind = "out"
+)
+
+// Valid indicates whether the value is a known member of the CashMovementKind enum.
+func (e CashMovementKind) Valid() bool {
+	switch e {
+	case CashMovementKindIn:
+		return true
+	case CashMovementKindOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeTopic.
+const (
+	ChangeTopicMenu     ChangeTopic = "menu"
+	ChangeTopicOrders   ChangeTopic = "orders"
+	ChangeTopicSettings ChangeTopic = "settings"
+	ChangeTopicShifts   ChangeTopic = "shifts"
+)
+
+// Valid indicates whether the value is a known member of the ChangeTopic enum.
+func (e ChangeTopic) Valid() bool {
+	switch e {
+	case ChangeTopicMenu:
+		return true
+	case ChangeTopicOrders:
+		return true
+	case ChangeTopicSettings:
+		return true
+	case ChangeTopicShifts:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorCode.
 const (
-	ErrorCodeDuplicateName      ErrorCode = "duplicate_name"
-	ErrorCodeForbidden          ErrorCode = "forbidden"
-	ErrorCodeInternal           ErrorCode = "internal"
-	ErrorCodeInvalidCredentials ErrorCode = "invalid_credentials"
-	ErrorCodeInvalidRequest     ErrorCode = "invalid_request"
-	ErrorCodeLastManager        ErrorCode = "last_manager"
-	ErrorCodeNotFound           ErrorCode = "not_found"
-	ErrorCodeNotImplemented     ErrorCode = "not_implemented"
-	ErrorCodePayloadTooLarge    ErrorCode = "payload_too_large"
-	ErrorCodeTooManyAttempts    ErrorCode = "too_many_attempts"
-	ErrorCodeUnauthenticated    ErrorCode = "unauthenticated"
-	ErrorCodeUnavailable        ErrorCode = "unavailable"
-	ErrorCodeVersionConflict    ErrorCode = "version_conflict"
+	ErrorCodeAlreadyPaid           ErrorCode = "already_paid"
+	ErrorCodeDuplicateName         ErrorCode = "duplicate_name"
+	ErrorCodeForbidden             ErrorCode = "forbidden"
+	ErrorCodeIdempotencyConflict   ErrorCode = "idempotency_conflict"
+	ErrorCodeInternal              ErrorCode = "internal"
+	ErrorCodeInvalidCredentials    ErrorCode = "invalid_credentials"
+	ErrorCodeInvalidRequest        ErrorCode = "invalid_request"
+	ErrorCodeInvalidState          ErrorCode = "invalid_state"
+	ErrorCodeItemUnavailable       ErrorCode = "item_unavailable"
+	ErrorCodeLastManager           ErrorCode = "last_manager"
+	ErrorCodeNotFound              ErrorCode = "not_found"
+	ErrorCodeNotImplemented        ErrorCode = "not_implemented"
+	ErrorCodeNoteRequired          ErrorCode = "note_required"
+	ErrorCodePayloadTooLarge       ErrorCode = "payload_too_large"
+	ErrorCodeShiftAlreadyOpen      ErrorCode = "shift_already_open"
+	ErrorCodeShiftHasPendingOrders ErrorCode = "shift_has_pending_orders"
+	ErrorCodeShiftRequired         ErrorCode = "shift_required"
+	ErrorCodeTooManyAttempts       ErrorCode = "too_many_attempts"
+	ErrorCodeTotalChanged          ErrorCode = "total_changed"
+	ErrorCodeTransferDisabled      ErrorCode = "transfer_disabled"
+	ErrorCodeUnauthenticated       ErrorCode = "unauthenticated"
+	ErrorCodeUnavailable           ErrorCode = "unavailable"
+	ErrorCodeVersionConflict       ErrorCode = "version_conflict"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
+	case ErrorCodeAlreadyPaid:
+		return true
 	case ErrorCodeDuplicateName:
 		return true
 	case ErrorCodeForbidden:
+		return true
+	case ErrorCodeIdempotencyConflict:
 		return true
 	case ErrorCodeInternal:
 		return true
@@ -46,15 +102,31 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case ErrorCodeInvalidRequest:
 		return true
+	case ErrorCodeInvalidState:
+		return true
+	case ErrorCodeItemUnavailable:
+		return true
 	case ErrorCodeLastManager:
 		return true
 	case ErrorCodeNotFound:
 		return true
 	case ErrorCodeNotImplemented:
 		return true
+	case ErrorCodeNoteRequired:
+		return true
 	case ErrorCodePayloadTooLarge:
 		return true
+	case ErrorCodeShiftAlreadyOpen:
+		return true
+	case ErrorCodeShiftHasPendingOrders:
+		return true
+	case ErrorCodeShiftRequired:
+		return true
 	case ErrorCodeTooManyAttempts:
+		return true
+	case ErrorCodeTotalChanged:
+		return true
+	case ErrorCodeTransferDisabled:
 		return true
 	case ErrorCodeUnauthenticated:
 		return true
@@ -67,11 +139,73 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for OrderStatus.
+const (
+	OrderStatusCANCELLED      OrderStatus = "CANCELLED"
+	OrderStatusPAID           OrderStatus = "PAID"
+	OrderStatusPENDINGPAYMENT OrderStatus = "PENDING_PAYMENT"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case OrderStatusCANCELLED:
+		return true
+	case OrderStatusPAID:
+		return true
+	case OrderStatusPENDINGPAYMENT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentMethod.
+const (
+	PaymentMethodCash     PaymentMethod = "cash"
+	PaymentMethodTransfer PaymentMethod = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the PaymentMethod enum.
+func (e PaymentMethod) Valid() bool {
+	switch e {
+	case PaymentMethodCash:
+		return true
+	case PaymentMethodTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentStatus.
+const (
+	PaymentStatusPAID   PaymentStatus = "PAID"
+	PaymentStatusUNPAID PaymentStatus = "UNPAID"
+)
+
+// Valid indicates whether the value is a known member of the PaymentStatus enum.
+func (e PaymentStatus) Valid() bool {
+	switch e {
+	case PaymentStatusPAID:
+		return true
+	case PaymentStatusUNPAID:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Permission.
 const (
 	PermissionMenuAvailability Permission = "menu.availability"
 	PermissionMenuManage       Permission = "menu.manage"
 	PermissionMenuRead         Permission = "menu.read"
+	PermissionOrdersRead       Permission = "orders.read"
+	PermissionOrdersSell       Permission = "orders.sell"
+	PermissionSettingsManage   Permission = "settings.manage"
+	PermissionShiftsOperate    Permission = "shifts.operate"
+	PermissionShiftsRead       Permission = "shifts.read"
 	PermissionStaffManage      Permission = "staff.manage"
 )
 
@@ -83,6 +217,16 @@ func (e Permission) Valid() bool {
 	case PermissionMenuManage:
 		return true
 	case PermissionMenuRead:
+		return true
+	case PermissionOrdersRead:
+		return true
+	case PermissionOrdersSell:
+		return true
+	case PermissionSettingsManage:
+		return true
+	case PermissionShiftsOperate:
+		return true
+	case PermissionShiftsRead:
 		return true
 	case PermissionStaffManage:
 		return true
@@ -115,11 +259,101 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ShiftStatus.
+const (
+	ShiftStatusCLOSED   ShiftStatus = "CLOSED"
+	ShiftStatusCOUNTING ShiftStatus = "COUNTING"
+	ShiftStatusOPEN     ShiftStatus = "OPEN"
+)
+
+// Valid indicates whether the value is a known member of the ShiftStatus enum.
+func (e ShiftStatus) Valid() bool {
+	switch e {
+	case ShiftStatusCLOSED:
+		return true
+	case ShiftStatusCOUNTING:
+		return true
+	case ShiftStatusOPEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferMode.
+const (
+	TransferModeDemo TransferMode = "demo"
+	TransferModeOff  TransferMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the TransferMode enum.
+func (e TransferMode) Valid() bool {
+	switch e {
+	case TransferModeDemo:
+		return true
+	case TransferModeOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Availability defines model for Availability.
 type Availability struct {
 	// SoldOut `true` là hết hàng.
 	SoldOut bool `json:"sold_out"`
 }
+
+// CashCount defines model for CashCount.
+type CashCount struct {
+	// CountedAt Lúc ghi lần đếm.
+	CountedAt time.Time `json:"counted_at"`
+
+	// CountedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CountedBy StaffRef `json:"counted_by"`
+
+	// CountedCash Tiền mặt đếm được.
+	CountedCash int64              `json:"counted_cash"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// CashCountInput defines model for CashCountInput.
+type CashCountInput struct {
+	// CountedCash Toàn bộ tiền mặt đếm được trong két, gồm cả tiền đầu ca.
+	CountedCash int64 `json:"counted_cash"`
+}
+
+// CashMovement defines model for CashMovement.
+type CashMovement struct {
+	Amount int64 `json:"amount"`
+
+	// CreatedAt Lúc ghi.
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CreatedBy StaffRef           `json:"created_by"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Kind Thu khác, chi khác.
+	Kind CashMovementKind `json:"kind"`
+
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// CashMovementInput defines model for CashMovementInput.
+type CashMovementInput struct {
+	Amount int64 `json:"amount"`
+
+	// Kind Thu khác, chi khác.
+	Kind CashMovementKind `json:"kind"`
+
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// CashMovementKind Thu khác, chi khác.
+type CashMovementKind string
 
 // Category defines model for Category.
 type Category struct {
@@ -158,6 +392,12 @@ type CategoryUpdate struct {
 	Version int64 `json:"version"`
 }
 
+// ChangeEvent Nội dung `data` của một sự kiện `changed`.
+type ChangeEvent struct {
+	// Topic Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+	Topic ChangeTopic `json:"topic"`
+}
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	// CurrentPassword Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
@@ -165,15 +405,24 @@ type ChangePasswordRequest struct {
 	NewPassword     NewPassword     `json:"new_password,omitempty"`
 }
 
+// ChangeTopic Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+type ChangeTopic string
+
 // CurrentPassword Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
 type CurrentPassword = string
+
+// CurrentShift defines model for CurrentShift.
+type CurrentShift struct {
+	// Shift Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`.
+	Shift *Shift `json:"shift,omitempty"`
+}
 
 // Error defines model for Error.
 type Error struct {
 	// Code Mã ổn định để app xử lý. Bản sau có thể thêm mã; app gặp mã lạ thì hiện `message`.
 	Code ErrorCode `json:"code"`
 
-	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
+	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants`, `variants[0].price`, hoặc cả dòng như `lines[1]`. Chỉ số bắt đầu từ 0.
 	Field *string `json:"field,omitempty"`
 
 	// Message Thông báo tiếng Việt cho người dùng.
@@ -313,7 +562,159 @@ type Name = string
 // NewPassword defines model for NewPassword.
 type NewPassword = string
 
-// Permission Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả. Bản sau có thể thêm quyền.
+// Order `payment` có khi và chỉ khi `payment_status` là `PAID`; `cancel_reason` có khi và chỉ khi `status` là `CANCELLED`.
+type Order struct {
+	// BusinessDay Ngày bán hàng, là ngày của `created_at` theo giờ Việt Nam.
+	BusinessDay openapi_types.Date `json:"business_day"`
+
+	// CancelReason Lý do, không được để trống.
+	CancelReason *Reason `json:"cancel_reason,omitempty"`
+
+	// CreatedAt Lúc tạo đơn.
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CreatedBy StaffRef `json:"created_by"`
+
+	// DemoQr Nội dung QR minh họa, dạng `COFFEE POS DEMO <mã đơn> <số tiền>`; không phải lệnh chuyển tiền. Chỉ có khi đơn chờ thanh toán và `transfer_mode` là `demo`.
+	DemoQr *string `json:"demo_qr,omitempty"`
+
+	// Discount Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+	Discount int64              `json:"discount"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// Lines Theo thứ tự lúc tạo đơn.
+	Lines []OrderLine `json:"lines"`
+
+	// Number Mã gọi khách, đánh lại từ `001` mỗi ngày bán hàng. Ít nhất 3 chữ số, dài hơn khi quá 999 đơn.
+	//
+	// Example: 042
+	Number        string        `json:"number"`
+	Payment       *Payment      `json:"payment,omitempty"`
+	PaymentStatus PaymentStatus `json:"payment_status"`
+
+	// ReceiptPath Đường dẫn trang hóa đơn, như `/r/{token}`, nối sau `public_url`. Chỉ có khi đơn đã thanh toán. Ai có đường dẫn đều xem được hóa đơn, nên không ghi vào log.
+	ReceiptPath *string `json:"receipt_path,omitempty"`
+
+	// Status `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+	// nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+	Status OrderStatus `json:"status"`
+
+	// Subtotal Tổng `unit_price` × `quantity` của các dòng.
+	Subtotal int64 `json:"subtotal"`
+
+	// Total `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+	Total int64 `json:"total"`
+}
+
+// OrderCancel defines model for OrderCancel.
+type OrderCancel struct {
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// OrderInput defines model for OrderInput.
+type OrderInput struct {
+	// ExpectedTotal Tổng thu ngân đang thấy, lấy từ `quoteOrder`. Khác với tổng server tính thì trả `total_changed`.
+	ExpectedTotal int64            `json:"expected_total"`
+	Lines         []OrderLineInput `json:"lines"`
+	Payment       *PaymentInput    `json:"payment,omitempty"`
+}
+
+// OrderLine defines model for OrderLine.
+type OrderLine struct {
+	// Discount Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+	Discount  int64               `json:"discount"`
+	Id        openapi_types.UUID  `json:"id"`
+	Modifiers []OrderLineModifier `json:"modifiers"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note        OrderNote `json:"note"`
+	ProductName Name      `json:"product_name"`
+	Quantity    Quantity  `json:"quantity"`
+
+	// Total `unit_price` × `quantity` − `discount`.
+	Total int64 `json:"total"`
+
+	// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+	UnitPrice   UnitPrice `json:"unit_price"`
+	VariantName Name      `json:"variant_name"`
+}
+
+// OrderLineInput defines model for OrderLineInput.
+type OrderLineInput struct {
+	// ModifierIds Mỗi tùy chọn tối đa một lần; muốn gấp đôi thì menu phải có tùy chọn riêng. Không cần theo thứ tự.
+	ModifierIds []openapi_types.UUID `json:"modifier_ids"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note      OrderNote          `json:"note"`
+	Quantity  Quantity           `json:"quantity"`
+	VariantId openapi_types.UUID `json:"variant_id"`
+}
+
+// OrderLineModifier Tùy chọn đã chọn, xếp theo thứ tự nhóm của món rồi thứ tự trong nhóm.
+type OrderLineModifier struct {
+	GroupName Name `json:"group_name"`
+	Name      Name `json:"name"`
+
+	// Price Số tiền VND.
+	Price Price `json:"price"`
+}
+
+// OrderList defines model for OrderList.
+type OrderList struct {
+	// NextCursor Có khi còn trang sau.
+	NextCursor *string `json:"next_cursor,omitempty"`
+	Orders     []Order `json:"orders"`
+}
+
+// OrderNote Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+type OrderNote = string
+
+// OrderStatus `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+// nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+type OrderStatus string
+
+// Payment defines model for Payment.
+type Payment struct {
+	// Amount Bằng `total` của đơn.
+	Amount int64 `json:"amount"`
+
+	// Change Tiền thừa trả khách, bằng `tendered` − `amount`. Chỉ có với `cash`.
+	Change *int64 `json:"change,omitempty"`
+
+	// ConfirmedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	ConfirmedBy StaffRef `json:"confirmed_by"`
+
+	// Demo `true` là chuyển khoản minh họa, không có tiền thật. Tiền mặt luôn là `false`.
+	Demo bool `json:"demo"`
+
+	// Method Tiền mặt, chuyển khoản.
+	Method PaymentMethod `json:"method"`
+
+	// PaidAt Lúc thu tiền.
+	PaidAt time.Time `json:"paid_at"`
+
+	// Tendered Tiền khách đưa. Chỉ có với `cash`.
+	Tendered *int64 `json:"tendered,omitempty"`
+}
+
+// PaymentInput defines model for PaymentInput.
+type PaymentInput struct {
+	// Method Tiền mặt, chuyển khoản.
+	Method PaymentMethod `json:"method"`
+
+	// Tendered Tiền khách đưa. Bắt buộc với `cash` và ít nhất bằng tổng của đơn; không gửi với `transfer`.
+	Tendered *int64 `json:"tendered,omitempty"`
+}
+
+// PaymentMethod Tiền mặt, chuyển khoản.
+type PaymentMethod string
+
+// PaymentStatus defines model for PaymentStatus.
+type PaymentStatus string
+
+// Permission Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `cashier` thêm `orders.sell`, `orders.read` và `shifts.operate`; `manager` có tất cả. Bản sau có thể thêm quyền.
 type Permission string
 
 // Position Thứ tự hiển thị, nhỏ đứng trước. Được phép trùng.
@@ -382,6 +783,49 @@ type ProductUpdate struct {
 	Version int64 `json:"version"`
 }
 
+// Quantity defines model for Quantity.
+type Quantity = int32
+
+// Quote defines model for Quote.
+type Quote struct {
+	// Discount Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+	Discount int64       `json:"discount"`
+	Lines    []QuoteLine `json:"lines"`
+
+	// Subtotal Tổng `unit_price` × `quantity` của các dòng.
+	Subtotal int64 `json:"subtotal"`
+
+	// Total `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+	Total int64 `json:"total"`
+}
+
+// QuoteInput defines model for QuoteInput.
+type QuoteInput struct {
+	Lines []OrderLineInput `json:"lines"`
+}
+
+// QuoteLine defines model for QuoteLine.
+type QuoteLine struct {
+	// Discount Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+	Discount  int64               `json:"discount"`
+	Modifiers []OrderLineModifier `json:"modifiers"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note        OrderNote `json:"note"`
+	ProductName Name      `json:"product_name"`
+	Quantity    Quantity  `json:"quantity"`
+
+	// Total `unit_price` × `quantity` − `discount`.
+	Total int64 `json:"total"`
+
+	// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+	UnitPrice   UnitPrice `json:"unit_price"`
+	VariantName Name      `json:"variant_name"`
+}
+
+// Reason Lý do, không được để trống.
+type Reason = string
+
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password NewPassword `json:"password,omitempty"`
@@ -392,6 +836,121 @@ type Role string
 
 // SelectCount defines model for SelectCount.
 type SelectCount = int32
+
+// Settings defines model for Settings.
+type Settings struct {
+	// Address Có thể rỗng.
+	Address string `json:"address"`
+
+	// Phone Có thể rỗng.
+	Phone string `json:"phone"`
+
+	// PublicUrl Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+	PublicUrl string `json:"public_url"`
+
+	// ReceiptFooter Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+	ReceiptFooter string `json:"receipt_footer"`
+	ShopName      Name   `json:"shop_name"`
+
+	// TransferMode `off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị.
+	TransferMode TransferMode `json:"transfer_mode"`
+
+	// Version Tăng sau mỗi lần sửa.
+	Version int64 `json:"version"`
+}
+
+// SettingsUpdate defines model for SettingsUpdate.
+type SettingsUpdate struct {
+	// Address Có thể rỗng.
+	Address string `json:"address"`
+
+	// Phone Có thể rỗng.
+	Phone string `json:"phone"`
+
+	// PublicUrl Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+	PublicUrl string `json:"public_url"`
+
+	// ReceiptFooter Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+	ReceiptFooter string `json:"receipt_footer"`
+	ShopName      Name   `json:"shop_name"`
+
+	// Version Giá trị `version` đã đọc trước khi sửa.
+	Version int64 `json:"version"`
+}
+
+// Shift Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`.
+type Shift struct {
+	// ClosedAt Lúc chốt ca.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// ClosedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	ClosedBy *StaffRef `json:"closed_by,omitempty"`
+
+	// Counts Mọi lần đếm, cũ nhất trước. Rỗng khi ca đang `OPEN`.
+	Counts []CashCount        `json:"counts"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Movements Cũ nhất trước.
+	Movements []CashMovement `json:"movements"`
+
+	// Note Ghi chú lúc chốt ca.
+	Note *string `json:"note,omitempty"`
+
+	// OpenedAt Lúc mở ca.
+	OpenedAt time.Time `json:"opened_at"`
+
+	// OpenedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	OpenedBy StaffRef `json:"opened_by"`
+
+	// OpeningCash Tiền đầu ca trong két.
+	OpeningCash int64 `json:"opening_cash"`
+
+	// Result Kết quả đếm két.
+	Result *ShiftResult `json:"result,omitempty"`
+
+	// Status `OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại.
+	Status ShiftStatus `json:"status"`
+}
+
+// ShiftClose defines model for ShiftClose.
+type ShiftClose struct {
+	// CountId Lần đếm cuối cùng mà thu ngân đang thấy.
+	CountId openapi_types.UUID `json:"count_id"`
+
+	// Note Bắt buộc và không được trống khi có chênh lệch.
+	Note *string `json:"note,omitempty"`
+}
+
+// ShiftList defines model for ShiftList.
+type ShiftList struct {
+	// NextCursor Có khi còn trang sau.
+	NextCursor *string `json:"next_cursor,omitempty"`
+	Shifts     []Shift `json:"shifts"`
+}
+
+// ShiftOpen defines model for ShiftOpen.
+type ShiftOpen struct {
+	// OpeningCash Tiền đầu ca trong két.
+	OpeningCash int64 `json:"opening_cash"`
+}
+
+// ShiftResult Kết quả đếm két.
+type ShiftResult struct {
+	// CashSales Tiền mặt đã thu trong ca.
+	CashSales int64 `json:"cash_sales"`
+
+	// Difference Lần đếm cuối cùng − `expected_cash`. Âm là thiếu, dương là thừa.
+	Difference int64 `json:"difference"`
+
+	// ExpectedCash Tiền đầu ca + tiền mặt đã thu + thu khác − chi khác. Âm được khi khoản chi ghi nhiều hơn tiền trong két.
+	ExpectedCash int64 `json:"expected_cash"`
+
+	// TransferDemo Chuyển khoản minh họa trong ca. Không tính vào két.
+	TransferDemo int64 `json:"transfer_demo"`
+}
+
+// ShiftStatus `OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại.
+type ShiftStatus string
 
 // Staff defines model for Staff.
 type Staff struct {
@@ -423,6 +982,12 @@ type StaffList struct {
 	Staff []Staff `json:"staff"`
 }
 
+// StaffRef Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+type StaffRef struct {
+	DisplayName Name               `json:"display_name"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
 // StaffUpdate Gửi ít nhất một trường. `username` không đổi được; mật khẩu đổi qua `resetStaffPassword`.
 type StaffUpdate struct {
 	// Active `false` để khóa, `true` để mở khóa.
@@ -430,6 +995,12 @@ type StaffUpdate struct {
 	DisplayName *Name   `json:"display_name,omitempty"`
 	Roles       *[]Role `json:"roles,omitempty"`
 }
+
+// TransferMode `off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị.
+type TransferMode string
+
+// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+type UnitPrice = int64
 
 // Username Không phân biệt hoa thường.
 type Username = string
@@ -477,8 +1048,14 @@ type VariantUpdate struct {
 	Price Price `json:"price"`
 }
 
+// Cursor defines model for Cursor.
+type Cursor = string
+
 // ID defines model for ID.
 type ID = openapi_types.UUID
+
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = openapi_types.UUID
 
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
@@ -499,6 +1076,95 @@ type Unauthenticated = Error
 type GetMenuParams struct {
 	// IncludeInactive Lấy cả mục ngừng dùng. Bị bỏ qua, không báo lỗi, khi người gọi không có `menu.manage`.
 	IncludeInactive *bool `form:"include_inactive,omitempty" json:"include_inactive,omitempty"`
+}
+
+// ListOrdersParams defines parameters for ListOrders.
+type ListOrdersParams struct {
+	// From Từ ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Đến ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Number Đúng mã đơn, không cần số 0 ở đầu; `42` tìm ra đơn `042`.
+	Number *int32 `form:"number,omitempty" json:"number,omitempty"`
+
+	// Status Trạng thái đơn.
+	Status *OrderStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// PaymentStatus Trạng thái thanh toán.
+	PaymentStatus *PaymentStatus `form:"payment_status,omitempty" json:"payment_status,omitempty"`
+
+	// Cursor Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CreateOrderParams defines parameters for CreateOrder.
+type CreateOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CancelOrderParams defines parameters for CancelOrder.
+type CancelOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// PayOrderParams defines parameters for PayOrder.
+type PayOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListShiftsParams defines parameters for ListShifts.
+type ListShiftsParams struct {
+	// From Ca mở từ ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Ca mở đến ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Cursor Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// OpenShiftParams defines parameters for OpenShift.
+type OpenShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CloseShiftParams defines parameters for CloseShift.
+type CloseShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CountShiftParams defines parameters for CountShift.
+type CountShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// AddCashMovementParams defines parameters for AddCashMovement.
+type AddCashMovementParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
@@ -522,6 +1188,18 @@ type UpdateModifierGroupJSONRequestBody = ModifierGroupUpdate
 // SetModifierAvailabilityJSONRequestBody defines body for SetModifierAvailability for application/json ContentType.
 type SetModifierAvailabilityJSONRequestBody = Availability
 
+// CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
+type CreateOrderJSONRequestBody = OrderInput
+
+// QuoteOrderJSONRequestBody defines body for QuoteOrder for application/json ContentType.
+type QuoteOrderJSONRequestBody = QuoteInput
+
+// CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
+type CancelOrderJSONRequestBody = OrderCancel
+
+// PayOrderJSONRequestBody defines body for PayOrder for application/json ContentType.
+type PayOrderJSONRequestBody = PaymentInput
+
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = ProductCreate
 
@@ -530,6 +1208,21 @@ type UpdateProductJSONRequestBody = ProductUpdate
 
 // SetProductAvailabilityJSONRequestBody defines body for SetProductAvailability for application/json ContentType.
 type SetProductAvailabilityJSONRequestBody = Availability
+
+// UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
+type UpdateSettingsJSONRequestBody = SettingsUpdate
+
+// OpenShiftJSONRequestBody defines body for OpenShift for application/json ContentType.
+type OpenShiftJSONRequestBody = ShiftOpen
+
+// CloseShiftJSONRequestBody defines body for CloseShift for application/json ContentType.
+type CloseShiftJSONRequestBody = ShiftClose
+
+// CountShiftJSONRequestBody defines body for CountShift for application/json ContentType.
+type CountShiftJSONRequestBody = CashCountInput
+
+// AddCashMovementJSONRequestBody defines body for AddCashMovement for application/json ContentType.
+type AddCashMovementJSONRequestBody = CashMovementInput
 
 // CreateStaffJSONRequestBody defines body for CreateStaff for application/json ContentType.
 type CreateStaffJSONRequestBody = StaffCreate
@@ -667,6 +1360,20 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/categories/{id} (the `UpdateCategory` operationId).
 	UpdateCategory(ctx context.Context, id ID, body UpdateCategoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StreamEvents Luồng báo dữ liệu vừa thay đổi
+	//
+	// Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+	//
+	//     event: changed
+	//     data: {"topic":"orders"}
+	//
+	// Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+	// Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+	// Luồng đóng khi phiên không còn hiệu lực.
+	//
+	// Corresponds with GET /v1/events (the `StreamEvents` operationId).
+	StreamEvents(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetMe Nhân viên đang đăng nhập
 	//
 	// Corresponds with GET /v1/me (the `GetMe` operationId).
@@ -790,6 +1497,113 @@ type ClientInterface interface {
 	// Corresponds with PATCH /v1/modifiers/{id}/availability (the `SetModifierAvailability` operationId).
 	SetModifierAvailability(ctx context.Context, id ID, body SetModifierAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListOrders Tra cứu đơn
+	//
+	// Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+	// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+	//
+	// Corresponds with GET /v1/orders (the `ListOrders` operationId).
+	ListOrders(ctx context.Context, params *ListOrdersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrderWithBody Tạo đơn, có thể thu tiền luôn
+	//
+	// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+	// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+	//
+	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+	CreateOrderWithBody(ctx context.Context, params *CreateOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateOrder Tạo đơn, có thể thu tiền luôn
+	//
+	// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+	// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+	//
+	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+	CreateOrder(ctx context.Context, params *CreateOrderParams, body CreateOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// QuoteOrderWithBody Báo giá cho giỏ hàng, không lưu gì
+	//
+	// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+	QuoteOrderWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// QuoteOrder Báo giá cho giỏ hàng, không lưu gì
+	//
+	// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+	QuoteOrder(ctx context.Context, body QuoteOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrder Một đơn hàng
+	//
+	// Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+	//
+	// Corresponds with GET /v1/orders/{id} (the `GetOrder` operationId).
+	GetOrder(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelOrderWithBody Hủy đơn chưa thanh toán
+	//
+	// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+	CancelOrderWithBody(ctx context.Context, id ID, params *CancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelOrder Hủy đơn chưa thanh toán
+	//
+	// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+	CancelOrder(ctx context.Context, id ID, params *CancelOrderParams, body CancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PayOrderWithBody Thu đủ tiền cho đơn đang chờ
+	//
+	// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+	//
+	// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+	// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+	// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+	PayOrderWithBody(ctx context.Context, id ID, params *PayOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PayOrder Thu đủ tiền cho đơn đang chờ
+	//
+	// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+	//
+	// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+	// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+	// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+	PayOrder(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateProductWithBody Thêm món cùng size và giá
 	//
 	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -871,6 +1685,124 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 	SetProductAvailability(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSettings Thông tin quán
+	//
+	// Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+	//
+	// Corresponds with GET /v1/settings (the `GetSettings` operationId).
+	GetSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSettingsWithBody Sửa thông tin quán
+	//
+	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// `transfer_mode` không đổi được qua API.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+	UpdateSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// UpdateSettings Sửa thông tin quán
+	//
+	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// `transfer_mode` không đổi được qua API.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+	UpdateSettings(ctx context.Context, body UpdateSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListShifts Lịch sử ca
+	//
+	// Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+	// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+	//
+	// Corresponds with GET /v1/shifts (the `ListShifts` operationId).
+	ListShifts(ctx context.Context, params *ListShiftsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenShiftWithBody Mở ca
+	//
+	// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+	OpenShiftWithBody(ctx context.Context, params *OpenShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// OpenShift Mở ca
+	//
+	// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+	OpenShift(ctx context.Context, params *OpenShiftParams, body OpenShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetCurrentShift Ca chưa chốt
+	//
+	// Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+	//
+	// Corresponds with GET /v1/shifts/current (the `GetCurrentShift` operationId).
+	GetCurrentShift(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloseShiftWithBody Chốt ca
+	//
+	// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+	CloseShiftWithBody(ctx context.Context, id ID, params *CloseShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CloseShift Chốt ca
+	//
+	// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+	CloseShift(ctx context.Context, id ID, params *CloseShiftParams, body CloseShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CountShiftWithBody Ghi một lần đếm két
+	//
+	// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+	// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+	CountShiftWithBody(ctx context.Context, id ID, params *CountShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CountShift Ghi một lần đếm két
+	//
+	// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+	// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+	CountShift(ctx context.Context, id ID, params *CountShiftParams, body CountShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddCashMovementWithBody Ghi thu khác hoặc chi khác
+	//
+	// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+	// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+	AddCashMovementWithBody(ctx context.Context, id ID, params *AddCashMovementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddCashMovement Ghi thu khác hoặc chi khác
+	//
+	// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+	// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+	AddCashMovement(ctx context.Context, id ID, params *AddCashMovementParams, body AddCashMovementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListStaff Mọi nhân viên, kể cả đã khóa
 	//
@@ -1047,6 +1979,30 @@ func (c *Client) UpdateCategoryWithBody(ctx context.Context, id ID, contentType 
 // Corresponds with PUT /v1/categories/{id} (the `UpdateCategory` operationId).
 func (c *Client) UpdateCategory(ctx context.Context, id ID, body UpdateCategoryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateCategoryRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamEvents Luồng báo dữ liệu vừa thay đổi
+//
+// Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+//
+//	event: changed
+//	data: {"topic":"orders"}
+//
+// Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+// Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+// Luồng đóng khi phiên không còn hiệu lực.
+//
+// Corresponds with GET /v1/events (the `StreamEvents` operationId).
+func (c *Client) StreamEvents(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamEventsRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -1290,6 +2246,213 @@ func (c *Client) SetModifierAvailability(ctx context.Context, id ID, body SetMod
 	return c.Client.Do(req)
 }
 
+// ListOrders Tra cứu đơn
+//
+// Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+//
+// Corresponds with GET /v1/orders (the `ListOrders` operationId).
+func (c *Client) ListOrders(ctx context.Context, params *ListOrdersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListOrdersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrderWithBody Tạo đơn, có thể thu tiền luôn
+//
+// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+//
+//   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+//     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+//   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+func (c *Client) CreateOrderWithBody(ctx context.Context, params *CreateOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrderRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateOrder Tạo đơn, có thể thu tiền luôn
+//
+// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+//
+//   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+//     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+//   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+func (c *Client) CreateOrder(ctx context.Context, params *CreateOrderParams, body CreateOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateOrderRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// QuoteOrderWithBody Báo giá cho giỏ hàng, không lưu gì
+//
+// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+func (c *Client) QuoteOrderWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewQuoteOrderRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// QuoteOrder Báo giá cho giỏ hàng, không lưu gì
+//
+// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+func (c *Client) QuoteOrder(ctx context.Context, body QuoteOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewQuoteOrderRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrder Một đơn hàng
+//
+// Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+//
+// Corresponds with GET /v1/orders/{id} (the `GetOrder` operationId).
+func (c *Client) GetOrder(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrderRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelOrderWithBody Hủy đơn chưa thanh toán
+//
+// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+func (c *Client) CancelOrderWithBody(ctx context.Context, id ID, params *CancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelOrderRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelOrder Hủy đơn chưa thanh toán
+//
+// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+func (c *Client) CancelOrder(ctx context.Context, id ID, params *CancelOrderParams, body CancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelOrderRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PayOrderWithBody Thu đủ tiền cho đơn đang chờ
+//
+// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+//
+// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+func (c *Client) PayOrderWithBody(ctx context.Context, id ID, params *PayOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPayOrderRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PayOrder Thu đủ tiền cho đơn đang chờ
+//
+// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+//
+// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+func (c *Client) PayOrder(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPayOrderRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateProductWithBody Thêm món cùng size và giá
 //
 // - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -1422,6 +2585,254 @@ func (c *Client) SetProductAvailabilityWithBody(ctx context.Context, id ID, cont
 // Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 func (c *Client) SetProductAvailability(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetProductAvailabilityRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSettings Thông tin quán
+//
+// Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+//
+// Corresponds with GET /v1/settings (the `GetSettings` operationId).
+func (c *Client) GetSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSettingsWithBody Sửa thông tin quán
+//
+// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// `transfer_mode` không đổi được qua API.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+func (c *Client) UpdateSettingsWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSettingsRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// UpdateSettings Sửa thông tin quán
+//
+// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// `transfer_mode` không đổi được qua API.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+func (c *Client) UpdateSettings(ctx context.Context, body UpdateSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewUpdateSettingsRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListShifts Lịch sử ca
+//
+// Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+//
+// Corresponds with GET /v1/shifts (the `ListShifts` operationId).
+func (c *Client) ListShifts(ctx context.Context, params *ListShiftsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListShiftsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenShiftWithBody Mở ca
+//
+// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+func (c *Client) OpenShiftWithBody(ctx context.Context, params *OpenShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenShiftRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// OpenShift Mở ca
+//
+// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+func (c *Client) OpenShift(ctx context.Context, params *OpenShiftParams, body OpenShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewOpenShiftRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetCurrentShift Ca chưa chốt
+//
+// Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+//
+// Corresponds with GET /v1/shifts/current (the `GetCurrentShift` operationId).
+func (c *Client) GetCurrentShift(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetCurrentShiftRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloseShiftWithBody Chốt ca
+//
+// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+func (c *Client) CloseShiftWithBody(ctx context.Context, id ID, params *CloseShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseShiftRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CloseShift Chốt ca
+//
+// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+func (c *Client) CloseShift(ctx context.Context, id ID, params *CloseShiftParams, body CloseShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseShiftRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CountShiftWithBody Ghi một lần đếm két
+//
+// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+func (c *Client) CountShiftWithBody(ctx context.Context, id ID, params *CountShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountShiftRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CountShift Ghi một lần đếm két
+//
+// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+func (c *Client) CountShift(ctx context.Context, id ID, params *CountShiftParams, body CountShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCountShiftRequest(c.Server, id, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddCashMovementWithBody Ghi thu khác hoặc chi khác
+//
+// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+func (c *Client) AddCashMovementWithBody(ctx context.Context, id ID, params *AddCashMovementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddCashMovementRequestWithBody(c.Server, id, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddCashMovement Ghi thu khác hoặc chi khác
+//
+// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+func (c *Client) AddCashMovement(ctx context.Context, id ID, params *AddCashMovementParams, body AddCashMovementJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddCashMovementRequest(c.Server, id, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1717,6 +3128,33 @@ func NewUpdateCategoryRequestWithBody(server string, id ID, contentType string, 
 	return req, nil
 }
 
+// NewStreamEventsRequest constructs an http.Request for the StreamEvents method
+func NewStreamEventsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/events"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetMeRequest constructs an http.Request for the GetMe method
 func NewGetMeRequest(server string) (*http.Request, error) {
 	var err error
@@ -1999,6 +3437,367 @@ func NewSetModifierAvailabilityRequestWithBody(server string, id ID, contentType
 	return req, nil
 }
 
+// NewListOrdersRequest constructs an http.Request for the ListOrders method
+func NewListOrdersRequest(server string, params *ListOrdersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Number != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "number", *params.Number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Status != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "status", *params.Status, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.PaymentStatus != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "payment_status", *params.PaymentStatus, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateOrderRequest calls the generic CreateOrder builder with application/json body
+func NewCreateOrderRequest(server string, params *CreateOrderParams, body CreateOrderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateOrderRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateOrderRequestWithBody constructs an http.Request for the CreateOrder method, with any body, and a specified content type
+func NewCreateOrderRequestWithBody(server string, params *CreateOrderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewQuoteOrderRequest calls the generic QuoteOrder builder with application/json body
+func NewQuoteOrderRequest(server string, body QuoteOrderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewQuoteOrderRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewQuoteOrderRequestWithBody constructs an http.Request for the QuoteOrder method, with any body, and a specified content type
+func NewQuoteOrderRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders/quote"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetOrderRequest constructs an http.Request for the GetOrder method
+func NewGetOrderRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelOrderRequest calls the generic CancelOrder builder with application/json body
+func NewCancelOrderRequest(server string, id ID, params *CancelOrderParams, body CancelOrderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCancelOrderRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewCancelOrderRequestWithBody constructs an http.Request for the CancelOrder method, with any body, and a specified content type
+func NewCancelOrderRequestWithBody(server string, id ID, params *CancelOrderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders/" + pathParam0 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewPayOrderRequest calls the generic PayOrder builder with application/json body
+func NewPayOrderRequest(server string, id ID, params *PayOrderParams, body PayOrderJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPayOrderRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewPayOrderRequestWithBody constructs an http.Request for the PayOrder method, with any body, and a specified content type
+func NewPayOrderRequestWithBody(server string, id ID, params *PayOrderParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/orders/" + pathParam0 + "/payment"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewCreateProductRequest calls the generic CreateProduct builder with application/json body
 func NewCreateProductRequest(server string, body CreateProductJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -2129,6 +3928,411 @@ func NewSetProductAvailabilityRequestWithBody(server string, id ID, contentType 
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewGetSettingsRequest constructs an http.Request for the GetSettings method
+func NewGetSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewUpdateSettingsRequest calls the generic UpdateSettings builder with application/json body
+func NewUpdateSettingsRequest(server string, body UpdateSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewUpdateSettingsRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewUpdateSettingsRequestWithBody constructs an http.Request for the UpdateSettings method, with any body, and a specified content type
+func NewUpdateSettingsRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListShiftsRequest constructs an http.Request for the ListShifts method
+func NewListShiftsRequest(server string, params *ListShiftsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.From != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "from", *params.From, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.To != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "to", *params.To, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Cursor != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "cursor", *params.Cursor, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewOpenShiftRequest calls the generic OpenShift builder with application/json body
+func NewOpenShiftRequest(server string, params *OpenShiftParams, body OpenShiftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewOpenShiftRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewOpenShiftRequestWithBody constructs an http.Request for the OpenShift method, with any body, and a specified content type
+func NewOpenShiftRequestWithBody(server string, params *OpenShiftParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewGetCurrentShiftRequest constructs an http.Request for the GetCurrentShift method
+func NewGetCurrentShiftRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts/current"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCloseShiftRequest calls the generic CloseShift builder with application/json body
+func NewCloseShiftRequest(server string, id ID, params *CloseShiftParams, body CloseShiftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCloseShiftRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewCloseShiftRequestWithBody constructs an http.Request for the CloseShift method, with any body, and a specified content type
+func NewCloseShiftRequestWithBody(server string, id ID, params *CloseShiftParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts/" + pathParam0 + "/close"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewCountShiftRequest calls the generic CountShift builder with application/json body
+func NewCountShiftRequest(server string, id ID, params *CountShiftParams, body CountShiftJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCountShiftRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewCountShiftRequestWithBody constructs an http.Request for the CountShift method, with any body, and a specified content type
+func NewCountShiftRequestWithBody(server string, id ID, params *CountShiftParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts/" + pathParam0 + "/counts"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewAddCashMovementRequest calls the generic AddCashMovement builder with application/json body
+func NewAddCashMovementRequest(server string, id ID, params *AddCashMovementParams, body AddCashMovementJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddCashMovementRequestWithBody(server, id, params, "application/json", bodyReader)
+}
+
+// NewAddCashMovementRequestWithBody constructs an http.Request for the AddCashMovement method, with any body, and a specified content type
+func NewAddCashMovementRequestWithBody(server string, id ID, params *AddCashMovementParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/shifts/" + pathParam0 + "/movements"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: "uuid"})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
 
 	return req, nil
 }
@@ -2393,6 +4597,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/categories/{id} (the `UpdateCategory` operationId).
 	UpdateCategoryWithResponse(ctx context.Context, id ID, body UpdateCategoryJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateCategoryResponse, error)
 
+	// StreamEventsWithResponse Luồng báo dữ liệu vừa thay đổi
+	//
+	// Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+	//
+	//     event: changed
+	//     data: {"topic":"orders"}
+	//
+	// Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+	// Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+	// Luồng đóng khi phiên không còn hiệu lực.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/events (the `StreamEvents` operationId).
+	StreamEventsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
+
 	// GetMeWithResponse Nhân viên đang đăng nhập
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -2522,6 +4742,117 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /v1/modifiers/{id}/availability (the `SetModifierAvailability` operationId).
 	SetModifierAvailabilityWithResponse(ctx context.Context, id ID, body SetModifierAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*SetModifierAvailabilityResponse, error)
 
+	// ListOrdersWithResponse Tra cứu đơn
+	//
+	// Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+	// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orders (the `ListOrders` operationId).
+	ListOrdersWithResponse(ctx context.Context, params *ListOrdersParams, reqEditors ...RequestEditorFn) (*ListOrdersResponse, error)
+
+	// CreateOrderWithBodyWithResponse Tạo đơn, có thể thu tiền luôn
+	//
+	// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+	// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+	//
+	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+	CreateOrderWithBodyWithResponse(ctx context.Context, params *CreateOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrderResponse, error)
+
+	// CreateOrderWithResponse Tạo đơn, có thể thu tiền luôn
+	//
+	// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+	// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+	//
+	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+	CreateOrderWithResponse(ctx context.Context, params *CreateOrderParams, body CreateOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrderResponse, error)
+
+	// QuoteOrderWithBodyWithResponse Báo giá cho giỏ hàng, không lưu gì
+	//
+	// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+	QuoteOrderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*QuoteOrderResponse, error)
+
+	// QuoteOrderWithResponse Báo giá cho giỏ hàng, không lưu gì
+	//
+	// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+	QuoteOrderWithResponse(ctx context.Context, body QuoteOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*QuoteOrderResponse, error)
+
+	// GetOrderWithResponse Một đơn hàng
+	//
+	// Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/orders/{id} (the `GetOrder` operationId).
+	GetOrderWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetOrderResponse, error)
+
+	// CancelOrderWithBodyWithResponse Hủy đơn chưa thanh toán
+	//
+	// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+	CancelOrderWithBodyWithResponse(ctx context.Context, id ID, params *CancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CancelOrderResponse, error)
+
+	// CancelOrderWithResponse Hủy đơn chưa thanh toán
+	//
+	// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+	CancelOrderWithResponse(ctx context.Context, id ID, params *CancelOrderParams, body CancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*CancelOrderResponse, error)
+
+	// PayOrderWithBodyWithResponse Thu đủ tiền cho đơn đang chờ
+	//
+	// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+	//
+	// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+	// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+	// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+	PayOrderWithBodyWithResponse(ctx context.Context, id ID, params *PayOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PayOrderResponse, error)
+
+	// PayOrderWithResponse Thu đủ tiền cho đơn đang chờ
+	//
+	// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+	//
+	// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+	// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+	// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+	PayOrderWithResponse(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*PayOrderResponse, error)
+
 	// CreateProductWithBodyWithResponse Thêm món cùng size và giá
 	//
 	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -2603,6 +4934,130 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 	SetProductAvailabilityWithResponse(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*SetProductAvailabilityResponse, error)
+
+	// GetSettingsWithResponse Thông tin quán
+	//
+	// Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/settings (the `GetSettings` operationId).
+	GetSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error)
+
+	// UpdateSettingsWithBodyWithResponse Sửa thông tin quán
+	//
+	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// `transfer_mode` không đổi được qua API.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+	UpdateSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSettingsResponse, error)
+
+	// UpdateSettingsWithResponse Sửa thông tin quán
+	//
+	// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+	// `transfer_mode` không đổi được qua API.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+	UpdateSettingsWithResponse(ctx context.Context, body UpdateSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSettingsResponse, error)
+
+	// ListShiftsWithResponse Lịch sử ca
+	//
+	// Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+	// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/shifts (the `ListShifts` operationId).
+	ListShiftsWithResponse(ctx context.Context, params *ListShiftsParams, reqEditors ...RequestEditorFn) (*ListShiftsResponse, error)
+
+	// OpenShiftWithBodyWithResponse Mở ca
+	//
+	// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+	OpenShiftWithBodyWithResponse(ctx context.Context, params *OpenShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenShiftResponse, error)
+
+	// OpenShiftWithResponse Mở ca
+	//
+	// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+	OpenShiftWithResponse(ctx context.Context, params *OpenShiftParams, body OpenShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenShiftResponse, error)
+
+	// GetCurrentShiftWithResponse Ca chưa chốt
+	//
+	// Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/shifts/current (the `GetCurrentShift` operationId).
+	GetCurrentShiftWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCurrentShiftResponse, error)
+
+	// CloseShiftWithBodyWithResponse Chốt ca
+	//
+	// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+	CloseShiftWithBodyWithResponse(ctx context.Context, id ID, params *CloseShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloseShiftResponse, error)
+
+	// CloseShiftWithResponse Chốt ca
+	//
+	// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+	CloseShiftWithResponse(ctx context.Context, id ID, params *CloseShiftParams, body CloseShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseShiftResponse, error)
+
+	// CountShiftWithBodyWithResponse Ghi một lần đếm két
+	//
+	// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+	// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+	CountShiftWithBodyWithResponse(ctx context.Context, id ID, params *CountShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CountShiftResponse, error)
+
+	// CountShiftWithResponse Ghi một lần đếm két
+	//
+	// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+	// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+	CountShiftWithResponse(ctx context.Context, id ID, params *CountShiftParams, body CountShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*CountShiftResponse, error)
+
+	// AddCashMovementWithBodyWithResponse Ghi thu khác hoặc chi khác
+	//
+	// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+	// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+	AddCashMovementWithBodyWithResponse(ctx context.Context, id ID, params *AddCashMovementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddCashMovementResponse, error)
+
+	// AddCashMovementWithResponse Ghi thu khác hoặc chi khác
+	//
+	// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+	// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+	AddCashMovementWithResponse(ctx context.Context, id ID, params *AddCashMovementParams, body AddCashMovementJSONRequestBody, reqEditors ...RequestEditorFn) (*AddCashMovementResponse, error)
 
 	// ListStaffWithResponse Mọi nhân viên, kể cả đã khóa
 	//
@@ -2945,6 +5400,61 @@ func (r UpdateCategoryResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateCategoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r StreamEventsResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r StreamEventsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r StreamEventsResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamEventsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3434,6 +5944,469 @@ func (r SetModifierAvailabilityResponse) ContentType() string {
 	return ""
 }
 
+type ListOrdersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrderList
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListOrdersResponse) GetJSON200() *OrderList {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListOrdersResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListOrdersResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListOrdersResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ListOrdersResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListOrdersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListOrdersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListOrdersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListOrdersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Order
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateOrderResponse) GetJSON201() *Order {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CreateOrderResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CreateOrderResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CreateOrderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CreateOrderResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CreateOrderResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type QuoteOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Quote
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r QuoteOrderResponse) GetJSON200() *Quote {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r QuoteOrderResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r QuoteOrderResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r QuoteOrderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r QuoteOrderResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r QuoteOrderResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r QuoteOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r QuoteOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r QuoteOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r QuoteOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Order
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrderResponse) GetJSON200() *Order {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetOrderResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetOrderResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetOrderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetOrderResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetOrderResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Order
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelOrderResponse) GetJSON200() *Order {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CancelOrderResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CancelOrderResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CancelOrderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CancelOrderResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CancelOrderResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CancelOrderResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PayOrderResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Order
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PayOrderResponse) GetJSON200() *Order {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r PayOrderResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r PayOrderResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r PayOrderResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r PayOrderResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r PayOrderResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r PayOrderResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r PayOrderResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PayOrderResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PayOrderResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PayOrderResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3663,6 +6636,600 @@ func (r SetProductAvailabilityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetProductAvailabilityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Settings
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSettingsResponse) GetJSON200() *Settings {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetSettingsResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetSettingsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetSettingsResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type UpdateSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Settings
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r UpdateSettingsResponse) GetJSON200() *Settings {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r UpdateSettingsResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r UpdateSettingsResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r UpdateSettingsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r UpdateSettingsResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r UpdateSettingsResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r UpdateSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r UpdateSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r UpdateSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r UpdateSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListShiftsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ShiftList
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListShiftsResponse) GetJSON200() *ShiftList {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r ListShiftsResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r ListShiftsResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r ListShiftsResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r ListShiftsResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r ListShiftsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListShiftsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListShiftsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListShiftsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type OpenShiftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Shift
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r OpenShiftResponse) GetJSON201() *Shift {
+	return r.JSON201
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r OpenShiftResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r OpenShiftResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r OpenShiftResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r OpenShiftResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r OpenShiftResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r OpenShiftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r OpenShiftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r OpenShiftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r OpenShiftResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetCurrentShiftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *CurrentShift
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetCurrentShiftResponse) GetJSON200() *CurrentShift {
+	return r.JSON200
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetCurrentShiftResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetCurrentShiftResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetCurrentShiftResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetCurrentShiftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetCurrentShiftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetCurrentShiftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetCurrentShiftResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CloseShiftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Shift
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *Error
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CloseShiftResponse) GetJSON200() *Shift {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CloseShiftResponse) GetJSON400() *Error {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CloseShiftResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CloseShiftResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CloseShiftResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CloseShiftResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CloseShiftResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CloseShiftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloseShiftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloseShiftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloseShiftResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CountShiftResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Shift
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CountShiftResponse) GetJSON200() *Shift {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r CountShiftResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r CountShiftResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r CountShiftResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r CountShiftResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r CountShiftResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r CountShiftResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r CountShiftResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CountShiftResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CountShiftResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CountShiftResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddCashMovementResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Shift
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddCashMovementResponse) GetJSON200() *Shift {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r AddCashMovementResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r AddCashMovementResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r AddCashMovementResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r AddCashMovementResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r AddCashMovementResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r AddCashMovementResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r AddCashMovementResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddCashMovementResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddCashMovementResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddCashMovementResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4056,6 +7623,28 @@ func (c *ClientWithResponses) UpdateCategoryWithResponse(ctx context.Context, id
 	return ParseUpdateCategoryResponse(rsp)
 }
 
+// StreamEventsWithResponse Luồng báo dữ liệu vừa thay đổi
+//
+// Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+//
+//	event: changed
+//	data: {"topic":"orders"}
+//
+// Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+// Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+// Luồng đóng khi phiên không còn hiệu lực.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/events (the `StreamEvents` operationId).
+func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error) {
+	rsp, err := c.StreamEvents(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamEventsResponse(rsp)
+}
+
 // GetMeWithResponse Nhân viên đang đăng nhập
 //
 // Returns a wrapper object for the known response body format(s).
@@ -4251,6 +7840,177 @@ func (c *ClientWithResponses) SetModifierAvailabilityWithResponse(ctx context.Co
 	return ParseSetModifierAvailabilityResponse(rsp)
 }
 
+// ListOrdersWithResponse Tra cứu đơn
+//
+// Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orders (the `ListOrders` operationId).
+func (c *ClientWithResponses) ListOrdersWithResponse(ctx context.Context, params *ListOrdersParams, reqEditors ...RequestEditorFn) (*ListOrdersResponse, error) {
+	rsp, err := c.ListOrders(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListOrdersResponse(rsp)
+}
+
+// CreateOrderWithBodyWithResponse Tạo đơn, có thể thu tiền luôn
+//
+// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+//
+//   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+//     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+//   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+func (c *ClientWithResponses) CreateOrderWithBodyWithResponse(ctx context.Context, params *CreateOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateOrderResponse, error) {
+	rsp, err := c.CreateOrderWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrderResponse(rsp)
+}
+
+// CreateOrderWithResponse Tạo đơn, có thể thu tiền luôn
+//
+// Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+// hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+//
+//   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+//     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+//   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders (the `CreateOrder` operationId).
+func (c *ClientWithResponses) CreateOrderWithResponse(ctx context.Context, params *CreateOrderParams, body CreateOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateOrderResponse, error) {
+	rsp, err := c.CreateOrder(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateOrderResponse(rsp)
+}
+
+// QuoteOrderWithBodyWithResponse Báo giá cho giỏ hàng, không lưu gì
+//
+// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+func (c *ClientWithResponses) QuoteOrderWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*QuoteOrderResponse, error) {
+	rsp, err := c.QuoteOrderWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseQuoteOrderResponse(rsp)
+}
+
+// QuoteOrderWithResponse Báo giá cho giỏ hàng, không lưu gì
+//
+// Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/quote (the `QuoteOrder` operationId).
+func (c *ClientWithResponses) QuoteOrderWithResponse(ctx context.Context, body QuoteOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*QuoteOrderResponse, error) {
+	rsp, err := c.QuoteOrder(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseQuoteOrderResponse(rsp)
+}
+
+// GetOrderWithResponse Một đơn hàng
+//
+// Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/orders/{id} (the `GetOrder` operationId).
+func (c *ClientWithResponses) GetOrderWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetOrderResponse, error) {
+	rsp, err := c.GetOrder(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrderResponse(rsp)
+}
+
+// CancelOrderWithBodyWithResponse Hủy đơn chưa thanh toán
+//
+// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+func (c *ClientWithResponses) CancelOrderWithBodyWithResponse(ctx context.Context, id ID, params *CancelOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CancelOrderResponse, error) {
+	rsp, err := c.CancelOrderWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelOrderResponse(rsp)
+}
+
+// CancelOrderWithResponse Hủy đơn chưa thanh toán
+//
+// Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/{id}/cancel (the `CancelOrder` operationId).
+func (c *ClientWithResponses) CancelOrderWithResponse(ctx context.Context, id ID, params *CancelOrderParams, body CancelOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*CancelOrderResponse, error) {
+	rsp, err := c.CancelOrder(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelOrderResponse(rsp)
+}
+
+// PayOrderWithBodyWithResponse Thu đủ tiền cho đơn đang chờ
+//
+// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+//
+// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+func (c *ClientWithResponses) PayOrderWithBodyWithResponse(ctx context.Context, id ID, params *PayOrderParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PayOrderResponse, error) {
+	rsp, err := c.PayOrderWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePayOrderResponse(rsp)
+}
+
+// PayOrderWithResponse Thu đủ tiền cho đơn đang chờ
+//
+// Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+//
+// - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+// - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+// - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
+func (c *ClientWithResponses) PayOrderWithResponse(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*PayOrderResponse, error) {
+	rsp, err := c.PayOrder(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePayOrderResponse(rsp)
+}
+
 // CreateProductWithBodyWithResponse Thêm món cùng size và giá
 //
 // - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -4367,6 +8127,208 @@ func (c *ClientWithResponses) SetProductAvailabilityWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseSetProductAvailabilityResponse(rsp)
+}
+
+// GetSettingsWithResponse Thông tin quán
+//
+// Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/settings (the `GetSettings` operationId).
+func (c *ClientWithResponses) GetSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetSettingsResponse, error) {
+	rsp, err := c.GetSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSettingsResponse(rsp)
+}
+
+// UpdateSettingsWithBodyWithResponse Sửa thông tin quán
+//
+// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// `transfer_mode` không đổi được qua API.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+func (c *ClientWithResponses) UpdateSettingsWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateSettingsResponse, error) {
+	rsp, err := c.UpdateSettingsWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSettingsResponse(rsp)
+}
+
+// UpdateSettingsWithResponse Sửa thông tin quán
+//
+// Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+// `transfer_mode` không đổi được qua API.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/settings (the `UpdateSettings` operationId).
+func (c *ClientWithResponses) UpdateSettingsWithResponse(ctx context.Context, body UpdateSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSettingsResponse, error) {
+	rsp, err := c.UpdateSettings(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseUpdateSettingsResponse(rsp)
+}
+
+// ListShiftsWithResponse Lịch sử ca
+//
+// Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+// `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/shifts (the `ListShifts` operationId).
+func (c *ClientWithResponses) ListShiftsWithResponse(ctx context.Context, params *ListShiftsParams, reqEditors ...RequestEditorFn) (*ListShiftsResponse, error) {
+	rsp, err := c.ListShifts(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListShiftsResponse(rsp)
+}
+
+// OpenShiftWithBodyWithResponse Mở ca
+//
+// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+func (c *ClientWithResponses) OpenShiftWithBodyWithResponse(ctx context.Context, params *OpenShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*OpenShiftResponse, error) {
+	rsp, err := c.OpenShiftWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenShiftResponse(rsp)
+}
+
+// OpenShiftWithResponse Mở ca
+//
+// Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts (the `OpenShift` operationId).
+func (c *ClientWithResponses) OpenShiftWithResponse(ctx context.Context, params *OpenShiftParams, body OpenShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*OpenShiftResponse, error) {
+	rsp, err := c.OpenShift(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseOpenShiftResponse(rsp)
+}
+
+// GetCurrentShiftWithResponse Ca chưa chốt
+//
+// Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/shifts/current (the `GetCurrentShift` operationId).
+func (c *ClientWithResponses) GetCurrentShiftWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetCurrentShiftResponse, error) {
+	rsp, err := c.GetCurrentShift(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetCurrentShiftResponse(rsp)
+}
+
+// CloseShiftWithBodyWithResponse Chốt ca
+//
+// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+func (c *ClientWithResponses) CloseShiftWithBodyWithResponse(ctx context.Context, id ID, params *CloseShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CloseShiftResponse, error) {
+	rsp, err := c.CloseShiftWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseShiftResponse(rsp)
+}
+
+// CloseShiftWithResponse Chốt ca
+//
+// Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/close (the `CloseShift` operationId).
+func (c *ClientWithResponses) CloseShiftWithResponse(ctx context.Context, id ID, params *CloseShiftParams, body CloseShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*CloseShiftResponse, error) {
+	rsp, err := c.CloseShift(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseShiftResponse(rsp)
+}
+
+// CountShiftWithBodyWithResponse Ghi một lần đếm két
+//
+// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+func (c *ClientWithResponses) CountShiftWithBodyWithResponse(ctx context.Context, id ID, params *CountShiftParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CountShiftResponse, error) {
+	rsp, err := c.CountShiftWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCountShiftResponse(rsp)
+}
+
+// CountShiftWithResponse Ghi một lần đếm két
+//
+// Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+// Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/counts (the `CountShift` operationId).
+func (c *ClientWithResponses) CountShiftWithResponse(ctx context.Context, id ID, params *CountShiftParams, body CountShiftJSONRequestBody, reqEditors ...RequestEditorFn) (*CountShiftResponse, error) {
+	rsp, err := c.CountShift(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCountShiftResponse(rsp)
+}
+
+// AddCashMovementWithBodyWithResponse Ghi thu khác hoặc chi khác
+//
+// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+func (c *ClientWithResponses) AddCashMovementWithBodyWithResponse(ctx context.Context, id ID, params *AddCashMovementParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddCashMovementResponse, error) {
+	rsp, err := c.AddCashMovementWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddCashMovementResponse(rsp)
+}
+
+// AddCashMovementWithResponse Ghi thu khác hoặc chi khác
+//
+// Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+// Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/shifts/{id}/movements (the `AddCashMovement` operationId).
+func (c *ClientWithResponses) AddCashMovementWithResponse(ctx context.Context, id ID, params *AddCashMovementParams, body AddCashMovementJSONRequestBody, reqEditors ...RequestEditorFn) (*AddCashMovementResponse, error) {
+	rsp, err := c.AddCashMovement(ctx, id, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddCashMovementResponse(rsp)
 }
 
 // ListStaffWithResponse Mọi nhân viên, kể cả đã khóa
@@ -4687,6 +8649,46 @@ func ParseUpdateCategoryResponse(rsp *http.Response) (*UpdateCategoryResponse, e
 			return nil, err
 		}
 		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamEventsResponse parses an HTTP response from a StreamEventsWithResponse call
+func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Internal
@@ -5081,6 +9083,379 @@ func ParseSetModifierAvailabilityResponse(rsp *http.Response) (*SetModifierAvail
 	return response, nil
 }
 
+// ParseListOrdersResponse parses an HTTP response from a ListOrdersWithResponse call
+func ParseListOrdersResponse(rsp *http.Response) (*ListOrdersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListOrdersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrderList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateOrderResponse parses an HTTP response from a CreateOrderWithResponse call
+func ParseCreateOrderResponse(rsp *http.Response) (*CreateOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Order
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseQuoteOrderResponse parses an HTTP response from a QuoteOrderWithResponse call
+func ParseQuoteOrderResponse(rsp *http.Response) (*QuoteOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &QuoteOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Quote
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrderResponse parses an HTTP response from a GetOrderWithResponse call
+func ParseGetOrderResponse(rsp *http.Response) (*GetOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Order
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelOrderResponse parses an HTTP response from a CancelOrderWithResponse call
+func ParseCancelOrderResponse(rsp *http.Response) (*CancelOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Order
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePayOrderResponse parses an HTTP response from a PayOrderWithResponse call
+func ParsePayOrderResponse(rsp *http.Response) (*PayOrderResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PayOrderResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Order
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateProductResponse parses an HTTP response from a CreateProductWithResponse call
 func ParseCreateProductResponse(rsp *http.Response) (*CreateProductResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5258,6 +9633,480 @@ func ParseSetProductAvailabilityResponse(rsp *http.Response) (*SetProductAvailab
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSettingsResponse parses an HTTP response from a GetSettingsWithResponse call
+func ParseGetSettingsResponse(rsp *http.Response) (*GetSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Settings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseUpdateSettingsResponse parses an HTTP response from a UpdateSettingsWithResponse call
+func ParseUpdateSettingsResponse(rsp *http.Response) (*UpdateSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &UpdateSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Settings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListShiftsResponse parses an HTTP response from a ListShiftsWithResponse call
+func ParseListShiftsResponse(rsp *http.Response) (*ListShiftsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListShiftsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ShiftList
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseOpenShiftResponse parses an HTTP response from a OpenShiftWithResponse call
+func ParseOpenShiftResponse(rsp *http.Response) (*OpenShiftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &OpenShiftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Shift
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetCurrentShiftResponse parses an HTTP response from a GetCurrentShiftWithResponse call
+func ParseGetCurrentShiftResponse(rsp *http.Response) (*GetCurrentShiftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetCurrentShiftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest CurrentShift
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCloseShiftResponse parses an HTTP response from a CloseShiftWithResponse call
+func ParseCloseShiftResponse(rsp *http.Response) (*CloseShiftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloseShiftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Shift
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCountShiftResponse parses an HTTP response from a CountShiftWithResponse call
+func ParseCountShiftResponse(rsp *http.Response) (*CountShiftResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CountShiftResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Shift
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddCashMovementResponse parses an HTTP response from a AddCashMovementWithResponse call
+func ParseAddCashMovementResponse(rsp *http.Response) (*AddCashMovementResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddCashMovementResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Shift
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Internal

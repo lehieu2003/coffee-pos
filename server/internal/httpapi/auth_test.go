@@ -125,6 +125,7 @@ type request struct {
 	body                string // JSON
 	contentType         string // mặc định là application/json khi có body
 	remote, forwarded   string
+	idempotencyKey      string
 }
 
 type response struct {
@@ -147,6 +148,9 @@ func (s server) do(t *testing.T, in request) response {
 	}
 	if in.token != "" {
 		r.Header.Set("Authorization", "Bearer "+in.token)
+	}
+	if in.idempotencyKey != "" {
+		r.Header.Set("Idempotency-Key", in.idempotencyKey)
 	}
 	if in.remote != "" {
 		r.RemoteAddr = in.remote
@@ -445,7 +449,7 @@ func TestChangePasswordThrottled(t *testing.T) {
 	s.changePassword(t, token, wrong).wantError(t, http.StatusTooManyRequests, "too_many_attempts", "")
 }
 
-// Bảng quyền trong kế hoạch bước 1, Task 2.
+// Bảng quyền trong kế hoạch bước 1, Task 2 và bước 2, Task 1.
 var permissions = map[string]string{ //nolint:gosec // đường dẫn API, không phải bí mật
 	"GET /v1/meta":                          "công khai",
 	"POST /v1/auth/login":                   "công khai",
@@ -465,6 +469,21 @@ var permissions = map[string]string{ //nolint:gosec // đường dẫn API, khô
 	"PUT /v1/modifier-groups/{id}":          "manager",
 	"PATCH /v1/products/{id}/availability":  "barista manager",
 	"PATCH /v1/modifiers/{id}/availability": "barista manager",
+	"POST /v1/orders/quote":                 "cashier manager",
+	"POST /v1/orders":                       "cashier manager",
+	"POST /v1/orders/{id}/payment":          "cashier manager",
+	"POST /v1/orders/{id}/cancel":           "cashier manager",
+	"GET /v1/orders":                        "cashier manager",
+	"GET /v1/orders/{id}":                   "cashier manager",
+	"GET /v1/settings":                      "cashier manager",
+	"PUT /v1/settings":                      "manager",
+	"GET /v1/shifts/current":                "cashier manager",
+	"POST /v1/shifts":                       "cashier manager",
+	"POST /v1/shifts/{id}/movements":        "cashier manager",
+	"POST /v1/shifts/{id}/counts":           "cashier manager",
+	"POST /v1/shifts/{id}/close":            "cashier manager",
+	"GET /v1/shifts":                        "manager",
+	"GET /v1/events":                        "đăng nhập",
 }
 
 func TestEveryOperationEnforcesPermission(t *testing.T) {

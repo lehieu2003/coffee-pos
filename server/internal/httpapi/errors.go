@@ -27,6 +27,9 @@ var (
 		Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
 		Message: "Máy chủ chưa phục vụ được, vui lòng thử lại sau ít giây",
 	}
+	errNotImplemented = APIError{
+		Status: http.StatusNotImplemented, Code: apierr.CodeNotImplemented, Message: "Chức năng này chưa có trên máy chủ",
+	}
 	errInternal = APIError{
 		Status: http.StatusInternalServerError, Code: apierr.CodeInternal, Message: "Máy chủ gặp lỗi, vui lòng thử lại",
 	}
@@ -81,6 +84,7 @@ func (e errorWriter) requestError(w http.ResponseWriter, r *http.Request, err er
 	var (
 		format   *InvalidParamFormatError
 		required *RequiredParamError
+		header   *RequiredHeaderError
 		tooMany  *TooManyValuesForParamError
 	)
 	switch {
@@ -88,6 +92,8 @@ func (e errorWriter) requestError(w http.ResponseWriter, r *http.Request, err er
 		field = format.ParamName
 	case errors.As(err, &required):
 		field = required.ParamName
+	case errors.As(err, &header):
+		field = header.ParamName
 	case errors.As(err, &tooMany):
 		field = tooMany.ParamName
 	}
