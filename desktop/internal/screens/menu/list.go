@@ -13,6 +13,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/search"
 )
 
 const (
@@ -190,20 +191,9 @@ func (m *model) railItem(c client.Category) {
 }
 
 func (m *model) filters() {
-	none := ui.NewSignal("")
 	ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.End), s.Gap(look.Space8)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
-			look.Field("Tìm món", none, func() ui.Element {
-				in := ui.TextInput(m.query).Search().Autocorrect(false)
-				in.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key != ui.KeyEscape || m.query.Peek() == "" {
-						return false
-					}
-					m.query.Set("")
-					return true
-				})
-				return in.Style(look.Input)
-			})
+			look.Search("Tìm món", "Tên món", m.query)
 		})
 		ui.Show(func() bool { return m.form.Get() != nil }, func() {
 			ui.Column().Style(s.Grow(1), s.Basis(0), s.MinWidth(0)).Children(func() {
@@ -241,7 +231,7 @@ func (m *model) visible() []item {
 	}
 	_, known := place[only]
 	products := slices.DeleteFunc(slices.Clone(v.Products), func(p client.Product) bool {
-		return known && p.CategoryId != only || !manage && (!p.Active || !using[p.CategoryId]) || !matches(p.Name, query)
+		return known && p.CategoryId != only || !manage && (!p.Active || !using[p.CategoryId]) || !search.Matches(p.Name, query)
 	})
 	slices.SortStableFunc(products, func(a, b client.Product) int { return place[a.CategoryId] - place[b.CategoryId] })
 	out := make([]item, 0, len(products))
@@ -305,6 +295,7 @@ func (m *model) rows(items *ui.Memo[[]item], compact, manage bool) {
 		return
 	}
 	table.Rows.SelectionColor(look.AccentTint)
+	look.IgnoreHeld(m.list, ui.KeyEnter)
 	table.Select(m.picked).OnActivate(func(x item) {
 		if f := m.form.Peek(); f != nil && f.id == x.id {
 			f.first()
@@ -345,8 +336,7 @@ func (m *model) availability(id client.ID, name string, send func(context.Contex
 func (m *model) footer(tab int) {
 	ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.MinHeight(look.Touch), s.Align(s.Center), s.Gap(look.Space12)).Children(func() {
 		ui.Show(m.stale, func() {
-			ui.Text("Danh sách có thể đã cũ").Role(ui.RoleStatus).Style(s.FontSize(14), s.TextColor(s.Palette.Warning), s.MinWidth(0))
-			look.Secondary(look.Action{Label: "Thử lại", OnClick: m.load})
+			look.Stale(m.retrying, m.load)
 		}, func() {
 			if tab == productsTab {
 				ui.Text(func() string {

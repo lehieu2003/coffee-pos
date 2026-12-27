@@ -14,6 +14,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/search"
 )
 
 const (
@@ -226,7 +227,7 @@ func (m *model) reveal(p client.Product) {
 	if c := m.category.Peek(); c != (client.ID{}) && c != p.CategoryId {
 		m.category.Set(p.CategoryId)
 	}
-	if !matches(p.Name, m.query.Peek()) {
+	if !search.Matches(p.Name, m.query.Peek()) {
 		m.query.Set("")
 	}
 }

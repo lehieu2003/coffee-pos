@@ -24,30 +24,10 @@ const (
 	maxPassword  = 128
 	lengthRule   = "Từ 10 đến 128 ký tự"
 	usernameRule = "2 đến 50 ký tự: chữ không dấu, số, dấu . _ -"
+	noRole       = "Chọn ít nhất một vai trò"
 )
 
 var usernamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]{2,50}$`)
-
-// roles là các vai trò theo thứ tự hiện, kèm việc mà vai trò đó làm được.
-var roles = []struct {
-	role       client.Role
-	name, does string
-}{
-	{client.RoleCashier, "Thu ngân", "Bán hàng, thu tiền, tra cứu đơn"},
-	{client.RoleBarista, "Pha chế", "Làm món, báo món hết hàng"},
-	{client.RoleServer, "Giao đồ", "Giao đồ, gọi và thu thiết bị báo"},
-	{client.RoleManager, "Quản lý", "Làm mọi việc, gồm quản lý nhân viên và menu"},
-}
-
-func roleNames(have []client.Role) string {
-	var names []string
-	for _, r := range roles {
-		if slices.Contains(have, r.role) {
-			names = append(names, r.name)
-		}
-	}
-	return strings.Join(names, ", ")
-}
 
 // field là một ô nhận lỗi từ server theo tên trong hợp đồng.
 type field struct {
@@ -56,10 +36,22 @@ type field struct {
 	input   ui.Element
 }
 
-// form là phần chung của các khung chi tiết.
+// form là một khung chi tiết: thêm, sửa, đặt lại mật khẩu hoặc đổi mật khẩu của mình.
 type form struct {
-	x     *screen
-	panel ui.Element
+	x *screen
+	// id là người đang mở, rỗng khi đang thêm. editing là khung sửa của người đó, không phải khung mật khẩu.
+	id      client.ID
+	editing bool
+	title   string
+	// discard là câu hỏi khi rời khung lúc chưa lưu.
+	discard string
+	// save là nút chính. back là việc của "Quay lại"; nil thì khung có "Hủy".
+	save look.Action
+	back func()
+	body func()
+	// dialogs dựng các hộp xác nhận của khung, nil khi không có.
+	dialogs func()
+
 	// busy là true khi có yêu cầu của khung chưa trả lời: ô chỉ đọc, và không rời khung được.
 	busy *ui.Signal[bool]
 	// saving là busy của riêng nút chính.
@@ -68,36 +60,40 @@ type form struct {
 	fields  []*field
 	submit  ui.Element
 
+	// dirty cho biết có nội dung chưa lưu. Đọc signal bằng Get, vì unsaved theo dõi nó.
 	dirty func() bool
-	// rebase nhận dữ liệu mới của người đang mở mà không đụng đến phần đang sửa.
-	rebase func(client.Staff)
+	// received nhận dữ liệu của người đang mở từ một lần tải danh sách, và không đụng đến phần đang sửa.
+	received func(client.Staff)
 }
 
-func (x *screen) newForm() *form {
-	f := &form{
-		x: x, busy: ui.NewSignal(false), saving: ui.NewSignal(false), failure: ui.NewSignal(""),
-		dirty: func() bool { return false }, rebase: func(client.Staff) {},
+func (x *screen) newForm(id client.ID, title, discard string) *form {
+	return &form{
+		x: x, id: id, title: title, discard: discard,
+		busy: ui.NewSignal(false), saving: ui.NewSignal(false), failure: ui.NewSignal(""),
+		dirty: func() bool { return false }, received: func(client.Staff) {},
 	}
-	x.form = f
-	return f
 }
 
-// detail dựng khung: nội dung cuộn được, lỗi chung và các nút luôn nhìn thấy ở dưới.
-func (f *form) detail(title string, save look.Action, back func(), body func()) {
-	save.Busy = f.saving
-	f.panel = look.Detail(title, func() { f.x.goTo(detail{}) }, body, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(look.Space12)).Children(func() {
-			ui.Show(func() bool { return f.failure.Get() != "" }, func() {
-				look.Notice(look.Critical, icon.WarningCircle, f.failure)
-			})
-			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(look.Space12)).Children(func() {
-				if back != nil {
-					look.Secondary(look.Action{Label: "Quay lại", OnClick: back}).Disabled(f.busy)
-				}
-				f.submit = look.Primary(save).Disabled(f.busy)
-			})
+// view dựng khung: nội dung cuộn được, lỗi chung và các nút luôn nhìn thấy ở dưới.
+func (f *form) view() {
+	leave := func() { f.x.guard(f.x.leave) }
+	look.Detail(f.title, leave, f.body, func() {
+		ui.Show(func() bool { return f.failure.Get() != "" }, func() {
+			look.Notice(look.Critical, icon.WarningCircle, f.failure)
+		})
+		look.Buttons(func() {
+			cancel := look.Action{Label: "Hủy", OnClick: leave}
+			if f.back != nil {
+				cancel = look.Action{Label: "Quay lại", OnClick: func() { f.x.guard(f.back) }}
+			}
+			look.Secondary(cancel).Disabled(f.busy)
+			f.save.Busy = f.saving
+			f.submit = look.Primary(f.save).Disabled(f.busy)
 		})
 	})
+	if f.dialogs != nil {
+		f.dialogs()
+	}
 }
 
 // focus đưa con trỏ vào ô đầu tiên.
@@ -113,23 +109,35 @@ func (f *form) field(name string) *field {
 	return v
 }
 
-func (f *form) text(name, label string, value *ui.Signal[string], submit func()) *ui.TextInputElement {
+// bind nối ô in với v: sửa ô thì xóa lỗi, rời ô đã có chữ thì kiểm tra bằng problem, và Enter là submit.
+func (f *form) bind(v *field, in *ui.TextInputElement, value *ui.Signal[string], problem func(string) string, submit func()) {
+	v.input = look.IgnoreHeld(in.Element, ui.KeyEnter)
+	in.ReadOnly(f.busy).OnSubmit(submit)
+	ui.Watch(value.Get, func(string, string) { v.failure.Set("") })
+	in.OnFocus(func(on bool) {
+		// Lỗi của server còn đó đến khi ô được sửa, nên ô đúng quy tắc thì không đụng đến.
+		if text := value.Peek(); !on && text != "" && problem(text) != "" {
+			v.failure.Set(problem(text))
+		}
+	})
+}
+
+func (f *form) text(name, label string, value *ui.Signal[string], problem func(string) string, submit func()) *ui.TextInputElement {
 	v := f.field(name)
 	var in *ui.TextInputElement
 	look.Field(label, v.failure, func() ui.Element {
-		in = ui.TextInput(value).ReadOnly(f.busy).OnSubmit(submit)
+		in = ui.TextInput(value)
 		in.Style(look.Input)
 		return in.Element
 	})
-	v.input = in.Element
+	f.bind(v, in, value, problem, submit)
 	return in
 }
 
-func (f *form) password(name, label string, value *ui.Signal[string], submit func()) *ui.TextInputElement {
+func (f *form) password(name, label string, value *ui.Signal[string], problem func(string) string, submit func()) *ui.TextInputElement {
 	v := f.field(name)
 	in := look.Password(label, value, v.failure)
-	in.ReadOnly(f.busy).OnSubmit(submit)
-	v.input = in.Element
+	f.bind(v, in, value, problem, submit)
 	return in
 }
 
@@ -157,8 +165,9 @@ func (f *form) check(problems map[string]string) bool {
 	return ok
 }
 
-// report hiện lỗi ở đúng ô, hoặc ở cuối khung khi lỗi không thuộc ô nào. Trả về false khi lỗi không thuộc ô nào.
-func (f *form) report(err error) (atField bool) {
+// report hiện lỗi ở đúng ô, hoặc ngay trên các nút khi lỗi không thuộc ô nào. unclear là câu báo khi không rõ server đã
+// ghi hay chưa. Trả về false khi lỗi không thuộc ô nào.
+func (f *form) report(err error, unclear string) (atField bool) {
 	var e *backend.Error
 	if errors.As(err, &e) {
 		name, _, _ := strings.Cut(e.Field, "[")
@@ -170,19 +179,23 @@ func (f *form) report(err error) (atField bool) {
 			}
 		}
 	}
-	f.failure.Set(explain(err))
+	f.failure.Set(explain(err, unclear))
 	// Nút bị khóa trong lúc gửi nên mất focus.
 	f.submit.Focus()
 	return false
 }
 
+// unreadError là lỗi của lần đọc trước khi ghi: chắc chắn chưa ghi gì, dù lỗi bên trong là gì.
+type unreadError struct{ err error }
+
+func (e unreadError) Error() string { return "Chưa lưu. " + e.err.Error() }
+
 // explain là câu báo cho lỗi của một lần lưu.
-func explain(err error) string {
+func explain(err error, unclear string) string {
 	var e *backend.Error
 	switch {
-	case errors.Is(err, backend.ErrOffline):
-		// Yêu cầu có thể đã đến server rồi mới đứt mạng.
-		return "Mất kết nối nên chưa rõ đã lưu hay chưa. Hãy xem lại danh sách rồi thử lại."
+	case backend.Unclear(err):
+		return unclear
 	case errors.As(err, &e) && e.Code == string(client.ErrorCodeLastManager):
 		return "Đây là quản lý đang hoạt động cuối cùng. Hãy thêm một quản lý khác trước."
 	default:
@@ -208,6 +221,9 @@ func send[T any](f *form, busy *ui.Signal[bool], call func(context.Context) (T, 
 	})
 }
 
+// named là cách gọi một người trong hộp xác nhận: hai người có thể trùng tên hiển thị.
+func named(v client.Staff) string { return v.DisplayName + " (" + v.Username + ")" }
+
 // clean đưa tên về dạng server lưu, để so xem có sửa không.
 func clean(name string) string { return norm.NFC.String(strings.TrimSpace(name)) }
 
@@ -222,7 +238,7 @@ func nameProblem(name string) string {
 }
 
 func usernameProblem(username string) string {
-	switch {
+	switch username = strings.TrimSpace(username); {
 	case username == "":
 		return "Nhập tên đăng nhập"
 	case !usernamePattern.MatchString(username):
@@ -243,152 +259,130 @@ func passwordProblem(password string) string {
 	return ""
 }
 
-// roleBoxes là các ô đánh dấu vai trò của một form.
-type roleBoxes []*ui.Signal[bool]
-
-func newRoleBoxes(have []client.Role) roleBoxes {
-	var out roleBoxes
-	for _, r := range roles {
-		out = append(out, ui.NewSignal(slices.Contains(have, r.role)))
+func currentProblem(password string) string {
+	if password == "" {
+		return "Nhập mật khẩu hiện tại"
 	}
-	return out
+	return ""
 }
 
-func (b roleBoxes) chosen() []client.Role {
-	out := []client.Role{}
-	for i, on := range b {
-		if on.Peek() {
-			out = append(out, roles[i].role)
-		}
-	}
-	return out
-}
+const (
+	unclearSave   = "Chưa rõ đã lưu hay chưa. Hãy xem lại danh sách rồi thử lại."
+	unclearReset  = "Chưa rõ đã đặt lại hay chưa. Bấm Đặt lại mật khẩu lần nữa với đúng mật khẩu này."
+	unclearChange = "Có thể mật khẩu đã đổi. Nếu bấm lại mà báo sai mật khẩu hiện tại thì mật khẩu mới đã dùng được."
+)
 
-// differ cho biết các ô có khác have không.
-func (b roleBoxes) differ(have []client.Role) bool {
-	for i, on := range b {
-		if on.Peek() != slices.Contains(have, roles[i].role) {
-			return true
-		}
-	}
-	return false
-}
-
-// build dựng các ô, mỗi ô kèm một câu nói vai trò đó làm được gì.
-func (b roleBoxes) build(f *form) {
-	v := f.field("roles")
-	ui.Column().Role(ui.RoleGroup).Label("Vai trò").Style(s.Width(s.Fill), s.Gap(look.Space8)).Children(func() {
-		ui.Text("Vai trò").Style(look.Body, s.FontWeight(s.Medium))
-		// Trên các ô, để cửa sổ thấp không che mất.
-		message := ui.Text(v.failure).Role(ui.RoleAlert).Style(s.FontSize(14), s.TextColor(s.Palette.Danger)).
-			Hidden(func() bool { return v.failure.Get() == "" })
-		for i, on := range b {
-			box := ui.Checkbox(on, "").Label(roles[i].name).Description(roles[i].does).Disabled(f.busy).DimDisabled(false).
-				Style(look.Control, s.Width(s.Fill), s.Gap(look.Space12)).Children(func() {
-				ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					ui.Text(roles[i].name).Style(look.Body)
-					ui.Text(roles[i].does).Style(look.Small)
-				})
-			})
-			if i == 0 {
-				v.input = box
-			}
-		}
-		v.input.ErrorMessage(message).Invalid(func() bool { return v.failure.Get() != "" })
-	})
-}
-
-func (x *screen) create() {
-	f := x.newForm()
+// create là khung thêm nhân viên.
+func (x *screen) create() *form {
+	f := x.newForm(client.ID{}, "Thêm nhân viên", "Bỏ nhân viên đang nhập?")
 	name, username, password, boxes := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal(""), newRoleBoxes(nil)
 	f.dirty = func() bool {
-		return clean(name.Peek()) != "" || strings.TrimSpace(username.Peek()) != "" || password.Peek() != "" || boxes.differ(nil)
+		typed := clean(name.Get()) != "" || strings.TrimSpace(username.Get()) != "" || password.Get() != ""
+		return typed || !boxes.edits(nil).none()
 	}
-	// lost là tên đăng nhập của lần lưu không có câu trả lời, nên có thể server đã tạo.
-	lost := ""
+	// lost là các tên đăng nhập đã gửi mà không rõ kết quả, nên có thể server đã tạo.
+	lost := map[string]bool{}
 	save := func() {
 		body := client.StaffCreate{
-			DisplayName: clean(name.Peek()), Username: strings.TrimSpace(username.Peek()), Password: password.Peek(), Roles: boxes.chosen(),
+			DisplayName: clean(name.Peek()), Username: strings.TrimSpace(username.Peek()), Password: password.Peek(), Roles: boxes.edits(nil).apply(nil),
 		}
 		problems := map[string]string{
 			"display_name": nameProblem(body.DisplayName), "username": usernameProblem(body.Username), "password": passwordProblem(body.Password),
 		}
 		if len(body.Roles) == 0 {
-			problems["roles"] = "Chọn ít nhất một vai trò"
+			problems["roles"] = noRole
 		}
 		if f.busy.Peek() || !f.check(problems) {
 			return
 		}
 		send(f, f.saving, func(ctx context.Context) (client.Staff, error) { return x.api.CreateStaff(ctx, body) }, func(v client.Staff, err error) {
 			if err != nil {
+				key := strings.ToLower(body.Username)
 				var e *backend.Error
 				switch {
-				case errors.Is(err, backend.ErrOffline):
-					lost = body.Username
-				case errors.As(err, &e) && e.Code == string(client.ErrorCodeDuplicateName) && strings.EqualFold(lost, body.Username):
+				case backend.Unclear(err):
+					lost[key] = true
+				case errors.As(err, &e) && e.Code == string(client.ErrorCodeDuplicateName) && lost[key]:
 					again := *e
-					again.Message = "Tên đăng nhập này đã có, có thể lần lưu trước đã xong. Hãy xem lại danh sách."
+					again.Message = "Tên đăng nhập này đã có, có thể từ lần lưu trước. Khi đó mật khẩu có hiệu lực là của lần lưu trước. " +
+						"Không chắc thì mở người đó trong danh sách rồi đặt lại mật khẩu."
 					err = &again
 				}
-				f.report(err)
+				f.report(err, unclearSave)
 				return
 			}
+			x.leave()
 			x.saved(v)
-			x.show(detail{})
 			x.c.Toast("Đã thêm " + v.DisplayName)
-			x.c.Post(func() { x.scrollTo(v.Id.String()) })
 			x.load()
 		})
 	}
-	f.detail("Thêm nhân viên", look.Action{Label: "Lưu", BusyLabel: "Đang lưu…", OnClick: save}, nil, func() {
-		f.text("display_name", "Tên hiển thị", name, save).AutoFocus()
+	f.save = look.Action{Label: "Lưu", BusyLabel: "Đang lưu…", OnClick: save}
+	f.body = func() {
+		f.text("display_name", "Tên hiển thị", name, nameProblem, save).AutoFocus()
 		ruled(usernameRule, func() *ui.TextInputElement {
-			return f.text("username", "Tên đăng nhập", username, save).InputMethod(false).Capitalize(ui.CapitalizeNone).Autocorrect(false)
+			return f.text("username", "Tên đăng nhập", username, usernameProblem, save).InputMethod(false).Capitalize(ui.CapitalizeNone).Autocorrect(false)
 		})
 		ruled(lengthRule, func() *ui.TextInputElement {
-			return f.password("password", "Mật khẩu", password, save).Autofill(ui.AutofillNewPassword)
+			return f.password("password", "Mật khẩu", password, passwordProblem, save).Autofill(ui.AutofillNewPassword)
 		})
 		boxes.build(f)
-	})
+	}
+	return f
 }
 
-func (x *screen) edit(was client.Staff) {
-	f := x.newForm()
-	self := x.self(was.Id)
-	name, active, boxes := ui.NewSignal(was.DisplayName), ui.NewSignal(was.Active), newRoleBoxes(was.Roles)
-	renamed := func() bool { return clean(name.Peek()) != clean(was.DisplayName) }
-	f.dirty = func() bool { return renamed() || boxes.differ(was.Roles) }
+// edit là khung sửa một người đã có.
+func (x *screen) edit(v client.Staff) *form {
+	f := x.newForm(v.Id, "Sửa nhân viên", "Bỏ thay đổi của "+v.DisplayName+"?")
+	f.editing = true
+	self := x.self(v.Id)
+	if self {
+		f.title = "Tài khoản của bạn"
+	}
+	// was là dữ liệu mới nhất đã biết của người này, là gốc để so xem đã sửa gì.
+	was := ui.NewSignalFunc(v, nil)
+	name, boxes := ui.NewSignal(v.DisplayName), newRoleBoxes(v.Roles)
+	renamed := func() bool { return clean(name.Get()) != clean(was.Get().DisplayName) }
+	f.dirty = func() bool { return renamed() || !boxes.edits(was.Get().Roles).none() }
+	// opened là vai trò lúc mở khung, sau lần đọc lại đi kèm.
+	opened, reread := v.Roles, false
+	lock := x.newLock(f, was)
 	// Trường chưa sửa theo giá trị mới. Giữ giá trị cũ thì nó thành "đã sửa", và lần lưu sau ghi đè người khác.
-	f.rebase = func(v client.Staff) {
-		if !renamed() {
-			name.Set(v.DisplayName)
+	f.received = func(now client.Staff) {
+		if !ui.Untrack(renamed) {
+			name.Set(now.DisplayName)
 		}
-		for i, on := range boxes {
-			if on.Peek() == slices.Contains(was.Roles, roles[i].role) {
-				on.Set(slices.Contains(v.Roles, roles[i].role))
-			}
+		boxes.rebase(was.Peek().Roles, now.Roles)
+		was.Set(now)
+		if !reread {
+			opened, reread = now.Roles, true
 		}
-		was = v
-		active.Set(v.Active)
+		lock.received(now)
 	}
 
 	demoting := ui.NewSignal(false)
-	var patch client.StaffUpdate
-	sendPatch := func() {
-		id, body := was.Id, patch // call chạy ngoài luồng chính, còn danh sách tải lại có thể đổi was.
-		send(f, f.saving, func(ctx context.Context) (client.Staff, error) { return x.api.UpdateStaff(ctx, id, body) }, func(v client.Staff, err error) {
+	sendEdits := func() {
+		edits, base := boxes.edits(was.Peek().Roles), opened
+		var body client.StaffUpdate
+		if ui.Untrack(renamed) {
+			body.DisplayName = new(clean(name.Peek()))
+		}
+		send(f, f.saving, func(ctx context.Context) (client.Staff, error) { return x.update(ctx, f.id, body, edits) }, func(v client.Staff, err error) {
 			if err != nil {
-				if f.report(err) {
+				if f.report(err, unclearSave) {
 					demoting.Set(false)
 				}
 				return
 			}
 			demoting.Set(false)
-			name.Set(v.DisplayName)
-			f.rebase(v)
+			x.leave()
 			x.saved(v)
-			x.c.Toast("Đã lưu " + v.DisplayName)
-			f.submit.Focus()
+			said := ui.Toast{Title: "Đã lưu " + v.DisplayName}
+			if !sameRoles(v.Roles, edits.apply(base)) {
+				said.Description = "Vai trò vừa được người khác đổi, nay là " + roleNames(v.Roles)
+				said.Timeout = longToast
+			}
+			x.c.AddToast(said)
 			if self {
 				// Tên ở thanh bên và các màn được dùng theo phiên. Bỏ vai trò quản lý thì màn này đóng ngay.
 				x.session.Staff.Set(&v)
@@ -404,137 +398,92 @@ func (x *screen) edit(was client.Staff) {
 			return
 		}
 		problems := map[string]string{"display_name": nameProblem(name.Peek())}
-		if len(boxes.chosen()) == 0 {
-			problems["roles"] = "Chọn ít nhất một vai trò"
-		}
-		if !f.check(problems) {
-			return
-		}
-		// Chỉ gửi trường đã sửa: nhân viên không có version, gửi cả form sẽ ghi đè thay đổi của quản lý khác.
-		patch = client.StaffUpdate{}
-		if renamed() {
-			patch.DisplayName = new(clean(name.Peek()))
-		}
-		if boxes.differ(was.Roles) {
-			chosen := boxes.chosen()
-			// Vai trò mà bản app này chưa biết thì giữ nguyên.
-			for _, r := range was.Roles {
-				if !r.Valid() {
-					chosen = append(chosen, r)
-				}
-			}
-			patch.Roles = &chosen
+		edits := boxes.edits(was.Peek().Roles)
+		if len(edits.apply(was.Peek().Roles)) == 0 {
+			problems["roles"] = noRole
 		}
 		switch {
-		case !f.dirty():
-			x.show(detail{})
-		case self && slices.Contains(was.Roles, client.RoleManager) && !slices.Contains(boxes.chosen(), client.RoleManager):
+		case !f.check(problems):
+		case !ui.Untrack(f.dirty):
+			x.leave()
+		case self && slices.Contains(edits.remove, client.RoleManager):
 			demoting.Set(true)
 		default:
-			sendPatch()
+			sendEdits()
 		}
 	}
 
-	title := "Sửa nhân viên"
-	if self {
-		title = "Tài khoản của bạn"
-	}
-	f.detail(title, look.Action{Label: "Lưu", BusyLabel: "Đang lưu…", OnClick: save}, nil, func() {
-		f.text("display_name", "Tên hiển thị", name, save)
+	f.save = look.Action{Label: "Lưu", BusyLabel: "Đang lưu…", OnClick: save}
+	f.body = func() {
+		f.text("display_name", "Tên hiển thị", name, nameProblem, save)
 		ui.Column().Style(s.Width(s.Fill), s.Gap(look.Space4)).Children(func() {
 			ui.Text("Tên đăng nhập").Style(look.Small)
-			ui.Text(was.Username).Selectable().Style(look.Body, s.Width(s.Fill))
+			ui.Text(v.Username).Selectable().Style(look.Body, s.Width(s.Fill))
 		})
 		boxes.build(f)
 		ui.Box().Style(s.Width(s.Fill), s.Height(1), s.NoShrink(true), s.Background(s.Palette.Border))
 		ui.Column().Style(s.Width(s.Fill), s.Align(s.Start), s.Gap(look.Space12)).Children(func() {
-			label := "Đặt lại mật khẩu"
+			label, next := "Đặt lại mật khẩu", x.resetPassword
 			if self {
-				label = "Đổi mật khẩu"
+				label, next = "Đổi mật khẩu", x.changePassword
 			}
-			look.Secondary(look.Action{Label: label, Icon: icon.Key, OnClick: func() { x.goTo(detail{settingPassword, was.Id}) }}).Disabled(f.busy)
-			x.lockButtons(f, active, func() client.Staff { return was })
-		})
-	})
-	look.Confirm(demoting, func() look.Confirmation {
-		return look.Confirmation{
-			Title:     "Bỏ vai trò quản lý của chính bạn?",
-			Message:   "Màn Nhân viên sẽ đóng ngay và bạn không tự lấy lại được vai trò này. Chỉ một quản lý khác mới cấp lại được.",
-			Action:    look.Action{Label: "Bỏ vai trò quản lý", Busy: f.saving, BusyLabel: "Đang lưu…", OnClick: sendPatch},
-			Dangerous: true, Failure: f.failure,
-		}
-	})
-}
-
-// lockButtons là nút khóa, hỏi lại trước khi làm, hoặc nút mở khóa. current là dữ liệu mới nhất của người đang mở.
-func (x *screen) lockButtons(f *form, active *ui.Signal[bool], current func() client.Staff) {
-	asking, busy, failure := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("")
-	var toggle ui.Element
-	set := func(on bool) {
-		body := client.StaffUpdate{Active: &on}
-		id := current().Id
-		failure.Set("")
-		send(f, busy, func(ctx context.Context) (client.Staff, error) { return x.api.UpdateStaff(ctx, id, body) }, func(v client.Staff, err error) {
-			switch {
-			case err != nil && on:
-				f.report(err)
-				return
-			case err != nil:
-				failure.Set(explain(err))
-				return
-			}
-			asking.Set(false)
-			f.rebase(v)
-			x.saved(v)
-			if on {
-				x.c.Toast("Đã mở khóa tài khoản " + v.DisplayName)
-			} else {
-				x.c.Toast("Đã khóa tài khoản " + v.DisplayName)
-			}
-			if !on && x.self(id) {
-				// Server đã hủy phiên này. Đăng xuất luôn, thay vì để lần gọi sau đòi đăng nhập lại mà không được.
-				backend.Run(x.c, func(ctx context.Context) (bool, error) { return true, x.session.Logout(ctx) }, func(bool, error) {})
-				return
-			}
-			x.c.Post(func() {
-				toggle.Focus()
-				x.scrollTo(v.Id.String()) // Hàng vừa chuyển sang nhóm khác.
-			})
-			x.load()
+			look.Secondary(look.Action{Label: label, Icon: icon.Key, OnClick: func() {
+				x.guard(func() { x.show(next(was.Peek())) })
+			}}).Disabled(f.busy)
+			lock.button()
 		})
 	}
-	ui.Show(active, func() {
-		toggle = look.DangerOutline(look.Action{Label: "Khóa tài khoản", Icon: icon.Lock, OnClick: func() {
-			failure.Set("")
-			asking.Set(true)
-		}}).Disabled(f.busy)
-	}, func() {
-		toggle = look.Secondary(look.Action{
-			Label: "Mở khóa tài khoản", Icon: icon.LockOpen, Busy: busy, BusyLabel: "Đang mở khóa…", OnClick: func() { set(true) },
-		}).Disabled(f.busy)
-	})
-	look.Confirm(asking, func() look.Confirmation {
-		name := current().DisplayName
-		c := look.Confirmation{
-			Title:     "Khóa tài khoản " + name + "?",
-			Message:   name + " bị đăng xuất ngay trên mọi máy và không đăng nhập được cho đến khi được mở khóa.",
-			Action:    look.Action{Label: "Khóa tài khoản", Busy: busy, BusyLabel: "Đang khóa…", OnClick: func() { set(false) }},
-			Dangerous: true, Failure: failure,
+	f.dialogs = func() {
+		lock.dialog()
+		look.Confirm(demoting, func() look.Confirmation {
+			return look.Confirmation{
+				Title:     "Bỏ vai trò quản lý của chính bạn?",
+				Message:   "Màn Nhân viên sẽ đóng ngay và bạn không tự lấy lại được vai trò này. Chỉ một quản lý khác mới cấp lại được.",
+				Action:    look.Action{Label: "Bỏ vai trò quản lý", Busy: f.saving, BusyLabel: "Đang lưu…", OnClick: sendEdits},
+				Dangerous: true, Failure: f.failure,
+			}
+		})
+	}
+	return f
+}
+
+// update gửi các trường đã sửa của id: nhân viên không có version, nên gửi cả form sẽ ghi đè thay đổi của quản lý khác.
+//
+// Vai trò được gửi cả danh sách, nên phải đọc lại ngay trước khi ghi rồi chỉ áp các ô người dùng đã đổi. Dùng danh sách
+// trên màn thì một quyền vừa bị thu hồi sẽ được cấp lại. Đọc lỗi thì không ghi.
+func (x *screen) update(ctx context.Context, id client.ID, body client.StaffUpdate, edits roleEdits) (client.Staff, error) {
+	if edits.none() {
+		return x.api.UpdateStaff(ctx, id, body)
+	}
+	list, err := x.api.ListStaff(ctx)
+	if err != nil {
+		return client.Staff{}, unreadError{err}
+	}
+	i := slices.IndexFunc(list, func(v client.Staff) bool { return v.Id == id })
+	if i < 0 {
+		return client.Staff{}, unreadError{errors.New("không còn nhân viên này trên máy chủ")}
+	}
+	now := list[i]
+	switch want := edits.apply(now.Roles); {
+	case len(want) == 0:
+		return client.Staff{}, &backend.Error{
+			Code: string(client.ErrorCodeInvalidRequest), Field: "roles", Message: "Người khác vừa bỏ các vai trò còn lại. Hãy chọn lại vai trò.",
 		}
-		if x.self(current().Id) {
-			c.Title = "Khóa tài khoản của chính bạn?"
-			c.Message = "Bạn bị đăng xuất ngay trên mọi máy, kể cả máy này, và chỉ đăng nhập lại được sau khi một quản lý khác mở khóa."
-		}
-		return c
-	})
+	case !sameRoles(want, now.Roles):
+		body.Roles = &want
+	case body.DisplayName == nil:
+		return now, nil // Người khác vừa làm đúng việc này.
+	}
+	return x.api.UpdateStaff(ctx, id, body)
 }
 
 // resetPassword là khung đặt mật khẩu mới cho người khác.
-func (x *screen) resetPassword(v client.Staff) {
-	f := x.newForm()
-	password := ui.NewSignal("")
-	f.dirty = func() bool { return password.Peek() != "" }
-	back := detail{editing, v.Id}
+func (x *screen) resetPassword(v client.Staff) *form {
+	f := x.newForm(v.Id, "Đặt lại mật khẩu", "Bỏ mật khẩu đang đặt cho "+named(v)+"?")
+	password, active := ui.NewSignal(""), ui.NewSignal(v.Active)
+	f.dirty = func() bool { return password.Get() != "" }
+	f.received = func(now client.Staff) { active.Set(now.Active) }
+	f.back = func() { x.openStaff(v.Id) }
 	save := func() {
 		next := password.Peek()
 		if f.busy.Peek() || !f.check(map[string]string{"password": passwordProblem(next)}) {
@@ -542,55 +491,70 @@ func (x *screen) resetPassword(v client.Staff) {
 		}
 		send(f, f.saving, func(ctx context.Context) (bool, error) { return true, x.api.ResetStaffPassword(ctx, v.Id, next) }, func(_ bool, err error) {
 			if err != nil {
-				f.report(err)
+				f.report(err, unclearReset)
 				return
 			}
-			x.show(back)
-			x.c.Toast("Đã đặt lại mật khẩu của " + v.DisplayName)
-			x.c.Post(func() { x.table.Focus() })
+			said := ui.Toast{Title: "Đã đặt lại mật khẩu của " + v.DisplayName}
+			if !active.Peek() {
+				said.Description = "Tài khoản vẫn khóa."
+			}
+			x.c.AddToast(said)
+			f.back()
 		})
 	}
-	f.detail("Đặt lại mật khẩu", look.Action{Label: "Đặt lại mật khẩu", BusyLabel: "Đang đặt lại…", OnClick: save}, func() { x.goTo(back) }, func() {
-		ui.Text(v.DisplayName+" sẽ bị đăng xuất trên mọi máy và phải nhận mật khẩu mới từ bạn.").Style(look.Body, s.Width(s.Fill))
+	f.save = look.Action{Label: "Đặt lại mật khẩu", BusyLabel: "Đang đặt lại…", OnClick: save}
+	f.body = func() {
+		ui.Text(func() string {
+			if active.Get() {
+				return named(v) + " sẽ bị đăng xuất trên mọi máy và phải nhận mật khẩu mới từ bạn."
+			}
+			return named(v) + " đang bị khóa. Đặt lại mật khẩu xong tài khoản vẫn khóa, và phải mở khóa thì mới đăng nhập được."
+		}).Style(look.Body, s.Width(s.Fill))
 		ruled(lengthRule, func() *ui.TextInputElement {
-			in := f.password("password", "Mật khẩu mới", password, save).Autofill(ui.AutofillNewPassword)
+			in := f.password("password", "Mật khẩu mới", password, passwordProblem, save).Autofill(ui.AutofillNewPassword)
 			in.AutoFocus()
 			return in
 		})
-	})
+	}
+	return f
 }
 
 // changePassword là khung đổi mật khẩu của chính mình: đặt lại sẽ làm mất cả phiên đang dùng.
-func (x *screen) changePassword() {
-	f := x.newForm()
+func (x *screen) changePassword(v client.Staff) *form {
+	f := x.newForm(v.Id, "Đổi mật khẩu", "Bỏ mật khẩu đang đổi?")
 	current, password := ui.NewSignal(""), ui.NewSignal("")
-	f.dirty = func() bool { return current.Peek() != "" || password.Peek() != "" }
-	back := x.detail.Peek()
-	back.mode = editing
+	f.dirty = func() bool { return current.Get() != "" || password.Get() != "" }
+	f.back = func() { x.openStaff(v.Id) }
+	// uncertain là đã có lần gửi không rõ kết quả, nên mật khẩu có thể đã đổi.
+	uncertain := false
 	save := func() {
 		old, next := current.Peek(), password.Peek()
-		problems := map[string]string{"new_password": passwordProblem(next)}
-		if old == "" {
-			problems["current_password"] = "Nhập mật khẩu hiện tại"
-		}
-		if f.busy.Peek() || !f.check(problems) {
+		if f.busy.Peek() || !f.check(map[string]string{"current_password": currentProblem(old), "new_password": passwordProblem(next)}) {
 			return
 		}
 		send(f, f.saving, func(ctx context.Context) (bool, error) { return true, x.api.ChangeMyPassword(ctx, old, next) }, func(_ bool, err error) {
 			if err != nil {
-				f.report(err)
+				uncertain = uncertain || backend.Unclear(err)
+				var e *backend.Error
+				if errors.As(err, &e) && uncertain && e.Code == string(client.ErrorCodeInvalidCredentials) {
+					again := *e
+					again.Message += ". Có thể lần trước đã đổi xong và mật khẩu mới đã dùng được."
+					err = &again
+				}
+				f.report(err, unclearChange)
 				return
 			}
-			x.show(back)
 			x.c.Toast("Đã đổi mật khẩu")
-			x.c.Post(func() { x.table.Focus() })
+			f.back()
 		})
 	}
-	f.detail("Đổi mật khẩu", look.Action{Label: "Đổi mật khẩu", BusyLabel: "Đang đổi…", OnClick: save}, func() { x.goTo(back) }, func() {
+	f.save = look.Action{Label: "Đổi mật khẩu", BusyLabel: "Đang đổi…", OnClick: save}
+	f.body = func() {
 		ui.Text("Các máy khác đang dùng tài khoản này sẽ bị đăng xuất.").Style(look.Body, s.Width(s.Fill))
-		f.password("current_password", "Mật khẩu hiện tại", current, save).Autofill(ui.AutofillPassword).AutoFocus()
+		f.password("current_password", "Mật khẩu hiện tại", current, currentProblem, save).Autofill(ui.AutofillPassword).AutoFocus()
 		ruled(lengthRule, func() *ui.TextInputElement {
-			return f.password("new_password", "Mật khẩu mới", password, save).Autofill(ui.AutofillNewPassword)
+			return f.password("new_password", "Mật khẩu mới", password, passwordProblem, save).Autofill(ui.AutofillNewPassword)
 		})
-	})
+	}
+	return f
 }

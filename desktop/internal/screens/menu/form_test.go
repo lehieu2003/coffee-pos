@@ -251,7 +251,7 @@ func TestLostSaveMarksListStale(t *testing.T) {
 	f.Fail("GetMenu", backend.ErrOffline)
 	click(t, tt, "Lưu")
 	uitest.WaitText(t, tt, "chưa chắc đã lưu")
-	uitest.WaitText(t, tt, "Danh sách có thể đã cũ")
+	uitest.WaitText(t, tt, "Thông tin có thể đã cũ")
 	waitCalls(t, tt, f, "GetMenu", 2)
 }
 
@@ -361,7 +361,8 @@ func TestEnterSaves(t *testing.T) {
 func TestFocusShowsLabel(t *testing.T) {
 	_, tt := open(t, client.RoleManager)
 	edit(t, tt, "Bạc xỉu")
-	click(t, tt, "Thêm nhóm tùy chọn")
+	show(tt, "Thêm nhóm tùy chọn")
+	uitest.Open(t, tt, "Thêm nhóm tùy chọn")
 	tt.Key(0, ui.KeyEscape)
 	want := []string{"Giá size 2", "Tên size 2", "Giá size 1", "Tên size 1", "Mô tả", "Danh mục", "Tên món"}
 	for range 40 {

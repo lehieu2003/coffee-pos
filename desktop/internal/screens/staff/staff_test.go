@@ -288,6 +288,10 @@ func TestPatchSendsOnlyEditedFields(t *testing.T) {
 	if got := update(t, f, 1); got.DisplayName == nil || *got.DisplayName != "Lan Chi" || got.Roles != nil || got.Active != nil {
 		t.Errorf("gửi %+v", got)
 	}
+	if _, open := button(tt, "Lưu"); open {
+		t.Error("lưu xong thì khung phải đóng")
+	}
+	uitest.Click(t, tt, "Lan Chi")
 	toggle(t, tt, "Pha chế")
 	uitest.Click(t, tt, "Lưu")
 	uitest.WaitFor(t, tt, "lần lưu thứ hai", func() bool { return len(f.Calls("UpdateStaff")) == 2 })
@@ -344,7 +348,7 @@ func TestLockAsksConfirmation(t *testing.T) {
 	tt := loaded(t, f)
 	uitest.Click(t, tt, "Lan Anh")
 	uitest.Click(t, tt, "Khóa tài khoản")
-	if dialog(tt) != "Khóa tài khoản Lan Anh?" || !tt.HasText("đăng xuất ngay trên mọi máy") {
+	if dialog(tt) != "Khóa tài khoản Lan Anh (lan)?" || !tt.HasText("đăng xuất ngay trên mọi máy") {
 		t.Fatalf("đang có %q", tt.Texts())
 	}
 	uitest.Click(t, tt, "Hủy")
@@ -354,9 +358,13 @@ func TestLockAsksConfirmation(t *testing.T) {
 	uitest.Click(t, tt, "Khóa tài khoản")
 	uitest.Click(t, tt, "Khóa tài khoản")
 	uitest.WaitText(t, tt, "Đã khóa tài khoản Lan Anh")
-	tt.Frame()
-	if dialog(tt) != "" || focused(tt) != "Mở khóa tài khoản" {
+	settle(tt)
+	if dialog(tt) != "" || focused(tt) != "Lan Anh, đã khóa" {
 		t.Errorf("hộp %q, focus ở %q", dialog(tt), focused(tt))
+	}
+	uitest.Click(t, tt, "Mở khóa tài khoản")
+	if dialog(tt) != "Mở khóa tài khoản Lan Anh (lan)?" {
+		t.Errorf("mở khóa mà không hỏi: hộp %q", dialog(tt))
 	}
 	uitest.Click(t, tt, "Mở khóa tài khoản")
 	uitest.WaitText(t, tt, "Đã mở khóa tài khoản Lan Anh")
@@ -456,7 +464,7 @@ func TestOwnPasswordIsChangedNotReset(t *testing.T) {
 }
 
 func TestUnsavedChangesAsk(t *testing.T) {
-	const question = "Bỏ thay đổi chưa lưu?"
+	const question = "Bỏ thay đổi của Minh?"
 	f, _, _ := shop()
 	f.AddStaff("minh", phrase, "Minh", client.RoleBarista)
 	tt := loaded(t, f)
@@ -508,7 +516,7 @@ func TestSaveFailureKeepsForm(t *testing.T) {
 	}{
 		{&backend.Error{Code: "unavailable", Message: "Máy chủ chưa phục vụ được, vui lòng thử lại sau ít giây"}, "Máy chủ chưa phục vụ được"},
 		// Mất mạng giữa chừng thì server có thể đã ghi.
-		{backend.ErrOffline, "chưa rõ đã lưu hay chưa"},
+		{backend.ErrOffline, "Chưa rõ đã lưu hay chưa"},
 	} {
 		f, _, _ := shop()
 		tt := loaded(t, f)
@@ -720,10 +728,10 @@ func TestLockedRowStaysInView(t *testing.T) {
 	uitest.Click(t, tt, "Khóa tài khoản")
 	uitest.Click(t, tt, "Khóa tài khoản")
 	uitest.WaitText(t, tt, "Đã khóa tài khoản Lan Anh")
-	uitest.WaitFor(t, tt, "hàng vừa khóa trong tầm nhìn", func() bool {
-		a, ok := tt.AccessByRole(ui.RoleRow, "Lan Anh, đã khóa")
-		return ok && !a.Offscreen && len(f.Calls("ListStaff")) == 2
-	})
+	waitCalls(t, tt, f, "ListStaff", 3) // Mở màn, mở khung, và sau khi khóa.
+	if a, ok := tt.AccessByRole(ui.RoleRow, "Lan Anh, đã khóa"); !ok || a.Offscreen {
+		t.Errorf("hàng vừa khóa ở %v, bảng có %q", a.UnclippedBounds, rows(tt))
+	}
 }
 
 // Lần lưu trước đến được server nhưng mất câu trả lời: lần sau báo trùng tên, và người đó đã có trong danh sách.
@@ -733,12 +741,15 @@ func TestDuplicateAfterLostAnswer(t *testing.T) {
 	fillNew(t, tt)
 	f.Fail("CreateStaff", backend.ErrOffline)
 	uitest.Click(t, tt, "Lưu")
-	uitest.WaitText(t, tt, "chưa rõ đã lưu hay chưa")
+	uitest.WaitText(t, tt, "Chưa rõ đã lưu hay chưa")
 	uitest.WaitFor(t, tt, "tải lại", func() bool { return len(f.Calls("ListStaff")) == 2 })
 	f.Fail("CreateStaff", nil)
 	f.AddStaff("binh", phrase, "Bình", client.RoleCashier)
 	uitest.Click(t, tt, "Lưu")
-	uitest.WaitText(t, tt, "có thể lần lưu trước đã xong")
+	uitest.WaitText(t, tt, "mật khẩu có hiệu lực là của lần lưu trước")
+	if !tt.HasText("rồi đặt lại mật khẩu") {
+		t.Errorf("không nói cách làm khi không chắc: %q", tt.Texts())
+	}
 	uitest.WaitFor(t, tt, "người đã tạo", func() bool { return hasRow(tt, "Bình") })
 }
 
@@ -746,13 +757,13 @@ func TestDuplicateAfterLostAnswer(t *testing.T) {
 func TestReopenAfterErrorShowsFreshData(t *testing.T) {
 	f, _, lan := shop()
 	tt := loaded(t, f)
-	uitest.Click(t, tt, "Lan Anh")
+	openRow(t, tt, "Lan Anh")
 	fill(t, tt, "Tên hiển thị", "Lan Chi")
 	f.SetRoles(lan.Id, client.RoleBarista)
 	f.Fail("UpdateStaff", &backend.Error{Code: string(client.ErrorCodeNotFound), Message: "Không tìm thấy nhân viên"})
 	uitest.Click(t, tt, "Lưu")
 	uitest.WaitText(t, tt, "Không tìm thấy nhân viên")
-	uitest.WaitFor(t, tt, "tải lại", func() bool { return tt.HasText("Pha chế") && len(f.Calls("ListStaff")) == 2 })
+	uitest.WaitFor(t, tt, "tải lại", func() bool { return tt.HasText("Pha chế") && len(f.Calls("ListStaff")) == 3 })
 	uitest.Click(t, tt, "Đóng")
 	uitest.Click(t, tt, "Bỏ thay đổi")
 	uitest.Click(t, tt, "Lan Anh")
