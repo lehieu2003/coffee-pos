@@ -382,6 +382,294 @@ export interface paths {
         patch: operations["setModifierAvailability"];
         trace?: never;
     };
+    "/v1/orders/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Báo giá cho giỏ hàng, không lưu gì
+         * @description Dòng trong `lines` cùng thứ tự với yêu cầu. Lỗi và cách kiểm tra món như `createOrder`. Không cần ca đang mở.
+         */
+        post: operations["quoteOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tra cứu đơn
+         * @description Đơn mới nhất trước, xếp theo `business_day` rồi `number`, mỗi trang tối đa 50 đơn. Các bộ lọc được kết hợp với nhau.
+         *     `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+         */
+        get: operations["listOrders"];
+        put?: never;
+        /**
+         * Tạo đơn, có thể thu tiền luôn
+         * @description Server tự tính tiền theo menu hiện tại rồi chép tên và giá vào đơn. Có `payment` thì tạo đơn và ghi thanh toán trong một transaction:
+         *     hoặc có cả hai, hoặc không có gì. Không có `payment` thì đơn ở `PENDING_PAYMENT`, thu tiền sau bằng `payOrder`.
+         *
+         *     - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
+         *       trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
+         *     - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+         *     - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+         *       tổng mới chứ không thấy nhầm là khách đưa thiếu.
+         *     - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
+         */
+        post: operations["createOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Một đơn hàng
+         * @description Tên và giá là của lúc tạo đơn, không đổi khi sửa menu.
+         */
+        get: operations["getOrder"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orders/{id}/payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Thu đủ tiền cho đơn đang chờ
+         * @description Mỗi đơn trả đủ một lần bằng một phương thức, và không có hoàn tiền.
+         *
+         *     - `cash`: thiếu `tendered`, hoặc `tendered` nhỏ hơn tổng của đơn, trả `invalid_request` với `field` là `tendered`.
+         *     - `transfer`: gửi kèm `tendered` cũng trả `invalid_request`.
+         *     - Đơn tạo lúc còn nhận chuyển khoản vẫn thu được bằng tiền mặt sau khi tắt chuyển khoản.
+         */
+        post: operations["payOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hủy đơn chưa thanh toán
+         * @description Đơn đã thanh toán không hủy được, với mọi vai trò. Không cần ca đang mở.
+         */
+        post: operations["cancelOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thông tin quán
+         * @description Dùng cho hóa đơn, và để biết có nhận chuyển khoản không.
+         */
+        get: operations["getSettings"];
+        /**
+         * Sửa thông tin quán
+         * @description Thay toàn bộ nội dung, nên mọi trường đều bắt buộc. Gửi `version` đã đọc; lưu thành công thì `version` tăng.
+         *     `transfer_mode` không đổi được qua API.
+         */
+        put: operations["updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shifts/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Ca chưa chốt
+         * @description Quán có một két, nên mỗi lúc chỉ có một ca chưa chốt. Không có `shift` nghĩa là chưa mở ca.
+         */
+        get: operations["getCurrentShift"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shifts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Lịch sử ca
+         * @description Ca mở gần nhất trước, kể cả ca chưa chốt, mỗi trang tối đa 50 ca.
+         *     `from` sau `to`, hoặc `cursor` không đọc được, trả `invalid_request`.
+         */
+        get: operations["listShifts"];
+        put?: never;
+        /**
+         * Mở ca
+         * @description Ca mới ở trạng thái `OPEN`. Ca qua nửa đêm vẫn là một ca.
+         */
+        post: operations["openShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shifts/{id}/movements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi thu khác hoặc chi khác
+         * @description Chỉ ghi được khi ca đang `OPEN`, để số tiền đáng có không đổi giữa các lần đếm. Không sửa và không xóa được.
+         *     Server không từ chối khoản chi vì trong két không đủ tiền, vì như vậy sẽ lộ số tiền đáng có.
+         */
+        post: operations["addCashMovement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shifts/{id}/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ghi một lần đếm két
+         * @description Lần đếm đầu tiên chuyển ca từ `OPEN` sang `COUNTING`: từ đó không thu tiền được nữa và không quay lại bán được.
+         *     Đếm lại thì gọi thêm lần nữa; mọi lần đếm đều được giữ. Phản hồi có `result`.
+         */
+        post: operations["countShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shifts/{id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Chốt ca
+         * @description Chốt theo lần đếm cuối cùng. Ca đã chốt không sửa được. `count_id` không thuộc ca này trả `invalid_request` với `field` là `count_id`.
+         */
+        post: operations["closeShift"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Luồng báo dữ liệu vừa thay đổi
+         * @description Server-Sent Events. Mỗi thay đổi là một sự kiện `changed`, có `data` là JSON theo schema `ChangeEvent`:
+         *
+         *         event: changed
+         *         data: {"topic":"orders"}
+         *
+         *     Sự kiện chỉ là tín hiệu để tải lại, không mang dữ liệu. Sự kiện gửi lúc mất kết nối không được gửi lại, nên nối lại xong thì tải lại mọi thứ.
+         *     Server gửi dòng chú thích bắt đầu bằng `:` để giữ kết nối; app bỏ qua chú thích, tên sự kiện và `topic` lạ.
+         *     Luồng đóng khi phiên không còn hiệu lực.
+         */
+        get: operations["streamEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -390,12 +678,12 @@ export interface components {
          * @description Mã ổn định để app xử lý. Bản sau có thể thêm mã; app gặp mã lạ thì hiện `message`.
          * @enum {string}
          */
-        ErrorCode: "invalid_request" | "unauthenticated" | "invalid_credentials" | "too_many_attempts" | "forbidden" | "not_found" | "duplicate_name" | "version_conflict" | "last_manager" | "internal" | "payload_too_large" | "not_implemented" | "unavailable";
+        ErrorCode: "invalid_request" | "unauthenticated" | "invalid_credentials" | "too_many_attempts" | "forbidden" | "not_found" | "duplicate_name" | "version_conflict" | "last_manager" | "internal" | "payload_too_large" | "not_implemented" | "unavailable" | "shift_required" | "shift_already_open" | "shift_has_pending_orders" | "note_required" | "idempotency_conflict" | "total_changed" | "item_unavailable" | "transfer_disabled" | "invalid_state" | "already_paid";
         Error: {
             code: components["schemas"]["ErrorCode"];
             /** @description Thông báo tiếng Việt cho người dùng. */
             message: string;
-            /** @description Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0. */
+            /** @description Trường sai trong nội dung yêu cầu, như `roles`, `variants`, `variants[0].price`, hoặc cả dòng như `lines[1]`. Chỉ số bắt đầu từ 0. */
             field?: string;
             /** @description Mã để tra log. */
             request_id: string;
@@ -406,10 +694,10 @@ export interface components {
          */
         Role: "cashier" | "barista" | "server" | "manager";
         /**
-         * @description Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả. Bản sau có thể thêm quyền.
+         * @description Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `cashier` thêm `orders.sell`, `orders.read` và `shifts.operate`; `manager` có tất cả. Bản sau có thể thêm quyền.
          * @enum {string}
          */
-        Permission: "staff.manage" | "menu.manage" | "menu.availability" | "menu.read";
+        Permission: "staff.manage" | "menu.manage" | "menu.availability" | "menu.read" | "settings.manage" | "orders.sell" | "orders.read" | "shifts.operate" | "shifts.read";
         Name: string;
         /** @description Không phân biệt hoa thường. */
         Username: string;
@@ -674,6 +962,387 @@ export interface components {
             /** @description `true` là hết hàng. */
             sold_out: boolean;
         };
+        /**
+         * Format: int64
+         * @description Số tiền VND của dòng hoặc đơn. Đủ cho 50 dòng × 99 ly với 100 tùy chọn ở giá cao nhất, và vẫn là số nguyên đúng trong JavaScript.
+         */
+        Amount: number;
+        /**
+         * Format: int64
+         * @description Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+         */
+        UnitPrice: number;
+        /** Format: int32 */
+        Quantity: number;
+        /** @description Ghi chú cho một dòng, như "ít đá". Có thể rỗng. */
+        OrderNote: string;
+        /** @description Lý do, không được để trống. */
+        Reason: string;
+        /**
+         * @description `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+         *     nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+         * @enum {string}
+         */
+        OrderStatus: "PENDING_PAYMENT" | "PAID" | "CANCELLED";
+        /** @enum {string} */
+        PaymentStatus: "UNPAID" | "PAID";
+        /**
+         * @description Tiền mặt, chuyển khoản.
+         * @enum {string}
+         */
+        PaymentMethod: "cash" | "transfer";
+        /**
+         * @description `off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị.
+         * @enum {string}
+         */
+        TransferMode: "off" | "demo";
+        /**
+         * @description `OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại.
+         * @enum {string}
+         */
+        ShiftStatus: "OPEN" | "COUNTING" | "CLOSED";
+        /**
+         * @description Thu khác, chi khác.
+         * @enum {string}
+         */
+        CashMovementKind: "in" | "out";
+        /**
+         * @description Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+         * @enum {string}
+         */
+        ChangeTopic: "menu" | "orders" | "settings" | "shifts";
+        /** @description Nhân viên đã làm một việc. `display_name` là tên hiện tại. */
+        StaffRef: {
+            /** Format: uuid */
+            id: string;
+            display_name: components["schemas"]["Name"];
+        };
+        OrderLineInput: {
+            /** Format: uuid */
+            variant_id: string;
+            /** @description Mỗi tùy chọn tối đa một lần; muốn gấp đôi thì menu phải có tùy chọn riêng. Không cần theo thứ tự. */
+            modifier_ids: string[];
+            quantity: components["schemas"]["Quantity"];
+            note: components["schemas"]["OrderNote"];
+        };
+        QuoteInput: {
+            lines: components["schemas"]["OrderLineInput"][];
+        };
+        OrderInput: {
+            lines: components["schemas"]["OrderLineInput"][];
+            /**
+             * Format: int64
+             * @description Tổng thu ngân đang thấy, lấy từ `quoteOrder`. Khác với tổng server tính thì trả `total_changed`.
+             */
+            expected_total: number;
+            payment?: components["schemas"]["PaymentInput"];
+        };
+        PaymentInput: {
+            method: components["schemas"]["PaymentMethod"];
+            /**
+             * Format: int64
+             * @description Tiền khách đưa. Bắt buộc với `cash` và ít nhất bằng tổng của đơn; không gửi với `transfer`.
+             */
+            tendered?: number;
+        };
+        OrderCancel: {
+            reason: components["schemas"]["Reason"];
+        };
+        /** @description Tùy chọn đã chọn, xếp theo thứ tự nhóm của món rồi thứ tự trong nhóm. */
+        OrderLineModifier: {
+            group_name: components["schemas"]["Name"];
+            name: components["schemas"]["Name"];
+            price: components["schemas"]["Price"];
+        };
+        QuoteLine: {
+            product_name: components["schemas"]["Name"];
+            variant_name: components["schemas"]["Name"];
+            unit_price: components["schemas"]["UnitPrice"];
+            quantity: components["schemas"]["Quantity"];
+            modifiers: components["schemas"]["OrderLineModifier"][];
+            note: components["schemas"]["OrderNote"];
+            /**
+             * Format: int64
+             * @description Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+             */
+            discount: number;
+            /**
+             * Format: int64
+             * @description `unit_price` × `quantity` − `discount`.
+             */
+            total: number;
+        };
+        Quote: {
+            lines: components["schemas"]["QuoteLine"][];
+            /**
+             * Format: int64
+             * @description Tổng `unit_price` × `quantity` của các dòng.
+             */
+            subtotal: number;
+            /**
+             * Format: int64
+             * @description Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+             */
+            discount: number;
+            /**
+             * Format: int64
+             * @description `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+             */
+            total: number;
+        };
+        OrderLine: {
+            /** Format: uuid */
+            readonly id: string;
+            product_name: components["schemas"]["Name"];
+            variant_name: components["schemas"]["Name"];
+            unit_price: components["schemas"]["UnitPrice"];
+            quantity: components["schemas"]["Quantity"];
+            modifiers: components["schemas"]["OrderLineModifier"][];
+            note: components["schemas"]["OrderNote"];
+            /**
+             * Format: int64
+             * @description Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+             */
+            discount: number;
+            /**
+             * Format: int64
+             * @description `unit_price` × `quantity` − `discount`.
+             */
+            total: number;
+        };
+        Payment: {
+            method: components["schemas"]["PaymentMethod"];
+            /** @description `true` là chuyển khoản minh họa, không có tiền thật. Tiền mặt luôn là `false`. */
+            demo: boolean;
+            /**
+             * Format: int64
+             * @description Bằng `total` của đơn.
+             */
+            amount: number;
+            /**
+             * Format: int64
+             * @description Tiền khách đưa. Chỉ có với `cash`.
+             */
+            tendered?: number;
+            /**
+             * Format: int64
+             * @description Tiền thừa trả khách, bằng `tendered` − `amount`. Chỉ có với `cash`.
+             */
+            change?: number;
+            confirmed_by: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc thu tiền.
+             */
+            paid_at: string;
+        };
+        /** @description `payment` có khi và chỉ khi `payment_status` là `PAID`; `cancel_reason` có khi và chỉ khi `status` là `CANCELLED`. */
+        Order: {
+            /** Format: uuid */
+            readonly id: string;
+            /**
+             * @description Mã gọi khách, đánh lại từ `001` mỗi ngày bán hàng. Ít nhất 3 chữ số, dài hơn khi quá 999 đơn.
+             * @example 042
+             */
+            number: string;
+            /**
+             * Format: date
+             * @description Ngày bán hàng, là ngày của `created_at` theo giờ Việt Nam.
+             */
+            business_day: string;
+            status: components["schemas"]["OrderStatus"];
+            payment_status: components["schemas"]["PaymentStatus"];
+            /** @description Theo thứ tự lúc tạo đơn. */
+            lines: components["schemas"]["OrderLine"][];
+            /**
+             * Format: int64
+             * @description Tổng `unit_price` × `quantity` của các dòng.
+             */
+            subtotal: number;
+            /**
+             * Format: int64
+             * @description Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+             */
+            discount: number;
+            /**
+             * Format: int64
+             * @description `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+             */
+            total: number;
+            payment?: components["schemas"]["Payment"];
+            created_by: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc tạo đơn.
+             */
+            created_at: string;
+            cancel_reason?: components["schemas"]["Reason"];
+            /** @description Đường dẫn trang hóa đơn, như `/r/{token}`, nối sau `public_url`. Chỉ có khi đơn đã thanh toán. Ai có đường dẫn đều xem được hóa đơn, nên không ghi vào log. */
+            receipt_path?: string;
+            /** @description Nội dung QR minh họa, dạng `COFFEE POS DEMO <mã đơn> <số tiền>`; không phải lệnh chuyển tiền. Chỉ có khi đơn chờ thanh toán và `transfer_mode` là `demo`. */
+            demo_qr?: string;
+        };
+        OrderList: {
+            orders: components["schemas"]["Order"][];
+            /** @description Có khi còn trang sau. */
+            next_cursor?: string;
+        };
+        Settings: {
+            shop_name: components["schemas"]["Name"];
+            /** @description Có thể rỗng. */
+            address: string;
+            /** @description Có thể rỗng. */
+            phone: string;
+            /** @description Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng. */
+            receipt_footer: string;
+            /** @description Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR. */
+            public_url: string;
+            /**
+             * Format: int64
+             * @description Tăng sau mỗi lần sửa.
+             */
+            readonly version: number;
+            transfer_mode: components["schemas"]["TransferMode"];
+        };
+        SettingsUpdate: {
+            shop_name: components["schemas"]["Name"];
+            /** @description Có thể rỗng. */
+            address: string;
+            /** @description Có thể rỗng. */
+            phone: string;
+            /** @description Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng. */
+            receipt_footer: string;
+            /** @description Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR. */
+            public_url: string;
+            /**
+             * Format: int64
+             * @description Giá trị `version` đã đọc trước khi sửa.
+             */
+            version: number;
+        };
+        ShiftOpen: {
+            /**
+             * Format: int64
+             * @description Tiền đầu ca trong két.
+             */
+            opening_cash: number;
+        };
+        CashMovementInput: {
+            kind: components["schemas"]["CashMovementKind"];
+            /** Format: int64 */
+            amount: number;
+            reason: components["schemas"]["Reason"];
+        };
+        CashCountInput: {
+            /**
+             * Format: int64
+             * @description Toàn bộ tiền mặt đếm được trong két, gồm cả tiền đầu ca.
+             */
+            counted_cash: number;
+        };
+        ShiftClose: {
+            /**
+             * Format: uuid
+             * @description Lần đếm cuối cùng mà thu ngân đang thấy.
+             */
+            count_id: string;
+            /** @description Bắt buộc và không được trống khi có chênh lệch. */
+            note?: string;
+        };
+        CashMovement: {
+            /** Format: uuid */
+            readonly id: string;
+            kind: components["schemas"]["CashMovementKind"];
+            /** Format: int64 */
+            amount: number;
+            reason: components["schemas"]["Reason"];
+            created_by: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc ghi.
+             */
+            created_at: string;
+        };
+        CashCount: {
+            /** Format: uuid */
+            readonly id: string;
+            /**
+             * Format: int64
+             * @description Tiền mặt đếm được.
+             */
+            counted_cash: number;
+            counted_by: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc ghi lần đếm.
+             */
+            counted_at: string;
+        };
+        /** @description Kết quả đếm két. */
+        ShiftResult: {
+            /**
+             * Format: int64
+             * @description Tiền mặt đã thu trong ca.
+             */
+            cash_sales: number;
+            /**
+             * Format: int64
+             * @description Chuyển khoản minh họa trong ca. Không tính vào két.
+             */
+            transfer_demo: number;
+            /**
+             * Format: int64
+             * @description Tiền đầu ca + tiền mặt đã thu + thu khác − chi khác. Âm được khi khoản chi ghi nhiều hơn tiền trong két.
+             */
+            expected_cash: number;
+            /**
+             * Format: int64
+             * @description Lần đếm cuối cùng − `expected_cash`. Âm là thiếu, dương là thừa.
+             */
+            difference: number;
+        };
+        /** @description Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`. */
+        Shift: {
+            /** Format: uuid */
+            readonly id: string;
+            status: components["schemas"]["ShiftStatus"];
+            opened_by: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc mở ca.
+             */
+            opened_at: string;
+            /**
+             * Format: int64
+             * @description Tiền đầu ca trong két.
+             */
+            opening_cash: number;
+            /** @description Cũ nhất trước. */
+            movements: components["schemas"]["CashMovement"][];
+            /** @description Mọi lần đếm, cũ nhất trước. Rỗng khi ca đang `OPEN`. */
+            counts: components["schemas"]["CashCount"][];
+            closed_by?: components["schemas"]["StaffRef"];
+            /**
+             * Format: date-time
+             * @description Lúc chốt ca.
+             */
+            closed_at?: string;
+            /** @description Ghi chú lúc chốt ca. */
+            note?: string;
+            result?: components["schemas"]["ShiftResult"];
+        };
+        CurrentShift: {
+            shift?: components["schemas"]["Shift"];
+        };
+        ShiftList: {
+            shifts: components["schemas"]["Shift"][];
+            /** @description Có khi còn trang sau. */
+            next_cursor?: string;
+        };
+        /** @description Nội dung `data` của một sự kiện `changed`. */
+        ChangeEvent: {
+            topic: components["schemas"]["ChangeTopic"];
+        };
     };
     responses: {
         /** @description `invalid_request`: dữ liệu sai; `field` chỉ ra trường sai nếu xác định được. */
@@ -724,6 +1393,14 @@ export interface components {
     };
     parameters: {
         ID: string;
+        /**
+         * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+         *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+         *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+         */
+        IdempotencyKey: string;
+        /** @description Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung. */
+        Cursor: string;
     };
     requestBodies: never;
     headers: never;
@@ -1329,6 +2006,575 @@ export interface operations {
             401: components["responses"]["Unauthenticated"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    quoteOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuoteInput"];
+            };
+        };
+        responses: {
+            /** @description Giá của từng dòng và tổng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Quote"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `item_unavailable` như `createOrder`. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    listOrders: {
+        parameters: {
+            query?: {
+                /** @description Từ ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn. */
+                from?: string;
+                /** @description Đến ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn. */
+                to?: string;
+                /** @description Đúng mã đơn, không cần số 0 ở đầu; `42` tìm ra đơn `042`. */
+                number?: number;
+                /** @description Trạng thái đơn. */
+                status?: components["schemas"]["OrderStatus"];
+                /** @description Trạng thái thanh toán. */
+                payment_status?: components["schemas"]["PaymentStatus"];
+                /** @description Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang đơn hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    createOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderInput"];
+            };
+        };
+        responses: {
+            /** @description Đơn vừa tạo */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `item_unavailable`: món, size hoặc tùy chọn đã hết hàng hoặc ngừng dùng; `field` chỉ dòng, như `lines[1]`. `total_changed` với `field` là `expected_total`: tổng server tính khác `expected_total`; gọi `quoteOrder` để biết giá mới của từng dòng. `shift_required`: không có ca đang `OPEN`. `transfer_disabled`: máy chủ không nhận chuyển khoản. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Đơn hàng */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    payOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentInput"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã thanh toán */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `already_paid`: đơn đã được thu tiền. `invalid_state`: đơn đã hủy. `shift_required`: không có ca đang `OPEN`. `transfer_disabled`: máy chủ không nhận chuyển khoản. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    cancelOrder: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrderCancel"];
+            };
+        };
+        responses: {
+            /** @description Đơn đã hủy */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Order"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `already_paid`: đơn đã được thu tiền. `invalid_state`: đơn đã hủy từ trước. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Thông tin quán */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Thông tin quán sau khi sửa */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `version_conflict`: người khác đã sửa trước; tải lại rồi sửa tiếp. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getCurrentShift: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ca đang `OPEN` hoặc `COUNTING`, nếu có */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CurrentShift"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    listShifts: {
+        parameters: {
+            query?: {
+                /** @description Ca mở từ ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn. */
+                from?: string;
+                /** @description Ca mở đến ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn. */
+                to?: string;
+                /** @description Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung. */
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Một trang ca làm việc */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShiftList"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    openShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShiftOpen"];
+            };
+        };
+        responses: {
+            /** @description Ca vừa mở */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shift"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            /** @description `shift_already_open`: đã có ca chưa chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    addCashMovement: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashMovementInput"];
+            };
+        };
+        responses: {
+            /** @description Ca sau khi ghi */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shift"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `invalid_state`: ca đang đếm hoặc đã chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    countShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CashCountInput"];
+            };
+        };
+        responses: {
+            /** @description Ca sau khi đếm */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shift"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `shift_has_pending_orders`: còn đơn chờ thanh toán; thu tiền hoặc hủy trước. `invalid_state`: ca đã chốt. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    closeShift: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+                 *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+                 *     Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+                 */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShiftClose"];
+            };
+        };
+        responses: {
+            /** @description Ca đã chốt */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Shift"];
+                };
+            };
+            /** @description `invalid_request`: dữ liệu sai; `field` chỉ ra trường sai nếu xác định được. `note_required` với `field` là `note`: có chênh lệch nên phải ghi chú. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `invalid_state`: ca chưa đếm, đã chốt, hoặc `count_id` không phải lần đếm cuối cùng; tải lại ca. `idempotency_conflict`: khóa đã dùng cho nội dung khác. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    streamEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Luồng sự kiện, không tự kết thúc */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ChangeEvent"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             500: components["responses"]["Internal"];
         };
     };
