@@ -24,6 +24,10 @@ type handlers struct {
 	authHandlers
 	staffHandlers
 	menuHandlers
+	orderHandlers
+	settingsHandlers
+	shiftHandlers
+	eventHandlers
 }
 
 var _ StrictServerInterface = handlers{}
@@ -73,6 +77,7 @@ var withoutPermission = map[string]bool{
 	"POST /v1/auth/logout": false,
 	"GET /v1/me":           false,
 	"POST /v1/me/password": false,
+	"GET /v1/events":       false,
 }
 
 // access là điều kiện để gọi một operation. permission rỗng nghĩa là chỉ cần đăng nhập.

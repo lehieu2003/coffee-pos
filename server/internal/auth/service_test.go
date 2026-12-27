@@ -179,10 +179,14 @@ func TestPermissionsFor(t *testing.T) {
 	}{
 		{nil, []Permission{}},
 		{[]string{"lạ"}, []Permission{}},
-		{[]string{"cashier"}, []Permission{MenuRead}},
+		{[]string{"cashier"}, []Permission{MenuRead, OrdersSell, OrdersRead, ShiftsOperate}},
 		{[]string{"server"}, []Permission{MenuRead}},
-		{[]string{"barista", "cashier"}, []Permission{MenuAvailability, MenuRead}},
-		{[]string{"manager"}, []Permission{StaffManage, MenuManage, MenuAvailability, MenuRead}},
+		{[]string{"barista"}, []Permission{MenuAvailability, MenuRead}},
+		{[]string{"barista", "cashier"}, []Permission{MenuAvailability, MenuRead, OrdersSell, OrdersRead, ShiftsOperate}},
+		{[]string{"manager"}, []Permission{
+			StaffManage, MenuManage, MenuAvailability, MenuRead,
+			SettingsManage, OrdersSell, OrdersRead, ShiftsOperate, ShiftsRead,
+		}},
 	}
 	for _, tt := range tests {
 		got := PermissionsFor(tt.roles)

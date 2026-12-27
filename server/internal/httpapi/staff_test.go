@@ -94,9 +94,12 @@ func TestUpdateStaffChangesOnlySentFields(t *testing.T) {
 	manager := s.session(t, s.addUser(t, "quanly", "manager"))
 	lan := s.addUser(t, "lan", "cashier")
 
+	cashier := []httpapi.Permission{
+		httpapi.PermissionMenuRead, httpapi.PermissionOrdersSell, httpapi.PermissionOrdersRead, httpapi.PermissionShiftsOperate,
+	}
 	want := httpapi.Staff{
 		Id: lan, Username: "lan", DisplayName: "lan", Active: true,
-		Roles: []httpapi.Role{httpapi.RoleCashier}, Permissions: []httpapi.Permission{httpapi.PermissionMenuRead},
+		Roles: []httpapi.Role{httpapi.RoleCashier}, Permissions: cashier,
 	}
 	check := func(body string) {
 		t.Helper()
@@ -111,7 +114,7 @@ func TestUpdateStaffChangesOnlySentFields(t *testing.T) {
 	want.Active = false
 	check(`{"active":false}`)
 	want.Roles = []httpapi.Role{httpapi.RoleBarista, httpapi.RoleCashier}
-	want.Permissions = []httpapi.Permission{httpapi.PermissionMenuAvailability, httpapi.PermissionMenuRead}
+	want.Permissions = append([]httpapi.Permission{httpapi.PermissionMenuAvailability}, cashier...)
 	check(`{"roles":["cashier","barista"]}`)
 	want.Active = true
 	check(`{"active":true}`)

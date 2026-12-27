@@ -19,6 +19,17 @@ const (
 	CodePayloadTooLarge    = "payload_too_large"
 	CodeNotImplemented     = "not_implemented"
 	CodeUnavailable        = "unavailable"
+
+	CodeShiftRequired         = "shift_required"
+	CodeShiftAlreadyOpen      = "shift_already_open"
+	CodeShiftHasPendingOrders = "shift_has_pending_orders"
+	CodeNoteRequired          = "note_required"
+	CodeIdempotencyConflict   = "idempotency_conflict"
+	CodeTotalChanged          = "total_changed"
+	CodeItemUnavailable       = "item_unavailable"
+	CodeTransferDisabled      = "transfer_disabled"
+	CodeInvalidState          = "invalid_state"
+	CodeAlreadyPaid           = "already_paid"
 )
 
 // Codes trả về mọi mã lỗi.
@@ -27,6 +38,8 @@ func Codes() []string {
 		CodeInvalidRequest, CodeUnauthenticated, CodeInvalidCredentials, CodeTooManyAttempts, CodeForbidden,
 		CodeNotFound, CodeDuplicateName, CodeVersionConflict, CodeLastManager, CodeInternal, CodePayloadTooLarge,
 		CodeNotImplemented, CodeUnavailable,
+		CodeShiftRequired, CodeShiftAlreadyOpen, CodeShiftHasPendingOrders, CodeNoteRequired, CodeIdempotencyConflict,
+		CodeTotalChanged, CodeItemUnavailable, CodeTransferDisabled, CodeInvalidState, CodeAlreadyPaid,
 	})
 }
 
