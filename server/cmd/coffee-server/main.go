@@ -23,6 +23,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
 	"github.com/lehieu2003/coffee-pos/server/internal/db"
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
+	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
 	"github.com/lehieu2003/coffee-pos/server/internal/version"
 )
 
@@ -128,7 +129,7 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 	go cleanup(ctx, pool, logger)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
-	logger.Info("server đã chạy", "address", listener.Addr().String(), "version", version.Version)
+	logger.Info("server đã chạy", "address", listener.Addr().String(), "version", version.Version, "transfer_mode", cfg.TransferMode)
 
 	select {
 	case err := <-failed:
@@ -145,13 +146,16 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 	return nil
 }
 
-// cleanup dọn phiên hết hạn và các lần đăng nhập sai cũ, ngay lúc chạy rồi theo chu kỳ.
+// cleanup dọn phiên hết hạn, các lần đăng nhập sai và khóa chống trùng cũ, ngay lúc chạy rồi theo chu kỳ.
 func cleanup(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) {
 	ticker := time.NewTicker(cleanupInterval)
 	defer ticker.Stop()
 	for {
 		if err := auth.Cleanup(ctx, pool); err != nil && ctx.Err() == nil {
 			logger.Error("dọn phiên hết hạn", "error", err)
+		}
+		if err := idempotency.Cleanup(ctx, pool); err != nil && ctx.Err() == nil {
+			logger.Error("dọn khóa chống trùng", "error", err)
 		}
 		select {
 		case <-ctx.Done():

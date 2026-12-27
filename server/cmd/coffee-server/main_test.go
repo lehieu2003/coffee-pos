@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -166,5 +167,31 @@ func TestServeStopsGracefully(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("server không dừng")
+	}
+}
+
+func TestCleanupRemovesOldIdempotencyKeys(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	_, err := pool.Exec(t.Context(), `WITH u AS (INSERT INTO users (username, display_name, password_hash) VALUES ('lan', 'Lan', 'x') RETURNING id)
+		INSERT INTO idempotency_keys (actor_id, key, operation, request_hash, response, created_at)
+		SELECT id, gen_random_uuid(), 'createOrder', sha256(''), '{}', now() - interval '8 days' FROM u`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	go cleanup(ctx, pool, slog.New(slog.DiscardHandler))
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var n int
+		if err := pool.QueryRow(t.Context(), "SELECT count(*) FROM idempotency_keys").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("khóa cũ không bị xóa")
+		}
 	}
 }
