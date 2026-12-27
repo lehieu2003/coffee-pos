@@ -1,4 +1,5 @@
 import type { CartFile, CartLine, HeldCart, OwnCart, Pending } from "./data";
+import { isQuantity } from "./lines";
 
 type Shape<T> = { [K in keyof T]-?: (value: unknown) => boolean };
 
@@ -20,7 +21,7 @@ const line = object<CartLine>({
   variant_id: text,
   variant_name: text,
   modifiers: list(object<CartLine["modifiers"][number]>({ id: text, name: text })),
-  quantity: (value) => isQuantity(value),
+  quantity: isQuantity,
   note: text,
 });
 
@@ -44,10 +45,6 @@ const file = object<CartFile>({
   carts: (value) => isObject(value) && Object.values(value).every(cart),
   held: list(object<HeldCart>({ id: text, at: time, note: text, lines: list(line) })),
 });
-
-export function isQuantity(value: unknown): value is number {
-  return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 99;
-}
 
 /** Đọc nội dung file, hoặc null khi file hỏng hay do bản app khác ghi. */
 export function parseFile(content: string): CartFile | null {
