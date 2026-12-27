@@ -149,6 +149,31 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
 
+  # Webview thật của từng hệ điều hành: scheme pos, sự kiện và hàm bind giữa Go và trang.
+  desktop-window:
+    name: desktop-window (${{ matrix.os }})
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.*
+      # Như make test-window; máy Windows của CI không có sẵn make.
+      - run: go test -tags window -count=1 -timeout 5m -v ./internal/windowtest
+        working-directory: desktop
+
   # App thật với server thật trong Docker, nên chạy khi bất kỳ phần nào đổi.
   e2e:
     needs: changes
@@ -192,7 +217,7 @@ jobs:
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, e2e, deploy, security]
+    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, desktop-window, e2e, deploy, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

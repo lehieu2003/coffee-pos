@@ -27,7 +27,7 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check e2e local-up local-down
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check test-window e2e local-up local-down
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -56,7 +56,7 @@ test-scripts:
 	@.github/scripts/security_test.sh
 
 lint-%:
-	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e
+	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e,window
 
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
@@ -64,6 +64,10 @@ lint-deploy:
 test-desktop:
 	cd desktop && go test ./...
 	cd desktop && go tool mygo vet .
+
+# Mở cửa sổ thật trên máy này. CI chạy trên macOS và Windows.
+test-window:
+	cd desktop && go test -tags window -count=1 -timeout 5m ./internal/windowtest
 
 # Cần Docker. Dùng server thật thay cho server giả: make test-deploy TEST_SERVER=real
 test-deploy: export TEST_SERVER := $(TEST_SERVER)
