@@ -170,7 +170,7 @@ func TestRoleEditNeedsFreshRead(t *testing.T) {
 	toggle(t, tt, "Pha chế")
 	f.Fail("ListStaff", backend.ErrOffline)
 	uitest.Click(t, tt, "Lưu")
-	uitest.WaitText(t, tt, "Chưa lưu.")
+	uitest.WaitText(t, tt, "Chưa lưu. Không kết nối được máy chủ")
 	if n := len(f.Calls("UpdateStaff")); n != 0 {
 		t.Errorf("đọc lỗi mà vẫn gửi %d lần", n)
 	}
@@ -203,6 +203,10 @@ func TestRoleEditLeavesNone(t *testing.T) {
 	f.SetRoles(lan.Id, client.RoleCashier)
 	uitest.Click(t, tt, "Lưu")
 	uitest.WaitText(t, tt, "Người khác vừa bỏ các vai trò còn lại")
+	settle(tt)
+	if got := focused(tt); got != "Thu ngân" {
+		t.Errorf("focus ở %q", got)
+	}
 	if n := len(f.Calls("UpdateStaff")); n != 0 {
 		t.Errorf("gửi %d lần", n)
 	}
@@ -243,6 +247,10 @@ func TestEnterTwiceOnlyLocks(t *testing.T) {
 			}
 			if dialog(tt) != "" {
 				t.Errorf("đang mở hộp %q", dialog(tt))
+			}
+			// Phím đang giữ thì không làm gì cả, kể cả đưa focus vào khung sửa.
+			if got := focused(tt); name == "giữ" && got != "Lan Anh, đã khóa" {
+				t.Errorf("giữ Enter đưa focus đến %q", got)
 			}
 		})
 	}

@@ -174,15 +174,23 @@ func (f *form) report(err error, unclear string) (atField bool) {
 		for _, v := range f.fields {
 			if v.name == name {
 				v.failure.Set(e.Message)
-				v.input.Focus()
+				f.refocus(v.input)
 				return true
 			}
 		}
 	}
 	f.failure.Set(explain(err, unclear))
-	// Nút bị khóa trong lúc gửi nên mất focus.
-	f.submit.Focus()
+	f.refocus(f.submit)
 	return false
+}
+
+// refocus trả focus cho el, đã mất vì bị khóa trong lúc gửi. Chờ khung hình mở khóa xong, sớm hơn thì el chưa nhận.
+func (f *form) refocus(el ui.Element) {
+	f.x.c.Post(func() {
+		if el.Valid() {
+			el.Focus()
+		}
+	})
 }
 
 // unreadError là lỗi của lần đọc trước khi ghi: chắc chắn chưa ghi gì, dù lỗi bên trong là gì.
