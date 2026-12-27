@@ -254,6 +254,14 @@ describe("nội dung chưa lưu", () => {
     await waitFor(() => expect(host.left).toBe(1));
   });
 
+  test("hết phiên thì đóng cửa sổ ngay, không hỏi đè lên hộp đăng nhập lại", async () => {
+    await typed();
+    await act(async () => host.expire());
+    await act(async () => void host.close());
+    await waitFor(() => expect(host.left).toBe(1));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
   test("lưu xong trong lúc đang hỏi thì hộp tự đóng và người dùng ở lại", async () => {
     const { user } = await typed();
     await user.click(go("Nhân viên"));
