@@ -75,10 +75,17 @@ func (h orderHandlers) GetOrder(ctx context.Context, r GetOrderRequestObject) (G
 func (h orderHandlers) ListOrders(ctx context.Context, r ListOrdersRequestObject) (ListOrdersResponseObject, error) {
 	p := r.Params
 	filter := order.Filter{Number: p.Number}
+	// Code sinh ra đọc ngày để trống thành ngày 0001-01-01.
 	if p.From != nil {
+		if p.From.IsZero() {
+			return nil, invalidRequest("Ngày không hợp lệ", "from")
+		}
 		filter.From = &p.From.Time
 	}
 	if p.To != nil {
+		if p.To.IsZero() {
+			return nil, invalidRequest("Ngày không hợp lệ", "to")
+		}
 		filter.To = &p.To.Time
 	}
 	if p.Number != nil && *p.Number < 1 {

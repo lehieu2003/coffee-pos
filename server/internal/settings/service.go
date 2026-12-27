@@ -15,6 +15,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 )
 
 // Settings là thông tin quán. Thẻ json dùng cho nhật ký.
@@ -107,9 +108,13 @@ func (s *Service) Update(ctx context.Context, version int64, in Input) (Settings
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		err = audit.Record(ctx, tx, audit.Entry{
 			Action: "settings.update", EntityType: "settings", EntityID: before.ID, Before: before, After: after,
 		})
+		if err != nil {
+			return err
+		}
+		return events.Notify(ctx, tx, events.Settings)
 	})
 	if err != nil {
 		return Settings{}, err

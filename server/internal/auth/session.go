@@ -118,12 +118,27 @@ func Cleanup(ctx context.Context, pool *pgxpool.Pool) error {
 
 // Authenticate tìm phiên của token. Vai trò và trạng thái khóa đọc từ database ở mỗi lần gọi.
 func (s *Service) Authenticate(ctx context.Context, token string) (Session, error) {
+	return s.findSession(ctx, "s.token_hash = $1", hashToken(token))
+}
+
+// Recheck đọc lại phiên trong ctx, cho việc kéo dài sau bước xác thực như luồng sự kiện. Phiên bị xóa hoặc hết hạn, hay tài
+// khoản bị khóa, thì trả ErrUnauthenticated. Nó không khóa gì; việc ghi nhạy cảm thì dùng Reauthenticate.
+func (s *Service) Recheck(ctx context.Context) (Principal, error) {
+	session, ok := ctx.Value(sessionKey{}).(Session)
+	if !ok {
+		return Principal{}, ErrUnauthenticated
+	}
+	session, err := s.findSession(ctx, "s.id = $1", session.ID)
+	return session.Principal, err
+}
+
+func (s *Service) findSession(ctx context.Context, where string, arg any) (Session, error) {
 	var session Session
 	p := &session.Principal
 	err := s.pool.QueryRow(ctx, `SELECT s.id, u.id, u.username, u.display_name,
 			ARRAY(SELECT role FROM user_roles WHERE user_id = u.id ORDER BY role)
 		FROM sessions s JOIN users u ON u.id = s.user_id
-		WHERE s.token_hash = $1 AND s.expires_at > now() AND u.active`, hashToken(token)).
+		WHERE s.expires_at > now() AND u.active AND `+where, arg).
 		Scan(&session.ID, &p.StaffID, &p.Username, &p.DisplayName, &p.Roles)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Session{}, ErrUnauthenticated

@@ -22,6 +22,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
 	"github.com/lehieu2003/coffee-pos/server/internal/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
 	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
 	"github.com/lehieu2003/coffee-pos/server/internal/version"
@@ -117,8 +118,9 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 	if err != nil {
 		return err
 	}
+	hub := events.NewHub(pool, logger)
 	server := &http.Server{
-		Handler:           httpapi.New(pool, cfg, logger),
+		Handler:           httpapi.New(pool, cfg, logger, hub),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      35 * time.Second,
@@ -127,6 +129,8 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
 	}
 	go cleanup(ctx, pool, logger)
+	// Dừng cùng lúc với ctx, nên Shutdown không phải chờ các luồng sự kiện.
+	go hub.Run(ctx)
 	failed := make(chan error, 1)
 	go func() { failed <- server.Serve(listener) }()
 	logger.Info("server đã chạy", "address", listener.Addr().String(), "version", version.Version, "transfer_mode", cfg.TransferMode)

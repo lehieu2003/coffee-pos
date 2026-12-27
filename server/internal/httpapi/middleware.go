@@ -177,11 +177,29 @@ func recoverPanics(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
+type connectionKey struct{}
+
+// limitRequest giới hạn độ lớn của body và thời gian xử lý. Handler nào trả lời lâu hơn, như luồng sự kiện, thì dùng
+// withoutRequestTimeout sau khi đã xác thực xong.
 func limitRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
-		ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+		ctx, cancel := context.WithTimeout(context.WithValue(r.Context(), connectionKey{}, r.Context()), requestTimeout)
 		defer cancel()
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+// withoutRequestTimeout trả về ctx không còn hạn của limitRequest, nhưng vẫn bị hủy khi app ngắt kết nối.
+func withoutRequestTimeout(ctx context.Context) (context.Context, context.CancelFunc) {
+	connection, ok := ctx.Value(connectionKey{}).(context.Context)
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	ctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	stop := context.AfterFunc(connection, cancel)
+	return ctx, func() {
+		stop()
+		cancel()
+	}
 }
