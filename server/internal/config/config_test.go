@@ -33,6 +33,7 @@ func TestLoadDefaults(t *testing.T) {
 		ListenAddr:        ":8080",
 		MinDesktopVersion: "0.1.0",
 		LogLevel:          slog.LevelInfo,
+		TransferMode:      TransferOff,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, cần %+v", got, want)
@@ -46,6 +47,7 @@ func TestLoadOverrides(t *testing.T) {
 		"TRUSTED_PROXIES":     "192.0.2.7/24, 2001:db8::/32",
 		"MIN_DESKTOP_VERSION": "1.2.3",
 		"LOG_LEVEL":           "debug",
+		"TRANSFER_MODE":       " demo ",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -56,6 +58,7 @@ func TestLoadOverrides(t *testing.T) {
 		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24"), netip.MustParsePrefix("2001:db8::/32")},
 		MinDesktopVersion: "1.2.3",
 		LogLevel:          slog.LevelDebug,
+		TransferMode:      TransferDemo,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("Load() = %+v, cần %+v", got, want)
@@ -68,6 +71,7 @@ func TestLoadRejectsInvalidValues(t *testing.T) {
 		"TRUSTED_PROXIES":     {"192.0.2.1", "192.0.2.0/24,", "proxy"},
 		"MIN_DESKTOP_VERSION": {"1.2", "v1.2.3", "mới"},
 		"LOG_LEVEL":           {"verbose"},
+		"TRANSFER_MODE":       {"on", "DEMO", "true"},
 	}
 	for name, values := range tests {
 		for _, value := range values {

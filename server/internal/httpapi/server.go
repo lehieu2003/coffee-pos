@@ -48,12 +48,12 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hash
 	routes := &router{mux: http.NewServeMux(), spec: spec, auth: service, fail: fail}
 
 	api := NewStrictHandlerWithOptions(handlers{
-		metaHandlers:  metaHandlers{minDesktopVersion: cfg.MinDesktopVersion},
-		authHandlers:  authHandlers{service},
-		staffHandlers: newStaffHandlers(pool, hasher),
-		menuHandlers:  newMenuHandlers(pool),
-		// Giá trị này sẽ lấy từ TRANSFER_MODE khi server nhận được chuyển khoản.
-		settingsHandlers: newSettingsHandlers(pool, TransferModeOff),
+		metaHandlers:     metaHandlers{minDesktopVersion: cfg.MinDesktopVersion},
+		authHandlers:     authHandlers{service},
+		staffHandlers:    newStaffHandlers(pool, hasher),
+		menuHandlers:     newMenuHandlers(pool),
+		orderHandlers:    newOrderHandlers(pool, cfg.TransferMode),
+		settingsHandlers: newSettingsHandlers(pool, cfg.TransferMode),
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
 	HandlerWithOptions(api, StdHTTPServerOptions{BaseRouter: routes, ErrorHandlerFunc: fail.requestError})
 

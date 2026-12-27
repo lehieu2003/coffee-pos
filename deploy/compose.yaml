@@ -41,6 +41,7 @@ services:
       TRUSTED_PROXIES: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7
       MIN_DESKTOP_VERSION: ${MIN_DESKTOP_VERSION:-}
       LOG_LEVEL: ${LOG_LEVEL:-}
+      TRANSFER_MODE: ${TRANSFER_MODE:-}
       # Go dọn bộ nhớ mạnh hơn khi gần chạm mem_limit, thay vì để bị dừng.
       GOMEMLIMIT: 400MiB
     networks: [edge, database]

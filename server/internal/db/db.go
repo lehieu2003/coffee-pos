@@ -101,7 +101,44 @@ func IsUnavailable(err error) bool {
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
-// InTx chạy fn trong một transaction: fn trả nil thì commit, trả lỗi hoặc panic thì rollback.
+// ErrCommitUnclear nghĩa là lệnh commit đã gửi nhưng không biết PostgreSQL đã ghi hay chưa. Người gọi không được coi là chưa ghi:
+// API trả 500 internal, để app đọc lại hoặc gửi lại bằng cùng Idempotency-Key.
+var ErrCommitUnclear = errors.New("không rõ transaction đã ghi hay chưa")
+
+// commitError là ErrCommitUnclear kèm nguyên nhân để ghi log. Nó cố ý không có Unwrap, vì nguyên nhân thường là mất kết nối
+// hoặc hết giờ, thứ mà ở chỗ khác nghĩa là chắc chắn chưa ghi.
+type commitError struct{ cause error }
+
+func (e *commitError) Error() string        { return fmt.Sprintf("commit: %v: %v", ErrCommitUnclear, e.cause) }
+func (e *commitError) Is(target error) bool { return target == ErrCommitUnclear }
+
+// commitUnclear cho biết sau lỗi err của lệnh commit thì transaction có thể đã được ghi.
+func commitUnclear(err error) bool {
+	if errors.Is(err, pgx.ErrTxCommitRollback) || pgconn.SafeToRetry(err) {
+		// PostgreSQL báo đã rollback, hoặc lệnh chưa được gửi đi.
+		return false
+	}
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) {
+		return true
+	}
+	// ERROR nghĩa là transaction đã bị hủy, như khi vi phạm ràng buộc hoãn. Lớp 08 và 57 là mất kết nối hoặc server bị dừng,
+	// 40003 là không rõ kết quả, còn FATAL và PANIC thì kết nối đã đứt.
+	return pgErr.SeverityUnlocalized != "ERROR" || pgErr.Code == "40003" ||
+		strings.HasPrefix(pgErr.Code, "08") || strings.HasPrefix(pgErr.Code, "57")
+}
+
+// InTx chạy fn trong một transaction: fn trả nil thì commit, trả lỗi hoặc panic thì rollback. Lỗi lúc commit mà không rõ đã
+// ghi hay chưa thì errors.Is(err, ErrCommitUnclear); mọi lỗi khác là chắc chắn chưa ghi.
 func InTx(ctx context.Context, pool *pgxpool.Pool, fn func(pgx.Tx) error) error {
-	return pgx.BeginFunc(ctx, pool, fn)
+	committing := false
+	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		err := fn(tx)
+		committing = err == nil
+		return err
+	})
+	if err != nil && committing && commitUnclear(err) {
+		return &commitError{err}
+	}
+	return err
 }

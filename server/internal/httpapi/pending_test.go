@@ -13,15 +13,8 @@ func TestPendingOperationsReturnNotImplemented(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
 	token := s.session(t, s.addUser(t, "quanly", "manager"))
-	lines := []any{object{"variant_id": uuid.New(), "modifier_ids": []any{}, "quantity": 1, "note": ""}}
 
 	for route, body := range map[string]any{
-		"POST /v1/orders/quote":          object{"lines": lines},
-		"POST /v1/orders":                object{"lines": lines, "expected_total": 0},
-		"POST /v1/orders/{id}/payment":   object{"method": "cash", "tendered": 0},
-		"POST /v1/orders/{id}/cancel":    object{"reason": "Khách đổi ý"},
-		"GET /v1/orders":                 nil,
-		"GET /v1/orders/{id}":            nil,
 		"GET /v1/shifts/current":         nil,
 		"POST /v1/shifts":                object{"opening_cash": 0},
 		"POST /v1/shifts/{id}/movements": object{"kind": "in", "amount": 1, "reason": "Thêm tiền lẻ"},

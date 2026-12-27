@@ -5,15 +5,16 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/lehieu2003/coffee-pos/server/internal/config"
 	"github.com/lehieu2003/coffee-pos/server/internal/settings"
 )
 
 type settingsHandlers struct {
 	service      *settings.Service
-	transferMode TransferMode
+	transferMode config.TransferMode
 }
 
-func newSettingsHandlers(pool *pgxpool.Pool, transferMode TransferMode) settingsHandlers {
+func newSettingsHandlers(pool *pgxpool.Pool, transferMode config.TransferMode) settingsHandlers {
 	return settingsHandlers{settings.NewService(pool), transferMode}
 }
 
@@ -39,6 +40,6 @@ func (h settingsHandlers) UpdateSettings(ctx context.Context, r UpdateSettingsRe
 func (h settingsHandlers) json(s settings.Settings) Settings {
 	return Settings{
 		ShopName: s.ShopName, Address: s.Address, Phone: s.Phone, ReceiptFooter: s.ReceiptFooter,
-		PublicUrl: s.PublicURL, Version: s.Version, TransferMode: h.transferMode,
+		PublicUrl: s.PublicURL, Version: s.Version, TransferMode: TransferMode(h.transferMode),
 	}
 }
