@@ -69,6 +69,7 @@ func newServer(t *testing.T) server {
 	pool, out := dbtest.New(t), &logs{}
 	cfg := config.Config{
 		MinDesktopVersion: "1.2.3",
+		TransferMode:      config.TransferOff,
 		TrustedProxies:    []netip.Prefix{netip.MustParsePrefix("10.0.0.0/8")},
 	}
 	logger := slog.New(slog.NewJSONHandler(out, &slog.HandlerOptions{Level: slog.LevelDebug}))
