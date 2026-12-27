@@ -1513,6 +1513,8 @@ type ClientInterface interface {
 	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+	//   tổng mới chứ không thấy nhầm là khách đưa thiếu.
 	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 	//
 	// Takes any type of body and a specified content type.
@@ -1528,6 +1530,8 @@ type ClientInterface interface {
 	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+	//   tổng mới chứ không thấy nhầm là khách đưa thiếu.
 	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 	//
 	// Takes a body of the `application/json` content type.
@@ -2272,6 +2276,8 @@ func (c *Client) ListOrders(ctx context.Context, params *ListOrdersParams, reqEd
 //   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 //     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 //   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+//     tổng mới chứ không thấy nhầm là khách đưa thiếu.
 //   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 //
 // Takes any type of body and a specified content type.
@@ -2297,6 +2303,8 @@ func (c *Client) CreateOrderWithBody(ctx context.Context, params *CreateOrderPar
 //   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 //     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 //   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+//     tổng mới chứ không thấy nhầm là khách đưa thiếu.
 //   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 //
 // Takes a body of the `application/json` content type.
@@ -4760,6 +4768,8 @@ type ClientWithResponsesInterface interface {
 	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+	//   tổng mới chứ không thấy nhầm là khách đưa thiếu.
 	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -4775,6 +4785,8 @@ type ClientWithResponsesInterface interface {
 	// - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 	//   trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 	// - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+	// - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+	//   tổng mới chứ không thấy nhầm là khách đưa thiếu.
 	// - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -7864,6 +7876,8 @@ func (c *ClientWithResponses) ListOrdersWithResponse(ctx context.Context, params
 //   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 //     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 //   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+//     tổng mới chứ không thấy nhầm là khách đưa thiếu.
 //   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -7885,6 +7899,8 @@ func (c *ClientWithResponses) CreateOrderWithBodyWithResponse(ctx context.Contex
 //   - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
 //     trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
 //   - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+//   - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+//     tổng mới chứ không thấy nhầm là khách đưa thiếu.
 //   - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).

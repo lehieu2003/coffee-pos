@@ -725,6 +725,8 @@ paths:
         - `variant_id` hoặc `modifier_ids` không tồn tại, tùy chọn không thuộc nhóm của món, hoặc số tùy chọn của một nhóm ngoài khoảng `min_select` đến `max_select`:
           trả `invalid_request` với `field` như `lines[1].variant_id` hoặc `lines[1].modifier_ids`.
         - Lỗi của `payment` như `payOrder`, với `field` như `payment.tendered`.
+        - `item_unavailable` và `total_changed` được kiểm tra trước mọi lỗi của `payment`, gồm cả `transfer_disabled`. Nhờ vậy khi giá vừa đổi, thu ngân thấy
+          tổng mới chứ không thấy nhầm là khách đưa thiếu.
         - Phải có ca đang `OPEN`, kể cả khi không gửi `payment`, vì còn đơn chờ thanh toán thì không đếm két được.
       x-permission: orders.sell
       parameters:
@@ -1804,7 +1806,7 @@ components:
     Amount:
       type: integer
       format: int64
-      description: Số tiền VND của dòng, đơn hoặc két. Đủ cho 50 dòng × 99 ly với 100 tùy chọn ở giá cao nhất, và vẫn là số nguyên đúng trong JavaScript.
+      description: Số tiền VND của dòng hoặc đơn. Đủ cho 50 dòng × 99 ly với 100 tùy chọn ở giá cao nhất, và vẫn là số nguyên đúng trong JavaScript.
       minimum: 0
       maximum: 100000000000000
     UnitPrice:
@@ -2208,7 +2210,7 @@ components:
           format: int64
           description: Tiền đầu ca trong két.
           minimum: 0
-          maximum: 100000000000000
+          maximum: 100000000000
     CashMovementInput:
       type: object
       required: [kind, amount, reason]
@@ -2219,7 +2221,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          maximum: 100000000000000
+          maximum: 100000000000
         reason:
           $ref: '#/components/schemas/Reason'
     CashCountInput:
@@ -2231,7 +2233,7 @@ components:
           format: int64
           description: Toàn bộ tiền mặt đếm được trong két, gồm cả tiền đầu ca.
           minimum: 0
-          maximum: 100000000000000
+          maximum: 100000000000
     ShiftClose:
       type: object
       required: [count_id]
@@ -2258,7 +2260,7 @@ components:
           type: integer
           format: int64
           minimum: 1
-          maximum: 100000000000000
+          maximum: 100000000000
         reason:
           $ref: '#/components/schemas/Reason'
         created_by:
@@ -2280,7 +2282,7 @@ components:
           format: int64
           description: Tiền mặt đếm được.
           minimum: 0
-          maximum: 100000000000000
+          maximum: 100000000000
         counted_by:
           $ref: '#/components/schemas/StaffRef'
         counted_at:
@@ -2332,7 +2334,7 @@ components:
           format: int64
           description: Tiền đầu ca trong két.
           minimum: 0
-          maximum: 100000000000000
+          maximum: 100000000000
         movements:
           type: array
           description: Cũ nhất trước.

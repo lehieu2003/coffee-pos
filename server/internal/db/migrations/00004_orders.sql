@@ -1,6 +1,6 @@
 -- Không sửa file này sau khi đã merge; thay đổi schema bằng migration mới.
 -- Giới hạn độ dài và giá trị phải khớp api/openapi.yaml.
--- Tiền là VND. Tối đa 100.000.000.000.000 là giới hạn của schema Amount.
+-- Tiền là VND. Tiền của đơn tối đa 100.000.000.000.000 như schema Amount; tiền nhập tay vào két tối đa 100.000.000.000.
 
 -- +goose Up
 
@@ -24,7 +24,7 @@ INSERT INTO settings (shop_name) VALUES ('Coffee POS');
 CREATE TABLE shifts (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   status text NOT NULL DEFAULT 'OPEN' CHECK (status IN ('OPEN', 'COUNTING', 'CLOSED')),
-  opening_cash bigint NOT NULL CHECK (opening_cash BETWEEN 0 AND 100000000000000),
+  opening_cash bigint NOT NULL CHECK (opening_cash BETWEEN 0 AND 100000000000),
   opened_by uuid NOT NULL REFERENCES users,
   -- clock_timestamp() ở mọi bảng tiền: now() là giờ bắt đầu transaction, có thể trước lúc lấy được khóa.
   opened_at timestamptz NOT NULL DEFAULT clock_timestamp(),
@@ -43,7 +43,7 @@ CREATE TABLE shift_movements (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   shift_id uuid NOT NULL REFERENCES shifts,
   kind text NOT NULL CHECK (kind IN ('in', 'out')),
-  amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 100000000000000),
+  amount bigint NOT NULL CHECK (amount BETWEEN 1 AND 100000000000),
   reason text NOT NULL CHECK (char_length(reason) <= 200 AND btrim(reason) <> ''),
   created_by uuid NOT NULL REFERENCES users,
   created_at timestamptz NOT NULL DEFAULT clock_timestamp()
@@ -54,7 +54,7 @@ CREATE INDEX shift_movements_shift_id_idx ON shift_movements (shift_id);
 CREATE TABLE shift_counts (
   id uuid PRIMARY KEY DEFAULT uuidv7(),
   shift_id uuid NOT NULL REFERENCES shifts,
-  counted_cash bigint NOT NULL CHECK (counted_cash BETWEEN 0 AND 100000000000000),
+  counted_cash bigint NOT NULL CHECK (counted_cash BETWEEN 0 AND 100000000000),
   counted_by uuid NOT NULL REFERENCES users,
   counted_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
@@ -181,8 +181,98 @@ CREATE TRIGGER settings_keep_row
   BEFORE DELETE OR TRUNCATE ON settings
   FOR EACH STATEMENT EXECUTE FUNCTION reject_change();
 
--- Không có hoàn tiền: đơn đã có thanh toán không sang CANCELLED, và đơn đã hủy không nhận thanh toán.
--- Lúc trigger chạy, dòng của đơn đã bị khóa, nên câu SELECT thấy thanh toán vừa commit.
+-- THỨ TỰ KHÓA: ca trước, rồi đến đơn. Transaction nào đụng đến cả hai thì khóa dòng của shifts trước khi khóa hay sửa
+-- orders; khóa ngược lại sẽ deadlock. Các trigger dưới đây cũng theo thứ tự này:
+--   - thu tiền: ca FOR SHARE, rồi đơn FOR NO KEY UPDATE. Nhiều máy thu tiền cùng lúc không chờ nhau;
+--   - thu, chi khác: ca FOR SHARE;
+--   - đếm, chốt: ca FOR NO KEY UPDATE, nên chờ mọi việc thu tiền đang chạy và chặn việc đến sau.
+-- Đã giữ FOR SHARE thì không được sửa ca trong cùng transaction: hai bên cùng chờ nhau sẽ deadlock.
+-- Khi thu tiền, thêm dòng payments lúc đơn còn PENDING_PAYMENT, rồi mới đổi đơn sang PAID.
+-- Khóa ngoại chỉ khóa mã của dòng, không chặn việc đổi trạng thái đang chạy cùng lúc, nên trigger phải tự khóa. Đọc sau khi
+-- chờ khóa thì thấy trạng thái vừa commit.
+
+-- +goose StatementBegin
+CREATE FUNCTION payments_check() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  shift_status text;
+  order_status text;
+  order_total bigint;
+BEGIN
+  SELECT status INTO shift_status FROM shifts WHERE id = NEW.shift_id FOR SHARE;
+  IF shift_status IS DISTINCT FROM 'OPEN' THEN
+    RAISE EXCEPTION 'ca % không mở, không thu tiền được', NEW.shift_id;
+  END IF;
+  SELECT status, total INTO order_status, order_total FROM orders WHERE id = NEW.order_id FOR NO KEY UPDATE;
+  IF order_status IS DISTINCT FROM 'PENDING_PAYMENT' THEN
+    RAISE EXCEPTION 'đơn % không chờ thanh toán, không thu tiền được', NEW.order_id;
+  END IF;
+  IF order_total <> NEW.amount THEN
+    RAISE EXCEPTION 'thanh toán của đơn % khác tổng của đơn', NEW.order_id;
+  END IF;
+  RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER payments_check
+  BEFORE INSERT ON payments
+  FOR EACH ROW EXECUTE FUNCTION payments_check();
+
+-- +goose StatementBegin
+CREATE FUNCTION shift_movements_check() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  shift_status text;
+BEGIN
+  SELECT status INTO shift_status FROM shifts WHERE id = NEW.shift_id FOR SHARE;
+  IF shift_status IS DISTINCT FROM 'OPEN' THEN
+    RAISE EXCEPTION 'ca % không mở, không ghi thu chi được', NEW.shift_id;
+  END IF;
+  RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER shift_movements_check
+  BEFORE INSERT ON shift_movements
+  FOR EACH ROW EXECUTE FUNCTION shift_movements_check();
+
+-- +goose StatementBegin
+CREATE FUNCTION shift_counts_check() RETURNS trigger
+LANGUAGE plpgsql AS $$
+DECLARE
+  shift_status text;
+BEGIN
+  -- Không dùng FOR SHARE: ghi lần đếm xong thường sửa ca ngay trong cùng transaction.
+  SELECT status INTO shift_status FROM shifts WHERE id = NEW.shift_id FOR NO KEY UPDATE;
+  IF shift_status IS NULL OR shift_status = 'CLOSED' THEN
+    RAISE EXCEPTION 'ca % đã chốt hoặc không có, không đếm được', NEW.shift_id;
+  END IF;
+  RETURN NEW;
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER shift_counts_check
+  BEFORE INSERT ON shift_counts
+  FOR EACH ROW EXECUTE FUNCTION shift_counts_check();
+
+-- +goose StatementBegin
+CREATE FUNCTION shifts_reject_change_closed() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  RAISE EXCEPTION 'ca % đã chốt, không sửa được', OLD.id;
+END
+$$;
+-- +goose StatementEnd
+
+CREATE TRIGGER shifts_reject_change_closed
+  BEFORE UPDATE OR DELETE ON shifts
+  FOR EACH ROW WHEN (OLD.status = 'CLOSED')
+  EXECUTE FUNCTION shifts_reject_change_closed();
+
+-- Không có hoàn tiền: đơn đã có thanh toán không sang CANCELLED.
 -- +goose StatementBegin
 CREATE FUNCTION orders_reject_cancel_paid() RETURNS trigger
 LANGUAGE plpgsql AS $$
@@ -200,22 +290,20 @@ CREATE TRIGGER orders_reject_cancel_paid
   FOR EACH ROW WHEN (NEW.status = 'CANCELLED')
   EXECUTE FUNCTION orders_reject_cancel_paid();
 
--- Khóa ngoại chỉ khóa mã của đơn, không chặn việc hủy đang chạy cùng lúc, nên phải khóa cả dòng rồi mới đọc trạng thái.
+-- Đơn đã trả giữ nguyên tiền và mã. status vẫn đổi được, vì bước 3 thêm các trạng thái pha chế.
 -- +goose StatementBegin
-CREATE FUNCTION payments_reject_cancelled_order() RETURNS trigger
+CREATE FUNCTION orders_reject_change_paid() RETURNS trigger
 LANGUAGE plpgsql AS $$
-DECLARE
-  order_status text;
 BEGIN
-  SELECT status INTO order_status FROM orders WHERE id = NEW.order_id FOR NO KEY UPDATE;
-  IF order_status = 'CANCELLED' THEN
-    RAISE EXCEPTION 'đơn % đã hủy, không thu tiền được', NEW.order_id;
-  END IF;
-  RETURN NEW;
+  RAISE EXCEPTION 'đơn % đã thanh toán, không sửa được tiền, mã và ngày bán hàng', OLD.id;
 END
 $$;
 -- +goose StatementEnd
 
-CREATE TRIGGER payments_reject_cancelled_order
-  BEFORE INSERT ON payments
-  FOR EACH ROW EXECUTE FUNCTION payments_reject_cancelled_order();
+CREATE TRIGGER orders_reject_change_paid
+  BEFORE UPDATE ON orders
+  FOR EACH ROW WHEN (
+    OLD.payment_status = 'PAID'
+    AND (NEW.payment_status, NEW.subtotal, NEW.discount, NEW.total, NEW.number, NEW.business_day)
+      IS DISTINCT FROM (OLD.payment_status, OLD.subtotal, OLD.discount, OLD.total, OLD.number, OLD.business_day))
+  EXECUTE FUNCTION orders_reject_change_paid();

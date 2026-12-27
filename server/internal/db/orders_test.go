@@ -156,8 +156,9 @@ func TestOrderConstraints(t *testing.T) {
 		{"dòng tính sai", "order_items", row{"total": 90001}, checkViolation, "order_items_total_check"},
 		{"dòng âm", "order_items", row{"discount": 90001, "total": -1}, checkViolation, "order_items_total_check"},
 		{"dòng thứ 51", "order_items", row{"position": 50}, checkViolation, "order_items_position_check"},
-		{"thanh toán lần hai", "payments", row{"order_id": s.paid}, uniqueViolation, "payments_order_id_key"},
-		{"không có ca", "payments", row{"shift_id": nil}, "23502", ""},
+		{"thu đơn đã trả", "payments", row{"order_id": s.paid}, raiseException, ""},
+		{"thu khác tổng của đơn", "payments", row{"amount": 44999}, raiseException, ""},
+		{"thu tiền không có ca", "payments", row{"shift_id": nil}, raiseException, ""},
 		{"khách đưa thiếu", "payments", row{"tendered": 44999}, checkViolation, "payments_tendered_check"},
 		{"tiền mặt không ghi khách đưa", "payments", row{"tendered": nil}, checkViolation, "payments_tendered_check"},
 		{"chuyển khoản có khách đưa", "payments", row{"method": "transfer"}, checkViolation, "payments_tendered_check"},
@@ -186,12 +187,20 @@ func TestOrderConstraints(t *testing.T) {
 		"giảm hết":                 {"orders", row{"discount": 45000, "total": 0}},
 		"chuyển khoản demo":        {"payments", row{"method": "transfer", "demo": true, "tendered": nil}},
 		"chuyển khoản thật về sau": {"payments", row{"method": "transfer", "tendered": nil}},
-		"thanh toán 0đ":            {"payments", row{"amount": 0, "tendered": 0}},
 	} {
 		if err := s.try(t, c.table, s.rows[c.table].with(c.changes)); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+
+	// Trạng thái của đơn chưa kịp đổi thì thanh toán thứ hai vẫn bị chặn.
+	err := db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
+		if err := insertRow(t.Context(), tx, "payments", s.rows["payments"]); err != nil {
+			t.Fatal(err)
+		}
+		return insertRow(t.Context(), tx, "payments", s.rows["payments"])
+	})
+	wantPgError(t, "thanh toán lần hai", err, uniqueViolation, "payments_order_id_key")
 
 	// Cùng khóa của người khác là khóa khác; cùng người thì trùng.
 	key := s.rows["idempotency_keys"]
@@ -203,7 +212,7 @@ func TestOrderConstraints(t *testing.T) {
 	if err := s.try(t, "idempotency_keys", key.with(row{"actor_id": "0190a0b0-0000-7000-8000-000000000001"}), other); err != nil {
 		t.Errorf("khóa của người khác: %v", err)
 	}
-	_, err := s.pool.Exec(t.Context(), "DELETE FROM orders WHERE id = $1", s.paid)
+	_, err = s.pool.Exec(t.Context(), "DELETE FROM orders WHERE id = $1", s.paid)
 	wantPgError(t, "xóa đơn đã trả", err, foreignKeyViolation, "")
 }
 
@@ -236,8 +245,6 @@ func TestOrderLimitsMatchContract(t *testing.T) {
 		{"order_items.unit_price", "UnitPrice", func(v int64) row { return row{"quantity": 1, "total": v} }},
 		{"order_items.quantity", "Quantity", func(v int64) row { return row{"total": 45000 * v} }},
 		{"order_item_modifiers.price", "Price", nil},
-		{"payments.amount", "Payment.amount", func(v int64) row { return row{"tendered": max(v, 0)} }},
-		{"payments.tendered", "PaymentInput.tendered", func(int64) row { return row{"amount": 0} }},
 		{"shifts.opening_cash", "ShiftOpen.opening_cash", nil},
 		{"shift_movements.amount", "CashMovementInput.amount", nil},
 		{"shift_counts.counted_cash", "CashCountInput.counted_cash", nil},
@@ -253,6 +260,18 @@ func TestOrderLimitsMatchContract(t *testing.T) {
 			wantInsert(t, fmt.Sprintf("%s = %d", c.column, value), s.try(t, table, r), ok)
 		}
 	}
+
+	// amount phải bằng tổng của đơn, nên tổng của đơn đã giới hạn nó.
+	hi := int64(*schema("Payment.amount").Max)
+	setTotal := func(total int64) string { return fmt.Sprintf("UPDATE orders SET subtotal = %d, total = %[1]d", total) }
+	// Đơn đã trả không đổi tổng được, nên chỉ đổi đơn đang chờ.
+	pending := " WHERE status = 'PENDING_PAYMENT'"
+	for tendered, ok := range map[int64]bool{-1: false, 0: true, hi: true, hi + 1: false} {
+		r := s.rows["payments"].with(row{"amount": 0, "tendered": tendered})
+		wantInsert(t, fmt.Sprintf("payments.tendered = %d", tendered), s.try(t, "payments", r, setTotal(0)+pending), ok)
+	}
+	largest := s.rows["payments"].with(row{"amount": hi, "tendered": hi})
+	wantInsert(t, "payments.amount lớn nhất", s.try(t, "payments", largest, setTotal(hi)+pending), true)
 
 	cancelled := row{"status": "CANCELLED"}
 	for _, c := range []struct {
@@ -360,39 +379,110 @@ func TestPaidOrderCannotBeCancelledInDatabase(t *testing.T) {
 
 	_, err := s.pool.Exec(t.Context(), cancel, s.paid)
 	wantPgError(t, "đơn đã trả", err, raiseException, "")
-	// Đi vòng qua trạng thái chờ cũng không được.
-	mustExec(t, s.pool, "UPDATE orders SET status = 'PENDING_PAYMENT', payment_status = 'UNPAID' WHERE id = $1", s.paid)
-	_, err = s.pool.Exec(t.Context(), cancel, s.paid)
-	wantPgError(t, "đơn đã trả, bị đổi về chờ", err, raiseException, "")
+	// Đã ghi thanh toán nhưng chưa đổi trạng thái đơn thì cũng không hủy được.
+	err = db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
+		if err := insertRow(t.Context(), tx, "payments", s.rows["payments"]); err != nil {
+			t.Fatal(err)
+		}
+		_, err := tx.Exec(t.Context(), cancel, s.wait)
+		return err
+	})
+	wantPgError(t, "đơn vừa ghi thanh toán", err, raiseException, "")
 
 	mustExec(t, s.pool, cancel, s.wait)
 	wantPgError(t, "thu tiền đơn đã hủy", insertRow(t.Context(), s.pool, "payments", s.rows["payments"]), raiseException, "")
 }
 
-// Khóa ngoại của payments không chặn việc đổi trạng thái đơn, nên hai transaction chồng nhau dễ cùng thành công.
-func TestPayAndCancelConcurrently(t *testing.T) {
+func TestPaidOrderIsFrozen(t *testing.T) {
 	t.Parallel()
-	cancel := "UPDATE orders SET status = 'CANCELLED', cancel_reason = 'x' WHERE id = $1"
-	for name, payFirst := range map[string]bool{"thu trước": true, "hủy trước": false} {
+	s := newSale(t)
+	for name, set := range map[string]string{
+		"tổng":            "subtotal = 40000, discount = 0, total = 40000",
+		"giảm giá":        "subtotal = 45000, discount = 5000, total = 40000",
+		"mã đơn":          "number = 9",
+		"ngày bán hàng":   "business_day = '2026-12-28', created_at = '2026-12-28 01:00Z'",
+		"về chờ thu tiền": "status = 'PENDING_PAYMENT', payment_status = 'UNPAID'",
+	} {
+		_, err := s.pool.Exec(t.Context(), "UPDATE orders SET "+set+" WHERE id = $1", s.paid)
+		wantPgError(t, name, err, raiseException, "")
+		mustExec(t, s.pool, "UPDATE orders SET "+set+" WHERE id = $1", s.wait)
+	}
+
+	// Bước 3 thêm trạng thái pha chế bằng cách thay ràng buộc của status, rồi đổi status của đơn và sửa từng món.
+	mustExec(t, s.pool, `ALTER TABLE orders DROP CONSTRAINT orders_status_check`)
+	mustExec(t, s.pool, "UPDATE orders SET status = 'PREPARING' WHERE id = $1", s.paid)
+	mustExec(t, s.pool, "UPDATE order_items SET note = 'ít đá' WHERE order_id = $1", s.paid)
+}
+
+func TestClosedShiftIsFrozen(t *testing.T) {
+	t.Parallel()
+	s := newSale(t)
+	insert := func(table string) error { return insertRow(t.Context(), s.pool, table, s.rows[table]) }
+
+	mustExec(t, s.pool, "UPDATE shifts SET status = 'COUNTING'")
+	wantPgError(t, "thu tiền khi đang đếm", insert("payments"), raiseException, "")
+	wantPgError(t, "thu chi khác khi đang đếm", insert("shift_movements"), raiseException, "")
+	for range 2 {
+		if err := insert("shift_counts"); err != nil {
+			t.Fatalf("đếm lại: %v", err)
+		}
+	}
+
+	mustExec(t, s.pool, "UPDATE shifts SET status = 'CLOSED', closed_by = opened_by, closed_at = now(), note = 'thiếu'")
+	for _, table := range []string{"payments", "shift_movements", "shift_counts"} {
+		wantPgError(t, table+" khi đã chốt", insert(table), raiseException, "")
+	}
+	for _, sql := range []string{
+		"UPDATE shifts SET note = 'khác'",
+		"UPDATE shifts SET opening_cash = 0",
+		"UPDATE shifts SET status = 'OPEN', closed_by = NULL, closed_at = NULL",
+	} {
+		_, err := s.pool.Exec(t.Context(), sql)
+		wantPgError(t, sql, err, raiseException, "")
+	}
+}
+
+// Khóa ngoại không chặn việc đổi trạng thái, nên không có khóa trong trigger thì hai transaction chồng nhau dễ cùng thành công.
+func TestMoneyWritesWaitForEachOther(t *testing.T) {
+	t.Parallel()
+	insert := func(table string) func(*testing.T, sale, execer) error {
+		return func(t *testing.T, s sale, q execer) error { return insertRow(t.Context(), q, table, s.rows[table]) }
+	}
+	update := func(sql string) func(*testing.T, sale, execer) error {
+		return func(t *testing.T, s sale, q execer) error {
+			_, err := q.Exec(t.Context(), strings.ReplaceAll(sql, "$order", "'"+s.wait+"'"))
+			return err
+		}
+	}
+	pay, move, count := insert("payments"), insert("shift_movements"), insert("shift_counts")
+	cancel := update("UPDATE orders SET status = 'CANCELLED', cancel_reason = 'x' WHERE id = $order")
+	startCount := update("UPDATE shifts SET status = 'COUNTING'")
+	closeShift := update("UPDATE shifts SET status = 'CLOSED', closed_by = opened_by, closed_at = now()")
+
+	for name, c := range map[string]struct {
+		first, second func(*testing.T, sale, execer) error
+		rejected      bool // việc sau có bị từ chối không
+	}{
+		"thu rồi hủy":          {pay, cancel, true},
+		"hủy rồi thu":          {cancel, pay, true},
+		"thu rồi đếm":          {pay, startCount, false},
+		"đếm rồi thu":          {startCount, pay, true},
+		"thu khác rồi đếm":     {move, startCount, false},
+		"đếm rồi thu khác":     {startCount, move, true},
+		"đếm lại rồi chốt":     {count, closeShift, false},
+		"chốt rồi đếm lại":     {closeShift, count, true},
+		"hai lần đếm cùng lúc": {count, count, false},
+	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newSale(t)
-			pay := func(q execer) error { return insertRow(t.Context(), q, "payments", s.rows["payments"]) }
-			abort := func(q execer) error {
-				_, err := q.Exec(t.Context(), cancel, s.wait)
-				return err
-			}
-			first, second := pay, abort
-			if !payFirst {
-				first, second = abort, pay
-			}
 
 			done := make(chan error, 1)
 			err := db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
-				if err := first(tx); err != nil {
+				if err := c.first(t, s, tx); err != nil {
 					return err
 				}
-				go func() { done <- second(s.pool) }()
+				go func() { done <- c.second(t, s, s.pool) }()
 				// Việc sau phải chờ việc trước commit.
 				for range 100 {
 					if queryInt(t, s.pool, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") > 0 {
@@ -405,11 +495,123 @@ func TestPayAndCancelConcurrently(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			wantPgError(t, "việc sau", <-done, raiseException, "")
-			if n := queryInt(t, s.pool, "SELECT count(*) FROM orders o JOIN payments p ON p.order_id = o.id WHERE o.status = 'CANCELLED'"); n != 0 {
-				t.Error("có đơn vừa hủy vừa đã thu tiền")
+			err = <-done
+			if c.rejected {
+				wantPgError(t, "việc sau", err, raiseException, "")
+			} else if err != nil {
+				t.Errorf("việc sau: %v", err)
 			}
 		})
+	}
+}
+
+// Nhiều máy cùng thu, hủy, thu chi khác, đếm và chốt: không deadlock, và tiền lúc đếm bằng tiền cuối cùng.
+func TestConcurrentShiftKeepsMoney(t *testing.T) {
+	t.Parallel()
+	s := newSale(t)
+	const orders = 60
+	mustExec(t, s.pool, `INSERT INTO orders (business_day, number, status, payment_status, subtotal, total, receipt_token, created_by, created_at)
+		SELECT '2026-12-27', n, 'PENDING_PAYMENT', 'UNPAID', n * 1000, n * 1000, lpad(n::text, 22, '0'), $1, '2026-12-27 01:00Z'
+		FROM generate_series(100, 99 + $2::int) n`, s.user, orders)
+	const expected = `SELECT s.opening_cash
+		+ (SELECT coalesce(sum(amount), 0) FROM payments WHERE shift_id = s.id AND method = 'cash')
+		+ (SELECT coalesce(sum(CASE kind WHEN 'in' THEN amount ELSE -amount END), 0) FROM shift_movements WHERE shift_id = s.id)
+		FROM shifts s`
+
+	// Mỗi việc chỉ dựa vào khóa của trigger, không tự khóa trước.
+	pay := func(number int) error {
+		return db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), `INSERT INTO payments (order_id, shift_id, method, demo, amount, tendered, confirmed_by)
+				SELECT id, $2, 'cash', false, total, total, $3 FROM orders WHERE number = $1`, number, s.shift, s.user); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), "UPDATE orders SET status = 'PAID', payment_status = 'PAID' WHERE number = $1", number)
+			return err
+		})
+	}
+	cancel := func(number int) error {
+		_, err := s.pool.Exec(t.Context(), "UPDATE orders SET status = 'CANCELLED', cancel_reason = 'x' WHERE number = $1", number)
+		return err
+	}
+	move := func(number int) error {
+		_, err := s.pool.Exec(t.Context(), `INSERT INTO shift_movements (shift_id, kind, amount, reason, created_by)
+			VALUES ($1, CASE WHEN $2::int % 2 = 0 THEN 'in' ELSE 'out' END, $2, 'x', $3)`, s.shift, number, s.user)
+		return err
+	}
+	count := func(int) error {
+		return db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(t.Context(), "UPDATE shifts SET status = 'COUNTING' WHERE status = 'OPEN'"); err != nil {
+				return err
+			}
+			var cash int64
+			if err := tx.QueryRow(t.Context(), expected).Scan(&cash); err != nil {
+				return err
+			}
+			_, err := tx.Exec(t.Context(), "INSERT INTO shift_counts (shift_id, counted_cash, counted_by) VALUES ($1, $2, $3)", s.shift, cash, s.user)
+			return err
+		})
+	}
+	closeShift := func(int) error {
+		_, err := s.pool.Exec(t.Context(), `UPDATE shifts SET status = 'CLOSED', closed_by = opened_by, closed_at = now()
+			WHERE status = 'COUNTING'`)
+		return err
+	}
+
+	type job struct {
+		name string
+		run  func(int) error
+		n    int
+	}
+	var jobs []job
+	for i := range orders {
+		jobs = append(jobs, job{"thu", pay, 100 + i}, job{"hủy", cancel, 100 + i}, job{"thu lại", pay, 100 + i}, job{"thu chi khác", move, 100 + i})
+		if i > orders/3 && i%5 == 0 {
+			jobs = append(jobs, job{"đếm", count, 0})
+		}
+	}
+	jobs = append(jobs, job{"chốt", closeShift, 0})
+	queue, errs := make(chan job), make(chan error, len(jobs))
+	for range 16 {
+		go func() {
+			for j := range queue {
+				err := j.run(j.n)
+				var pgErr *pgconn.PgError
+				// Bị từ chối vì đến sau là đúng; deadlock và mọi lỗi khác thì không.
+				if errors.As(err, &pgErr) && pgErr.Code == raiseException {
+					err = nil
+				}
+				if err != nil {
+					err = fmt.Errorf("%s %d: %w", j.name, j.n, err)
+				}
+				errs <- err
+			}
+		}()
+	}
+	for _, j := range jobs {
+		queue <- j
+	}
+	close(queue)
+	for range jobs {
+		if err := <-errs; err != nil {
+			t.Error(err)
+		}
+	}
+
+	cash := queryInt(t, s.pool, expected)
+	if n := queryInt(t, s.pool, "SELECT count(*) FROM shift_counts WHERE counted_cash <> $1", cash); n != 0 {
+		t.Errorf("%d lần đếm khác số tiền cuối cùng %d", n, cash)
+	}
+	if n := queryInt(t, s.pool, "SELECT count(*) FROM shift_counts"); n == 0 {
+		t.Error("chưa đếm lần nào")
+	}
+	if n := queryInt(t, s.pool, `SELECT count(*) FROM orders o LEFT JOIN payments p ON p.order_id = o.id
+		WHERE (o.payment_status = 'PAID') <> (p.id IS NOT NULL) OR p.amount <> o.total`); n != 0 {
+		t.Errorf("%d đơn lệch với thanh toán", n)
+	}
+	paid := queryInt(t, s.pool, "SELECT count(*) FROM orders WHERE number >= 100 AND status = 'PAID'")
+	cancelled := queryInt(t, s.pool, "SELECT count(*) FROM orders WHERE number >= 100 AND status = 'CANCELLED'")
+	if paid == 0 || cancelled == 0 {
+		t.Errorf("thử chưa đủ: %d đơn đã trả, %d đơn đã hủy", paid, cancelled)
 	}
 }
 

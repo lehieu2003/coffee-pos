@@ -345,19 +345,13 @@ func TestLargestOrderFits(t *testing.T) {
 	}
 
 	for schema, fields := range map[string][]string{
-		"OrderInput":        {"expected_total"},
-		"PaymentInput":      {"tendered"},
-		"Payment":           {"amount", "tendered", "change"},
-		"Quote":             {"subtotal", "discount", "total"},
-		"QuoteLine":         {"discount", "total"},
-		"Order":             {"subtotal", "discount", "total"},
-		"OrderLine":         {"discount", "total"},
-		"ShiftOpen":         {"opening_cash"},
-		"CashCountInput":    {"counted_cash"},
-		"CashCount":         {"counted_cash"},
-		"CashMovementInput": {"amount"},
-		"CashMovement":      {"amount"},
-		"Shift":             {"opening_cash"},
+		"OrderInput":   {"expected_total"},
+		"PaymentInput": {"tendered"},
+		"Payment":      {"amount", "tendered", "change"},
+		"Quote":        {"subtotal", "discount", "total"},
+		"QuoteLine":    {"discount", "total"},
+		"Order":        {"subtotal", "discount", "total"},
+		"OrderLine":    {"discount", "total"},
 	} {
 		for _, field := range fields {
 			ref := schemas[schema]
@@ -369,6 +363,27 @@ func TestLargestOrderFits(t *testing.T) {
 			if s.Format != "int64" || s.Min == nil || *s.Min < 0 || s.Max == nil || *s.Max != *amount.Max {
 				t.Errorf("%s.%s: tiền phải là int64 không âm, tối đa %.0f", schema, field, *amount.Max)
 			}
+		}
+	}
+}
+
+// Tiền nhập tay vào két tối đa 100 tỷ, để cộng cả ca vẫn là số nguyên đúng trong JavaScript.
+func TestTillAmountsAreBounded(t *testing.T) {
+	schemas := loadSpec(t).Components.Schemas
+	for _, c := range []struct {
+		schema, field string
+		lo            float64
+	}{
+		{"ShiftOpen", "opening_cash", 0},
+		{"Shift", "opening_cash", 0},
+		{"CashCountInput", "counted_cash", 0},
+		{"CashCount", "counted_cash", 0},
+		{"CashMovementInput", "amount", 1},
+		{"CashMovement", "amount", 1},
+	} {
+		s := schemas[c.schema].Value.Properties[c.field].Value
+		if s.Format != "int64" || s.Min == nil || *s.Min != c.lo || s.Max == nil || *s.Max != 100_000_000_000 {
+			t.Errorf("%s.%s: phải là int64 từ %.0f đến 100.000.000.000", c.schema, c.field, c.lo)
 		}
 	}
 }
