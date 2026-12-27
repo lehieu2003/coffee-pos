@@ -35,6 +35,8 @@ jobs:
           persist-credentials: false
       # Chạy ở đây vì job này không bao giờ bị bộ lọc bỏ qua.
       - run: make test-scripts
+      - run: .github/scripts/staging_test.sh
+      - run: .github/scripts/security_test.sh
       - id: filter
         env:
           # PR được checkout ở commit merge, nên cha thứ nhất là nhánh đích.
@@ -167,10 +169,16 @@ jobs:
       # Lint, test và build image không phụ thuộc nhau, nên chạy song song.
       - run: make -j4 --output-sync=target check MODULES=deploy
 
+  # Luôn chạy, vì bí mật có thể nằm ở bất kỳ file nào.
+  security:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/security.yml
+
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, deploy]
+    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, deploy, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

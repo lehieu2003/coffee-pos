@@ -1,0 +1,56 @@
+name: Security
+
+on:
+  # CI gọi file này ở mọi PR và mọi commit trên main.
+  workflow_call:
+  # Lỗ hổng mới được công bố cả khi code không đổi. Sáng thứ Hai, giờ Việt Nam.
+  schedule:
+    - cron: "17 1 * * 1"
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+# Mỗi script thoát 1 khi có lỗ hổng hay bí mật thật, thoát 3 khi chưa quét được vì dịch vụ ngoài.
+# Cả hai đều làm job đỏ, với tiêu đề lỗi khác nhau.
+jobs:
+  govulncheck:
+    name: govulncheck (${{ matrix.module }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [api, server, desktop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          # Khóa cache trùng với job của CI nhưng nội dung khác.
+          cache: false
+      - run: .github/scripts/govulncheck.sh "$MODULE"
+        env:
+          MODULE: ${{ matrix.module }}
+
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: .github/scripts/gitleaks.sh
+        env:
+          # PR chỉ quét nhánh của mình. Hằng tuần quét mọi nhánh, vì nhánh nào cũng công khai.
+          RANGE: ${{ github.event_name == 'schedule' && '--all' || 'HEAD' }}

@@ -43,3 +43,10 @@ Thêm `MODULES=server` để chỉ chạy một phần. `make build VERSION=1.2.
 - Commit theo Conventional Commits, như `feat(server): add menu management`.
 - Mỗi PR chỉ sửa file thuộc task của mình. Cần đổi `api/openapi.yaml` hoặc migration đã merge thì hỏi người điều phối trước.
 - GitHub Action khóa theo commit SHA, ghi phiên bản trong chú thích.
+
+## Triển khai và bảo mật
+
+- `deploy/` chạy trên VPS và **không** được CD cập nhật: sửa xong phải chép lại bằng tay, xem `docs/runbooks/staging-setup.md`. Đầu ra của `deploy.sh` hiện trong log công khai, nên không in bí mật, IP hay tên miền.
+- `staging.yml` có quyền ghi và bí mật, nên chỉ chạy sau khi CI của một push vào `main` thành công. Không dùng `pull_request_target`, không checkout code của PR trong workflow này.
+- Logic của workflow nằm trong `.github/scripts/` và có test: `.github/scripts/staging_test.sh`, `.github/scripts/security_test.sh`.
+- Lỗ hổng chưa sửa được ngay thì ghi vào `.github/vuln-ignore.txt` kèm hạn tối đa 90 ngày và lý do. gitleaks báo nhầm thì thêm đúng Fingerprint vào `.gitleaksignore`.

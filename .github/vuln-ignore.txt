@@ -1,0 +1,4 @@
+# Lỗ hổng được bỏ qua có thời hạn, dùng cho Trivy và govulncheck.
+# Mỗi dòng: <mã CVE-, GHSA- hoặc GO-> <hạn YYYY-MM-DD, tối đa 90 ngày> <lý do và ai theo dõi>
+# Quá hạn thì lỗ hổng lại chặn như cũ. Ví dụ:
+#   CVE-2030-0001 2030-03-01 code không dùng tính năng này; chờ distroless cập nhật

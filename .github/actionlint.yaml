@@ -1,0 +1,5 @@
+paths:
+  .github/workflows/staging.yml:
+    ignore:
+      # GitHub có concurrency.queue, nhưng actionlint 1.7.12 chưa biết.
+      - 'unexpected key "queue" for "concurrency" section'
