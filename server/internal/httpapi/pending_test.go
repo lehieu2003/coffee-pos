@@ -22,7 +22,6 @@ func TestPendingOperationsReturnNotImplemented(t *testing.T) {
 		"POST /v1/orders/{id}/cancel":    object{"reason": "Khách đổi ý"},
 		"GET /v1/orders":                 nil,
 		"GET /v1/orders/{id}":            nil,
-		"GET /v1/settings":               nil,
 		"GET /v1/shifts/current":         nil,
 		"POST /v1/shifts":                object{"opening_cash": 0},
 		"POST /v1/shifts/{id}/movements": object{"kind": "in", "amount": 1, "reason": "Thêm tiền lẻ"},
@@ -30,9 +29,6 @@ func TestPendingOperationsReturnNotImplemented(t *testing.T) {
 		"POST /v1/shifts/{id}/close":     object{"count_id": uuid.New()},
 		"GET /v1/shifts":                 nil,
 		"GET /v1/events":                 nil,
-		"PUT /v1/settings": object{
-			"shop_name": "Quán", "address": "", "phone": "", "receipt_footer": "", "public_url": "", "version": 1,
-		},
 	} {
 		method, path, _ := strings.Cut(route, " ")
 		in := request{method: method, path: strings.ReplaceAll(path, "{id}", uuid.NewString()), token: token, idempotencyKey: uuid.NewString()}

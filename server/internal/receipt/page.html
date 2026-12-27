@@ -1,0 +1,51 @@
+{{define "head"}}<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light dark">
+<meta name="format-detection" content="telephone=no">
+<title>{{.}}</title>
+<style>{{style}}</style>
+</head>
+<body>
+<main>
+{{end}}
+
+{{define "foot"}}</main>
+</body>
+</html>
+{{end}}
+
+{{define "message"}}{{template "head" .Title}}<div class="message">
+<h1>{{.Title}}</h1>
+<p>{{.Text}}</p>
+</div>
+{{template "foot"}}{{end}}
+
+{{define "receipt"}}{{template "head" .ShopName}}<header>
+<h1>{{.ShopName}}</h1>
+{{with .Address}}<p>{{.}}</p>
+{{end}}{{with .Phone}}<p>{{.}}</p>
+{{end}}</header>
+<div class="order">
+<h2>Hóa đơn {{.Number}}</h2>
+<p>{{.PaidAt}}</p>
+</div>
+<ul class="items">
+{{range .Items}}<li>
+<div class="row"><span class="name">{{.Name}}</span> <span class="amount">{{money .Total}}</span></div>
+<p>{{.Quantity}} × {{money .UnitPrice}}</p>
+<p>Size: {{.Variant}}</p>
+{{range .Modifiers}}<p>{{.Group}}: {{.Name}}{{if .Price}} (+{{money .Price}}){{end}}</p>
+{{end}}</li>
+{{end}}</ul>
+<dl>
+{{if .Discount}}<div class="row"><dt>Tạm tính</dt> <dd>{{money .Subtotal}}</dd></div>
+<div class="row"><dt>Giảm giá</dt> <dd>-{{money .Discount}}</dd></div>
+{{end}}<div class="row total"><dt>Tổng cộng</dt> <dd>{{money .Total}}</dd></div>
+<div class="row"><dt>Thanh toán</dt> <dd>{{if .Demo}}<span class="tag">{{.Method}} (demo)</span>{{else}}{{.Method}}{{end}}</dd></div>
+</dl>
+{{with .Footer}}<footer>{{.}}</footer>
+{{end}}{{template "foot"}}{{end}}
