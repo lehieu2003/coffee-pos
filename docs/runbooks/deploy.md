@@ -192,6 +192,8 @@ Mọi lệnh có thể treo đều có thời hạn. Quá hạn thì lệnh bị
 | Chờ script khác nhả khóa | 5 phút (`LOCK_TIMEOUT`) |
 | Tải image; khởi động PostgreSQL và Caddy | 10 phút mỗi lệnh (`PULL_TIMEOUT`) |
 | Migration | 10 phút (`MIGRATE_TIMEOUT`), chờ khóa của bảng 5 giây |
+| Chờ lệnh migrate của lượt bị `kill -9` dừng hẳn | 30 giây |
+| Chờ xóa container migrate mà Docker đang tạo dở | 10 giây |
 | `pg_dump`, kiểm tra, mã hóa, giải mã | 30 phút mỗi lệnh (`DUMP_TIMEOUT`) |
 | Gửi bản sao lưu; nhận bản sao lưu; `pg_restore` | 60 phút mỗi lệnh |
 | Liệt kê và xóa bản cũ ở đích | 10 phút mỗi lệnh |
@@ -222,6 +224,12 @@ Muốn dừng sớm hơn:
    ```
 
    Script dừng các lệnh con, xóa container migrate, file tạm rồi nhả khóa, thường trong vài giây và tối đa 2 phút. Chạy lại lệnh ở bước 1 để biết nó đã dừng.
+
+   Nếu có dòng `Cảnh báo` về container migrate, hãy tự kiểm tra và xóa nó bằng `docker rm -f <ID>`. Container ở trạng thái `created` chưa từng chạy, nên không đụng đến database:
+
+   ```sh
+   docker ps -a --filter label=com.docker.compose.project=coffee-pos-staging --filter label=com.docker.compose.oneoff=True
+   ```
 
 4. Đã đến bước `Đổi sang bản mới` hoặc `Đổi sang database đã khôi phục` thì script cố ý bỏ qua lệnh dừng. Hãy chờ: các bước này đều có thời hạn.
 
