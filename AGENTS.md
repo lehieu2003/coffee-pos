@@ -18,6 +18,15 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 - Code sinh ra được commit và không sửa tay.
 - Bước 1 chưa có `Idempotency-Key`, SSE và Mosquitto; chúng vào bước 2 và 3.
 
+## Tổ chức code
+
+Dự án phải bảo trì và mở rộng được lâu dài, nên không dồn code vào một file.
+
+- Chia theo trách nhiệm: mỗi file một việc, tên file nói được việc đó. File code quá khoảng 300 dòng hoặc làm hai việc thì tách. File test chia theo hành vi, quá khoảng 500 dòng thì tách.
+- React: `screens/<id>/screen.tsx` chỉ ghép các phần. Truy vấn và việc ghi, form, danh sách, hộp thoại và phép tính thuần nằm ở file riêng trong thư mục của màn đó. Từ hai màn dùng trở lên thì đưa vào `src/components/` hoặc `src/lib/`.
+- Go: handler trong `httpapi` chỉ đổi HTTP sang service, quy tắc nghiệp vụ ở service, SQL ở store. Phụ thuộc đi một chiều.
+- Không lặp code giữa các package. Cũng không tạo lớp trừu tượng hay thư mục chưa ai dùng.
+
 ## Giao diện React
 
 App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `desktop/internal/bridge` (phiên, chuyển tiếp API, file cục bộ) và `desktop/internal/window` (cửa sổ MyGo).
