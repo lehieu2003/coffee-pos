@@ -51,6 +51,7 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hash
 		authHandlers:  authHandlers{service},
 		staffHandlers: newStaffHandlers(pool, hasher),
 		menuHandlers:  newMenuHandlers(pool),
+		orderHandlers: newOrderHandlers(pool, cfg.TransferMode),
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
 	HandlerWithOptions(api, StdHTTPServerOptions{BaseRouter: routes, ErrorHandlerFunc: fail.requestError})
 

@@ -24,6 +24,9 @@ import (
 // nameFields là tên hiện cho người dùng, được chuẩn hóa bằng cleanName.
 var nameFields = map[string]bool{"name": true, "display_name": true}
 
+// trimmedFields là các trường chỉ cần cắt khoảng trắng hai đầu trước khi kiểm tra.
+var trimmedFields = map[string]bool{"username": true, "note": true, "reason": true}
+
 // invisible là các ký tự rỗng thường dính theo khi chép chữ. Bỏ chúng để hai tên trông giống nhau là trùng nhau.
 // Không bỏ U+200D và U+FE0F vì emoji ghép cần chúng.
 var invisible = strings.NewReplacer("\u200b", "", "\u2060", "", "\ufeff", "")
@@ -48,8 +51,8 @@ func cleanName(name string) (cleaned string, ok bool) {
 	return name, visible
 }
 
-// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã qua cleanName,
-// mật khẩu ở dạng NFC và không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
+// validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã qua cleanName, trimmedFields
+// đã cắt khoảng trắng, mật khẩu ở dạng NFC và không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
 // mà không được kiểm tra.
 func validateBody(r *http.Request, schema *openapi3.Schema) error {
 	data, err := io.ReadAll(r.Body)
@@ -121,7 +124,7 @@ func normalize(schema *openapi3.Schema, value any, path []string) (any, error) {
 					if child, ok = cleanName(text); !ok {
 						return nil, invalidRequest("Tên có ký tự không dùng được hoặc không có chữ nào", fieldName(append(path, key)))
 					}
-				case key == "username":
+				case trimmedFields[key]:
 					child = strings.TrimSpace(text)
 				}
 			}

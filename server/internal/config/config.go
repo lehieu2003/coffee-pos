@@ -18,7 +18,18 @@ type Config struct {
 	TrustedProxies    []netip.Prefix
 	MinDesktopVersion string
 	LogLevel          slog.Level
+	TransferMode      TransferMode
 }
+
+// TransferMode là cách server nhận chuyển khoản. Giá trị khớp với schema TransferMode của hợp đồng.
+type TransferMode string
+
+const (
+	// TransferOff không nhận chuyển khoản.
+	TransferOff TransferMode = "off"
+	// TransferDemo nhận chuyển khoản minh họa, không có tiền thật.
+	TransferDemo TransferMode = "demo"
+)
 
 var versionPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
@@ -47,6 +58,10 @@ func Load(getenv func(string) string) (Config, error) {
 	}
 	if err := cfg.LogLevel.UnmarshalText([]byte(get("LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("LOG_LEVEL phải là debug, info, warn hoặc error: %w", err)
+	}
+	cfg.TransferMode = TransferMode(get("TRANSFER_MODE", string(TransferOff)))
+	if cfg.TransferMode != TransferOff && cfg.TransferMode != TransferDemo {
+		return Config{}, fmt.Errorf("TRANSFER_MODE phải là off hoặc demo, không phải %q", cfg.TransferMode)
 	}
 	if proxies := get("TRUSTED_PROXIES", ""); proxies != "" {
 		for cidr := range strings.SplitSeq(proxies, ",") {
