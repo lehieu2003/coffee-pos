@@ -88,12 +88,14 @@ limit() {
   disown "$watchdog"
   set +m
   wait "$child" 2>/dev/null || status=$?
-  child=''
-  stop_watchdog
   if [ "$status" -gt 128 ] && [ $((SECONDS - started)) -ge "$seconds" ]; then
+    # wait chỉ biết tiến trình đứng đầu nhóm đã chết. Lệnh docker có thể còn sống và gửi thêm yêu cầu.
+    stop_child
     write_log "Quá thời hạn $seconds giây: $*"
     status=124
   fi
+  child=''
+  stop_watchdog
   return "$status"
 }
 
@@ -294,20 +296,50 @@ remove_leftovers() {
 # PostgreSQL phát hiện trong 10 giây và hủy câu lệnh đang chạy.
 migrate() {
   local status=0 url="postgres://coffee@postgres:5432/$1?sslmode=disable"
+  # Lượt trước bị kill -9 thì lệnh docker của nó còn sống thêm vài giây. Nó giữ khóa này (fd 8), nên phải chờ nó
+  # chết rồi mới dọn, nếu không nó có thể bật migration cũ sau khi đã dọn. Khóa nằm trên env vì file đó luôn có.
+  exec 8<"$state/env"
+  if ! limit 40 lock_fd 8 30; then
+    write_log "Lệnh migrate của lượt trước chưa dừng"
+    return 1
+  fi
   stop_migrations
   remove_leftovers
+  migrating=true
   run "$migrate_timeout" compose run --rm --no-deps -T \
     -e "DATABASE_URL=$url&lock_timeout=5000&client_connection_check_interval=10000" server migrate || status=$?
+  # Chỉ khi bị cắt ngang thì Docker mới có thể còn đang tạo container.
+  if [ "$status" != 124 ]; then migrating=false; fi
   if [ "$status" != 0 ]; then stop_migrations; fi
+  exec 8<&-
   return "$status"
 }
 
-# Dừng lệnh docker không dừng container migrate, nên phải xóa riêng.
+# Dừng lệnh docker không dừng container migrate, nên phải xóa riêng. Chỉ gọi khi lệnh docker đã chết: từ lúc đó
+# không ai bật thêm container, và container đang được bật thì đã có trong danh sách.
+# Yêu cầu tạo container mà Docker đã nhận thì vẫn được làm nốt, nên container có thể xuất hiện muộn. Nó không bao
+# giờ chạy, nhưng giữ image lại, nên chờ nó một lúc để xóa. Quá lúc đó thì lần triển khai sau xóa.
+# docker rm báo lỗi khi "compose run --rm" cũng đang xóa container đó, nên chỉ dựa vào danh sách để biết đã xong.
+migrating=false
 stop_migrations() {
-  local id
-  for id in $(containers server -a --filter label=com.docker.compose.oneoff=True); do
-    run "$query_timeout" docker rm -f "$id" || true
+  local id ids found=false deadline=$((SECONDS + 10))
+  while :; do
+    if ! ids=$(containers server -a --filter label=com.docker.compose.oneoff=True); then
+      step "Cảnh báo: Docker không trả lời, không biết container migrate đã dừng chưa"
+      break
+    fi
+    if [ -z "$ids" ]; then
+      if [ "$migrating" = false ] || [ "$found" = true ] || [ "$SECONDS" -ge "$deadline" ]; then break; fi
+    elif [ "$found" = true ] && [ "$SECONDS" -ge "$deadline" ]; then
+      step "Cảnh báo: chưa xóa được container migrate $(xargs <<<"$ids")"
+      break
+    else
+      found=true
+      for id in $ids; do run "$query_timeout" docker rm -f "$id" || true; done
+    fi
+    sleep 0.2
   done
+  migrating=false
 }
 
 # Chạy server bằng $image hoặc bản hiện tại. Chỉ thành công khi đúng image đó đang phục vụ.

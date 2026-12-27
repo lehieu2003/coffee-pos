@@ -18,7 +18,7 @@ run=t$$
 registry_image=registry:3.1.5@sha256:b16f50434f3fc0f545c4b340b166b0d80f229c027859729bff1407396d006586
 rclone_image=$(sed -n 's/^rclone_image=//p' "$bin/common.sh")
 postgres_image=$(sed -n 's/^    image: \(postgres:.*\)/\1/p' "$root/deploy/compose.yaml")
-parts=${*:-args deploy disk recover stuck backup restore s3}
+parts=${*:-args deploy disk recover stuck late backup restore s3}
 
 tmp=$(mktemp -d)
 tmp=$(cd "$tmp" && pwd -P)
@@ -726,6 +726,92 @@ part_stuck() {
   same "bản có migration phục vụ" "$(version)" 3.0.0
 }
 
+# Lệnh migrate bị cắt ngang đúng lúc Docker đang tạo hoặc bật container: khi script kết thúc, không migration nào
+# còn chạy hay sẽ chạy.
+part_late() {
+  local pid stub proxy='' events=$work/events file hold
+  oneoff() { container server -a --filter label=com.docker.compose.oneoff=True | xargs; }
+  # slow <create|start>: DOCKER_HOST của lệnh sau trỏ vào slowdocker, nó giữ yêu cầu đó đến sau lần liệt kê kế tiếp.
+  slow() {
+    [ -z "$proxy" ] || { kill "$proxy"; wait "$proxy" 2>/dev/null; }
+    rm -f "$work/d.sock"
+    slowdocker "$work/d.sock" "$docker_socket" "$1" >"$events" 2>&1 &
+    proxy=$!
+    until_true 5 test -S "$work/d.sock"
+  }
+  # held <tên>: chờ đến khi yêu cầu bị giữ. Script kết thúc trước lúc đó thì phần còn lại không thử được gì.
+  held() {
+    held_or_ended() { grep -q '^giữ' "$events" || ! kill -0 "$pid"; }
+    until_true 60 held_or_ended
+    if grep -q '^giữ' "$events"; then return; fi
+    bad "$1: không có yêu cầu nào bị giữ"
+    tail -n 25 "$work/out" "$state/deploy.log" "$events" | sed 's/^/        /'
+  }
+  # settled <create|start> <tên>: Docker đã làm nốt yêu cầu bị giữ mà không còn container nào.
+  settled() {
+    same "$2: yêu cầu đến sau khi client đã ngắt" \
+      "$(until_true 10 grep -q "^xong $1" "$events" && grep -c "client đã ngắt" "$events")" 1
+    same "$2: không còn container migrate" "$(oneoff)" ""
+  }
+  client_started() { [ -s "$work/client" ]; }
+  client_state() { if kill -0 "$(cat "$work/client")" 2>/dev/null; then echo sống; else echo chết; fi; }
+  write_env "$work/target"
+  expect 0 "chuẩn bị" "$bin/deploy.sh" "$v1"
+  seed
+  expect 0 "sao lưu" "$bin/backup.sh"
+  file=$(find "$work/target" -name '*Z.dump.age')
+  age -d -i "$tmp/key" "$file" >"$work/plain"
+
+  # "compose run --rm" cũng có thể đang xóa container đó; khi ấy Docker từ chối docker rm dù chưa xóa xong.
+  stub_docker "rm -f" "if mkdir '$work/refused' 2>/dev/null; then
+    echo 'Error response from daemon: removal of container is already in progress' >&2; exit 1; fi"
+  slow create
+  start env "PATH=$stub" "DOCKER_HOST=unix://$work/d.sock" MIGRATE_TIMEOUT=8 "$bin/deploy.sh" "$hang_late"
+  finish 60 1 "hết hạn lúc Docker đang tạo container"
+  same "lần xóa đầu bị từ chối" "$([ -d "$work/refused" ] && echo có)" có
+  lacks "không cảnh báo khi cuối cùng đã xóa được" "Cảnh báo"
+  settled create "hết hạn"
+
+  for hold in create start; do
+    slow "$hold"
+    start env "DOCKER_HOST=unix://$work/d.sock" "$bin/deploy.sh" "$hang_late"
+    held "TERM, $hold"
+    kill -TERM "$pid"
+    finish 40 1 "TERM lúc Docker đang $hold"
+    settled "$hold" "TERM, $hold"
+  done
+
+  # Client không nghe TERM.
+  stub_docker "run --rm --no-deps" \
+    "trap '' TERM; echo \$\$ >'$work/client'; while :; do sleep 0.2; done"
+  start env "PATH=$stub" MIGRATE_TIMEOUT=2 "$bin/deploy.sh" "$hang_late"
+  finish 60 1 "hết hạn mà client không nghe TERM"
+  same "hết hạn: client đã chết trước khi script báo lỗi" "$(client_state)" chết
+
+  rm -f "$work/client"
+  start env "PATH=$stub" "$bin/deploy.sh" "$hang_late"
+  until_true 40 client_started
+  kill -9 "$pid"
+  wait "$pid" 2>/dev/null
+  expect 0 "triển khai lại ngay sau kill -9" "$bin/deploy.sh" "$v1"
+  same "kill -9: client của lượt trước đã chết trước khi lượt sau migrate" "$(client_state)" chết
+
+  # restore.sh dùng image trong current để migrate.
+  cp "$state/current" "$work/current"
+  echo "$hang_late" >"$state/current"
+  slow create
+  start env "DOCKER_HOST=unix://$work/d.sock" "$bin/restore.sh" --confirm-overwrite "$work/plain"
+  held "restore.sh"
+  kill -TERM "$pid"
+  finish 40 1 "restore.sh bị TERM lúc Docker đang create"
+  settled create "restore.sh"
+  cp "$work/current" "$state/current"
+  same "restore.sh dừng thì dữ liệu còn nguyên" "$(counts) $(version)" "3 5 1.0.0"
+  same "restore.sh dừng thì database tạm đã bị xóa" \
+    "$(sql "SELECT count(*) FROM pg_database WHERE datname = 'coffee_restore'" postgres)" 0
+  kill "$proxy"
+}
+
 # Kho tương thích S3 cục bộ, không gọi dịch vụ ngoài. Phần này cũng dùng HTTPS, chứng chỉ do Caddy tự ký.
 part_s3() {
   local store=$work/store ip https
@@ -767,6 +853,9 @@ ENV
 mkdir -p "$tmp/tools" "$COFFEE_ROOT"
 # Luôn dùng cùng phiên bản với gói apt của Debian 13, vì bản mới hơn tạo loại khóa mà nó không đọc được.
 GOBIN=$tmp/tools CGO_ENABLED=0 go install filippo.io/age/cmd/age@v1.2.1 filippo.io/age/cmd/age-keygen@v1.2.1
+CGO_ENABLED=0 go build -o "$tmp/tools/slowdocker" "$root/deploy/test/slowdocker/main.go"
+docker_socket=${DOCKER_HOST:-$(docker context inspect -f '{{.Endpoints.docker.Host}}')}
+docker_socket=${docker_socket#unix://}
 export PATH=$tmp/tools:$PATH
 age-keygen -o "$tmp/key" 2>/dev/null
 recipient=$(age-keygen -y "$tmp/key")
@@ -826,13 +915,15 @@ printf '%s\n' '-- +goose Up' 'ALTER TABLE products ADD COLUMN test_only integer;
   >"$tmp/locking/server/internal/db/migrations/99999_test_only.sql"
 parallel docker build -q -f "$tmp/locking/server/Dockerfile" --build-arg VERSION=3.0.0 -t "$repo:locking" "$tmp/locking" >/dev/null
 parallel build_test hang-migrate server --build-arg FAKE_MIGRATE=hang
+# Phần late cần image riêng: hai phần cùng tải và xóa một image thì lệnh tải có lúc báo "content digest not found".
+parallel build_test hang-late server --build-arg FAKE_MIGRATE=hang --build-arg FAKE_VERSION=late
 parallel build_test broken server --build-arg FAKE_READYZ=fail
 parallel build_test bad-migrate server --build-arg FAKE_MIGRATE=fail
 parallel build_test pg99 postgres --build-arg FAKE_MAJOR=99
 parallel build_test pgbad postgres-broken
 wait_all
 v1=$(push v1) v2=$(push v2) broken=$(push broken) bad_migrate=$(push bad-migrate)
-locking=$(push locking) hang_migrate=$(push hang-migrate)
+locking=$(push locking) hang_migrate=$(push hang-migrate) hang_late=$(push hang-late)
 
 # --- Chạy song song, in kết quả theo thứ tự.
 
