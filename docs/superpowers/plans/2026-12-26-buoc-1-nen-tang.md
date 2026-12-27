@@ -157,7 +157,7 @@ Bảng: `users`, `roles`, `user_roles`, `sessions`, `login_attempts`, `categorie
 - Produces:
   - `auth.Permission` và hằng số `StaffManage`, `MenuManage`, `MenuAvailability`, `MenuRead`; `auth.PermissionsFor(roles []string) []Permission`. Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả.
   - `auth.Principal{StaffID uuid.UUID; Username, DisplayName string; Roles []string}`; `auth.PrincipalFrom(ctx) (Principal, bool)`.
-  - `auth.HashPassword(ctx, password string) (string, error)`: chờ chỗ băm theo `ctx`, quá tải thì trả 503. `auth.NormalizePassword(string) string`: gọi trước khi tính độ dài. `auth.RevokeSessions(ctx, tx pgx.Tx, staffID uuid.UUID) error`.
+  - `auth.DefaultHasher().Hash(ctx, password string) (string, error)`: chờ chỗ băm theo `ctx`, quá tải thì trả 503. `auth.NormalizePassword(string) string`: gọi trước khi tính độ dài. `auth.RevokeSessions(ctx, tx pgx.Tx, staffID uuid.UUID) error`.
   - `auth.WithSession(ctx, auth.Session{ID uuid.UUID; Principal Principal}) context.Context`: test của service dùng để tạo người gọi. `Principal.Can(Permission) bool`.
   - `audit.Record(ctx, tx pgx.Tx, e audit.Entry) error`; tự lấy người thực hiện và `request_id` từ context.
   - `httpapi.New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handler`.
@@ -200,7 +200,7 @@ Giá trị đã chốt:
 - Test: `server/internal/staff/service_test.go`, `server/internal/httpapi/staff_test.go`
 
 **Interfaces:**
-- Consumes: `auth.HashPassword`, `auth.RevokeSessions`, `audit.Record`, `db.InTx`, `apierr.Error`.
+- Consumes: `auth.DefaultHasher().Hash`, `auth.RevokeSessions`, `audit.Record`, `db.InTx`, `apierr.Error`.
 - Produces: các operation `listStaff`, `createStaff`, `updateStaff`, `resetStaffPassword` hoạt động.
 
 - [ ] **Step 1: Viết test:**
@@ -212,7 +212,7 @@ Giá trị đã chốt:
   - `TestStaffChangesAudited`: có before và after, không chứa mật khẩu hay mã băm.
   - `TestStaffEmptyListsAreArrays`: danh sách rỗng trong phản hồi là `[]`, không phải `null`.
 - [ ] **Step 2: Chạy**, mong đợi FAIL với 501.
-- [ ] **Step 3: Viết code.** Service trả `apierr.Error`, không import `httpapi`. Gọi `HashPassword(ctx, ...)` trước khi mở transaction, để không giữ kết nối trong lúc chờ băm. Khi khóa hoặc đặt lại mật khẩu, sửa dòng `users` trước rồi mới gọi `RevokeSessions` trong cùng transaction, để lần đăng nhập đang chạy không tạo được phiên mới. Kiểm tra quản lý cuối cùng trong transaction có `pg_advisory_xact_lock` dùng chung cho mọi thay đổi vai trò và trạng thái.
+- [ ] **Step 3: Viết code.** Service trả `apierr.Error`, không import `httpapi`. Gọi `auth.DefaultHasher().Hash(ctx, ...)` trước khi mở transaction, để không giữ kết nối trong lúc chờ băm. Khi khóa hoặc đặt lại mật khẩu, sửa dòng `users` trước rồi mới gọi `RevokeSessions` trong cùng transaction, để lần đăng nhập đang chạy không tạo được phiên mới. Kiểm tra quản lý cuối cùng trong transaction có `pg_advisory_xact_lock` dùng chung cho mọi thay đổi vai trò và trạng thái.
 - [ ] **Step 4: Chạy lại** với `-race -count=5` cho test đồng thời, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(server): add staff management`
 
@@ -363,8 +363,8 @@ Giá trị đã chốt:
 ### Task 12: Nghiệm thu bước 1
 
 **Files:**
-- Create: `desktop/internal/e2e/e2e_test.go` (build tag `e2e`), `docs/acceptance/buoc-1.md`
-- Modify: `Makefile` (`make e2e`), `.github/workflows/ci.yml`
+- Create: `desktop/internal/e2e/{e2e,server,window}_test.go` (build tag `e2e`), `desktop/internal/app/app.go` (tách từ `desktop/main.go`), `docs/acceptance/buoc-1.md`
+- Modify: `desktop/main.go`, `Makefile` (`make e2e`), `.github/workflows/ci.yml`
 
 - [ ] **Step 1: Viết `TestFoundation`**: khởi động server thật bằng Compose, tạo quản lý bằng CLI; qua `ui.NewTester` và `backend.New` thật, quản lý đăng nhập, tạo barista và món "Bạc xỉu"; barista đăng nhập, đánh dấu hết hàng, không thấy màn "Nhân viên"; quản lý khóa barista thì phiên của barista phải đăng nhập lại.
 - [ ] **Step 2: Chạy** `make e2e`, mong đợi PASS; thêm vào CI.
