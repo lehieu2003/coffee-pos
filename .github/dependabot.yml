@@ -1,0 +1,55 @@
+# Mỗi hệ một PR gộp hằng tuần cho bản nhỏ và bản vá; bản lớn đi PR riêng để đọc kỹ.
+# Không đặt "labels": khi đó Dependabot tự tạo và gắn "dependencies" cùng nhãn của hệ, như "go" hay "docker".
+# Bản vá bảo mật không phải chờ cooldown.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directories: [/api, /server, /desktop]
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+    ignore:
+      # Nâng MyGo phải có chủ đích, xem AGENTS.md.
+      - dependency-name: github.com/egoist/mygo
+    groups:
+      go:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/server, /deploy/test]
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+    groups:
+      docker:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+    ignore:
+      # Phiên bản lớn của PostgreSQL cần chuyển dữ liệu bằng tay, xem docs/runbooks/deploy.md.
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+    groups:
+      compose:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "ci(deps)" }
+    groups:
+      actions:
+        patterns: ["*"]
+        update-types: [minor, patch]

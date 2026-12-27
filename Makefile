@@ -52,6 +52,8 @@ generate-check:
 test-scripts:
 	@.github/scripts/changed-parts_test.sh
 	@.github/scripts/migrations-unchanged_test.sh
+	@.github/scripts/staging_test.sh
+	@.github/scripts/security_test.sh
 
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e

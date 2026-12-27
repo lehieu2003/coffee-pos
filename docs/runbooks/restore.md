@@ -4,13 +4,17 @@ Cần có: bản sao lưu `coffee-pos-<môi trường>-<giờ UTC>.dump.age`, fi
 
 ## Khôi phục
 
-Làm trên máy của người giữ khóa, để khóa không nằm trên VPS.
+Làm trên máy của người giữ khóa, để khóa không nằm trên VPS. Để file khóa và bản sao lưu trong một thư mục riêng, **không bao giờ trong thư mục repo**: repo công khai, chỉ một lần `git add` nhầm là lộ.
 
-1. Tải bản sao lưu từ kho về máy. Chọn bản mới nhất trước lúc xảy ra sự cố, không chọn bản có đuôi `-empty`.
+```sh
+mkdir -p ~/coffee-pos-khoa && chmod 700 ~/coffee-pos-khoa
+```
+
+1. Tải bản sao lưu từ kho về `~/coffee-pos-khoa/`, và chép file khóa vào đó. Chọn bản mới nhất trước lúc xảy ra sự cố, không chọn bản có đuôi `-empty`.
 2. Giải mã và chuyển thẳng qua SSH:
 
    ```sh
-   age -d -i coffee-pos-backup.txt coffee-pos-staging-<giờ>.dump.age |
+   age -d -i ~/coffee-pos-khoa/coffee-pos-backup.txt ~/coffee-pos-khoa/coffee-pos-staging-<giờ>.dump.age |
      ssh <quản trị>@<máy chủ> 'COFFEE_ENV=staging /opt/coffee-pos/bin/restore.sh -'
    ```
 
@@ -55,21 +59,26 @@ Cần những thứ đã cất ngoài VPS: khóa giải mã, khóa truy cập kh
 
 ## Thử khôi phục định kỳ
 
-Mỗi quý, và sau khi cài đặt, đổi khóa hoặc đổi kho lưu trữ, khôi phục bản mới nhất vào một môi trường tạm trên máy của người giữ khóa. Việc này không đụng đến staging hay production. Chạy từ thư mục gốc của repo:
+Mỗi quý, và sau khi cài đặt, đổi khóa hoặc đổi kho lưu trữ, khôi phục bản mới nhất vào một môi trường tạm trên máy của người giữ khóa. Việc này không đụng đến staging hay production.
+
+Cần Docker đang chạy, bản clone của repo ở `~/coffee-pos`, còn file khóa và bản sao lưu ở `~/coffee-pos-khoa/` như [mục đầu](#khôi-phục). Chưa có bản clone thì chạy `git clone https://github.com/lehieu2003/coffee-pos.git ~/coffee-pos`.
 
 ```sh
+cd ~/coffee-pos
 export COFFEE_ENV=drill COFFEE_ROOT="$HOME/coffee-pos-drill"
 mkdir -p "$COFFEE_ROOT/drill"
 printf '%s\n' SITE_ADDRESS=:80 POSTGRES_PASSWORD=drill BIND_ADDRESS=127.0.0.1 HTTP_PORT=18080 HTTPS_PORT=18443 >"$COFFEE_ROOT/drill/env"
 chmod 600 "$COFFEE_ROOT/drill/env"
-deploy/bin/restore.sh --identity coffee-pos-backup.txt coffee-pos-staging-<giờ>.dump.age
+deploy/bin/restore.sh --identity ~/coffee-pos-khoa/coffee-pos-backup.txt ~/coffee-pos-khoa/coffee-pos-staging-<giờ>.dump.age
 docker exec coffee-pos-drill-postgres-1 psql -U coffee -c 'SELECT (SELECT count(*) FROM users) AS nhan_vien, (SELECT count(*) FROM products) AS mon'
 ```
 
-So số nhân viên và món với hệ thống thật, ghi lại ngày thử và thời gian khôi phục. Xong thì xóa container, volume, mạng và thư mục tạm:
+So số nhân viên và món với hệ thống thật, ghi lại ngày thử và thời gian khôi phục. Xong thì xóa container, volume, mạng, thư mục tạm và bản sao lưu đã tải:
 
 ```sh
+cd ~/coffee-pos
 SERVER_IMAGE=none docker compose -p coffee-pos-drill --env-file "$HOME/coffee-pos-drill/drill/env" -f deploy/compose.yaml down -v
 rm -r "$HOME/coffee-pos-drill"
+rm ~/coffee-pos-khoa/*.dump.age
 unset COFFEE_ENV COFFEE_ROOT
 ```

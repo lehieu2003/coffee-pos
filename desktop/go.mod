@@ -7,8 +7,8 @@ tool github.com/egoist/mygo/cmd/mygo
 require (
 	github.com/egoist/mygo v1.0.0-beta.16
 	github.com/lehieu2003/coffee-pos/api v0.0.0
-	golang.org/x/mod v0.41.0
-	golang.org/x/text v0.43.0
+	golang.org/x/mod v0.44.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -22,9 +22,9 @@ require (
 	github.com/oapi-codegen/runtime v1.10.1 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
 	go.digitalxero.dev/rpm v0.3.4 // indirect
-	golang.org/x/crypto v0.57.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/image v0.46.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
 )
 
 replace github.com/lehieu2003/coffee-pos/api => ../api

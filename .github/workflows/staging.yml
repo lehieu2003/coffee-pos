@@ -1,0 +1,147 @@
+name: Staging
+
+# Chạy sau khi CI của một commit trên main kết thúc. Workflow này có quyền ghi và bí mật, nên chỉ dùng code đã
+# merge: file workflow luôn lấy từ main, và job đầu tiên loại mọi lượt CI không phải push vào main của repo này.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] điều kiện ở job build loại PR và fork
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  IMAGE: ghcr.io/lehieu2003/coffee-pos-server
+  # Commit đã qua CI. github.sha là commit mới nhất của main lúc này, có thể khác.
+  COMMIT: ${{ github.event.workflow_run.head_sha }}
+
+jobs:
+  build:
+    # branches ở trên chỉ so tên nhánh, và nhánh của fork cũng có thể tên là main.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write # đẩy image lên GHCR
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      # Cần cho image nhiều kiến trúc kèm SBOM. Dockerfile biên dịch chéo nên không cần QEMU.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: server/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          build-args: VERSION=${{ env.COMMIT }}
+          labels: org.opencontainers.image.revision=${{ env.COMMIT }}
+          tags: ${{ env.IMAGE }}:${{ env.COMMIT }}
+          sbom: true
+          provenance: mode=max
+          push: true
+
+  # Job riêng, để công cụ quét không có quyền ghi image.
+  scan:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # package có thể chưa công khai
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          persist-credentials: false
+      - run: .github/scripts/scan-image.sh "$IMAGE@$DIGEST"
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ github.token }}
+      - name: Tóm tắt
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          ENABLED: ${{ vars.STAGING_ENABLED }}
+        run: |
+          {
+            echo "Image đã quét, của commit \`$COMMIT\`:"
+            echo
+            echo '```'
+            echo "$IMAGE@$DIGEST"
+            echo '```'
+          } >>"$GITHUB_STEP_SUMMARY"
+          if [ "$ENABLED" != true ]; then
+            echo "::notice title=Không triển khai::STAGING_ENABLED chưa là true. Image đã build, quét và đẩy."
+            echo "**Không triển khai**, vì biến \`STAGING_ENABLED\` của repo chưa là \`true\`. Cách bật: \`docs/runbooks/staging-setup.md\`." >>"$GITHUB_STEP_SUMMARY"
+          fi
+
+  deploy:
+    needs: [build, scan]
+    if: vars.STAGING_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    # Dài hơn mọi thời hạn hay gặp trong deploy.sh, để không ngắt nó giữa chừng.
+    timeout-minutes: 60
+    # Mỗi lúc một lượt, không hủy lượt đang chạy. Thiếu "queue: max" thì lượt của commit cũ đến sau sẽ hủy lượt
+    # của commit mới đang chờ, rồi tự nhường, và không bản nào được triển khai.
+    concurrency:
+      group: staging-deploy
+      cancel-in-progress: false
+      queue: max
+    environment: staging
+    permissions:
+      contents: read
+      actions: read # hỏi commit nào đã qua CI
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: order
+        name: Kiểm tra đã có commit mới hơn chưa
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/superseded.sh "$COMMIT" | tee -a "$GITHUB_OUTPUT"
+      - name: Kiểm tra VPS tải được image
+        if: steps.order.outputs.superseded == 'false'
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        # Job này không đăng nhập GHCR, giống như VPS.
+        run: |
+          docker buildx imagetools inspect "$IMAGE@$DIGEST" >/dev/null || {
+            echo "::error title=Không tải được image khi không đăng nhập::Package coffee-pos-server phải để công khai, xem docs/runbooks/staging-setup.md. Nếu đã công khai thì GHCR đang lỗi, chạy lại job này."
+            exit 1
+          }
+      - name: Triển khai
+        if: steps.order.outputs.superseded == 'false'
+        env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+          SSH_HOST: ${{ secrets.STAGING_HOST }}
+          SSH_USER: ${{ vars.STAGING_USER }}
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+        run: IMAGE="$IMAGE@$DIGEST" .github/scripts/deploy-over-ssh.sh
+      - name: Smoke test
+        if: steps.order.outputs.superseded == 'false'
+        env:
+          URL: ${{ secrets.STAGING_URL }}
+        run: .github/scripts/smoke-test.sh
