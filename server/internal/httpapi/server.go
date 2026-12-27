@@ -16,6 +16,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/receipt"
 )
 
 // handlers ghép các nhóm operation. Mỗi nhóm nằm ở một file riêng và tự tạo service từ pool.
@@ -51,9 +52,13 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hash
 		authHandlers:  authHandlers{service},
 		staffHandlers: newStaffHandlers(pool, hasher),
 		menuHandlers:  newMenuHandlers(pool),
+		// Giá trị này sẽ lấy từ TRANSFER_MODE khi server nhận được chuyển khoản.
+		settingsHandlers: newSettingsHandlers(pool, TransferModeOff),
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
 	HandlerWithOptions(api, StdHTTPServerOptions{BaseRouter: routes, ErrorHandlerFunc: fail.requestError})
 
+	// Trang HTML cho khách, không cần đăng nhập và không nằm trong hợp đồng API. GET của ServeMux gồm cả HEAD.
+	routes.mux.Handle("GET "+receiptPrefix+"{token}", receipt.Handler(pool, logger, clientIP))
 	routes.mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, "ok\n") })
 	routes.mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
 		ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)

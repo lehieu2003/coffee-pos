@@ -22,7 +22,7 @@ import (
 )
 
 // nameFields là tên hiện cho người dùng, được chuẩn hóa bằng cleanName.
-var nameFields = map[string]bool{"name": true, "display_name": true}
+var nameFields = map[string]bool{"name": true, "display_name": true, "shop_name": true}
 
 // invisible là các ký tự rỗng thường dính theo khi chép chữ. Bỏ chúng để hai tên trông giống nhau là trùng nhau.
 // Không bỏ U+200D và U+FE0F vì emoji ghép cần chúng.
@@ -85,7 +85,11 @@ func validateBody(r *http.Request, schema *openapi3.Schema) error {
 	if err != nil {
 		var schemaErr *openapi3.SchemaError
 		if errors.As(err, &schemaErr) {
-			return invalidRequest(schemaMessage(schemaErr.SchemaField), fieldName(schemaErr.JSONPointer()))
+			field, message := fieldName(schemaErr.JSONPointer()), schemaMessage(schemaErr.SchemaField)
+			if field == "public_url" && schemaErr.SchemaField == "pattern" {
+				message = "Phải có dạng https://hoadon.example.com, không có dấu / ở cuối và không có đường dẫn"
+			}
+			return invalidRequest(message, field)
 		}
 		return invalidRequest("Yêu cầu không hợp lệ", "")
 	}

@@ -21,6 +21,7 @@ const (
 	maxBodySize    = 1 << 20
 	requestTimeout = 15 * time.Second
 	maxLoggedPath  = 200
+	receiptPrefix  = "/r/"
 )
 
 type clientIPKey struct{}
@@ -112,11 +113,22 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 			}
 			ctx := r.Context()
 			logger.Log(ctx, level, "yêu cầu",
-				"request_id", audit.RequestIDFrom(ctx), "method", r.Method, "path", shorten(r.URL.Path),
+				"request_id", audit.RequestIDFrom(ctx), "method", r.Method, "path", loggedPath(r.URL.Path),
 				"status", rec.status, "duration_ms", time.Since(start).Milliseconds(), "ip", clientIP(ctx).String())
 		}()
 		next.ServeHTTP(rec, r)
 	})
+}
+
+// loggedPath bỏ mã hóa đơn, vì ai có mã đều xem được hóa đơn. Bỏ mọi thứ sau /r/ ở bất kỳ đâu, để đường dẫn viết khác đi,
+// như //r/ hay /R/, cũng không làm lộ mã.
+func loggedPath(path string) string {
+	for i := range path {
+		if rest := path[i:]; len(rest) > len(receiptPrefix) && strings.EqualFold(rest[:len(receiptPrefix)], receiptPrefix) {
+			return shorten(path[:i]) + receiptPrefix + "…"
+		}
+	}
+	return shorten(path)
 }
 
 // shorten cắt đường dẫn quá dài, không cắt giữa một ký tự.
