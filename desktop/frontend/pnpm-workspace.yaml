@@ -1,0 +1,10 @@
+packages: ["."]
+saveExact: true
+# Gói mới phát hành phải chờ một tuần, để kịp phát hiện bản bị cài mã độc.
+minimumReleaseAge: 10080
+# Không gói nào được chạy script lúc cài. Cần thì thêm đúng tên gói kèm lý do; gói chưa có tên ở đây làm lệnh cài lỗi.
+strictDepBuilds: true
+allowBuilds: {}
+minimumReleaseAgeExclude:
+  # Phải cùng bản với MyGo đã khóa trong desktop/go.mod.
+  - mygo-runtime

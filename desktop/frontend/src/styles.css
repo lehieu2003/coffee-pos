@@ -1,0 +1,236 @@
+@import "@fontsource/be-vietnam-pro/400.css";
+@import "@fontsource/be-vietnam-pro/500.css";
+@import "@fontsource/be-vietnam-pro/600.css";
+@import "@fontsource/be-vietnam-pro/700.css";
+@import "tailwindcss";
+
+/*
+ * Hệ thiết kế ở design-system/coffee-pos/MASTER.md. Giá trị mặc định của Tailwind bị bỏ, nên chỉ dùng được bậc có ở đây.
+ * Số trong tên lớp là pixel: p-12 là 12px, min-h-44 là 44px. Tương phản của màu được đo ở design.test.ts.
+ */
+@theme static {
+  --color-*: initial;
+  --color-page: #ffffff;
+  --color-surface: #f4f4f5;
+  --color-surface-hover: #e9e9ec;
+  --color-surface-pressed: #dddde1;
+  --color-line: #d9d9de;
+  --color-field: #71717a;
+  --color-ink: #18181b;
+  --color-muted: #52525b;
+  --color-accent: #8a4b2a;
+  --color-accent-hover: #794225;
+  --color-accent-pressed: #683820;
+  --color-accent-tint: #f0e4dc;
+  --color-on-accent: #ffffff;
+  --color-success: #166534;
+  --color-success-tint: #dcfce7;
+  --color-warning: #92400e;
+  --color-warning-tint: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-hover: #991b1b;
+  --color-danger-pressed: #7f1d1d;
+  --color-danger-tint: #fee2e2;
+  --color-on-danger: #ffffff;
+  --color-inverse: #18181b;
+  --color-on-inverse: #ffffff;
+  --color-scrim: rgb(0 0 0 / 0.5);
+
+  --font-sans: "Be Vietnam Pro", system-ui, sans-serif;
+  --text-*: initial;
+  --text-small: 14px;
+  --text-small--line-height: 20px;
+  --text-body: 16px;
+  --text-body--line-height: 24px;
+  --text-heading: 18px;
+  --text-heading--line-height: 26px;
+  --text-title: 24px;
+  --text-title--line-height: 32px;
+  --text-total: 28px;
+  --text-total--line-height: 36px;
+
+  --spacing: initial;
+  --spacing-0: 0px;
+  --spacing-4: 4px;
+  --spacing-8: 8px;
+  --spacing-12: 12px;
+  --spacing-16: 16px;
+  --spacing-20: 20px;
+  --spacing-24: 24px;
+  --spacing-32: 32px;
+  --spacing-44: 44px;
+  --spacing-48: 48px;
+  --spacing-56: 56px;
+  --spacing-64: 64px;
+  --spacing-sidebar: 220px;
+  --spacing-detail: 400px;
+  --spacing-card: 400px;
+  --spacing-dialog: 440px;
+  --spacing-message: 480px;
+
+  --radius-*: initial;
+  --radius-control: 6px;
+  --radius-card: 12px;
+  --radius-round: 999px;
+
+  --shadow-*: initial;
+  --shadow-float: 0 6px 20px rgb(0 0 0 / 0.2);
+
+  --default-transition-duration: 120ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-page: #18181b;
+    --color-surface: #27272a;
+    --color-surface-hover: #323236;
+    --color-surface-pressed: #3c3c41;
+    --color-line: #3f3f46;
+    --color-field: #8e8e98;
+    --color-ink: #f4f4f5;
+    --color-muted: #b8b8c0;
+    --color-accent: #e0a877;
+    --color-accent-hover: #e6b992;
+    --color-accent-pressed: #be8f65;
+    --color-accent-tint: #453a33;
+    --color-on-accent: #1c1917;
+    --color-success: #86efac;
+    --color-success-tint: #14361f;
+    --color-warning: #fcd34d;
+    --color-warning-tint: #45300a;
+    --color-danger: #fca5a5;
+    --color-danger-hover: #fdbaba;
+    --color-danger-pressed: #f08c8c;
+    --color-danger-tint: #4c1d1d;
+    --color-on-danger: #1c1917;
+    --color-inverse: #f4f4f5;
+    --color-on-inverse: #18181b;
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --color-line: #52525b;
+    --color-field: #18181b;
+    --color-muted: #18181b;
+  }
+}
+
+@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
+  :root {
+    --color-line: #b8b8c0;
+    --color-field: #f4f4f5;
+    --color-muted: #f4f4f5;
+  }
+}
+
+@layer base {
+  :root {
+    color-scheme: light dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    overflow: hidden;
+    background: var(--color-page);
+    color: var(--color-ink);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    /* App như phần mềm trên máy: không bôi đen nhãn và nút. Nội dung cần chép thì thêm lớp select-text. */
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  input,
+  textarea {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  button,
+  [role="option"] {
+    touch-action: manipulation;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 1ms !important;
+      animation-iteration-count: 1 !important;
+      /* Không đặt 1ms: khi đó cả phần tử không có hiệu ứng cũng chuyển màu, lớp con trễ theo lớp cha. */
+      transition: none !important;
+    }
+  }
+}
+
+/* Cột số và tiền. Be Vietnam Pro không có chữ số cùng độ rộng, nên dùng chữ số của hệ điều hành. */
+@utility digits {
+  font-family: system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+@utility z-dialog {
+  z-index: 10;
+}
+@utility z-relogin {
+  z-index: 20;
+}
+@utility z-toast {
+  z-index: 30;
+}
+
+/* Lớp nổi hiện dần, đủ ngắn để không phải chờ. */
+@utility appear {
+  animation: appear 120ms ease-out;
+}
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Vòng quay báo đang tải. */
+@utility spinner {
+  width: 24px;
+  height: 24px;
+  border: 3px solid var(--color-line);
+  border-top-color: var(--color-accent);
+  border-radius: 999px;
+  animation: spin 800ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Chỗ hiện lời báo. Khung chi tiết đang mở thì lời báo sang tiêu đề của khung, bên trái nút "Đóng". */
+@layer components {
+  .toasts {
+    top: 16px;
+    left: 50%;
+    max-width: 480px;
+    transform: translateX(-50%);
+  }
+
+  body:has([data-detail]) .toasts {
+    top: 12px;
+    right: 72px;
+    left: auto;
+    align-items: flex-end;
+    max-width: 304px;
+    transform: none;
+  }
+}
