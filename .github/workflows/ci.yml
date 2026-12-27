@@ -35,8 +35,6 @@ jobs:
           persist-credentials: false
       # Chạy ở đây vì job này không bao giờ bị bộ lọc bỏ qua.
       - run: make test-scripts
-      - run: .github/scripts/staging_test.sh
-      - run: .github/scripts/security_test.sh
       - id: filter
         env:
           # PR được checkout ở commit merge, nên cha thứ nhất là nhánh đích.
@@ -184,7 +182,9 @@ jobs:
     steps:
       - env:
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          # Hai job này luôn phải chạy, nên bị bỏ qua cũng là lỗi.
+          REQUIRED: ${{ needs.changes.result == 'success' && needs.security.result == 'success' }}
           RESULTS: ${{ toJSON(needs.*.result) }}
         run: |
           echo "$RESULTS"
-          [ "$FAILED" = false ]
+          [ "$FAILED" = false ] && [ "$REQUIRED" = true ]

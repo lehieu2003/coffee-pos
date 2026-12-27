@@ -88,6 +88,8 @@ while [ $# -gt 0 ]; do
 done
 echo "::error::từ máy chủ"
 echo "Lỗi: chi tiết của deploy.sh" >&2
+# Đứng giữa chừng cho đến khi test cho đi tiếp, tối đa 10 giây.
+for ((i = 0; i < 100; i++)); do [ -e "${FAKE_SSH_HOLD:-/nonexistent}" ] || break; sleep 0.1; done
 exit "${FAKE_SSH_CODE:-0}"
 FAKE
 chmod +x "$fake/ssh"
@@ -107,6 +109,14 @@ check "không dùng cấu hình ssh khác" grep -qx '/dev/null' "$tmp/args"
 check "file khóa chỉ chủ sở hữu đọc được" grep -q '^-rw-------' "$tmp/key-mode"
 check "đầu ra của máy chủ không thành lệnh của runner" [ "$(grep -c '^ *::error::từ' "$tmp/out")" = 0 ]
 expect "in thông báo của deploy.sh" 0 "| Lỗi: chi tiết của deploy.sh" ssh_deploy
+# Job bị ngắt giữa chừng thì log phải có mọi dòng đã nhận.
+: >"$tmp/hold"
+ssh_deploy FAKE_SSH_HOLD="$tmp/hold" >"$tmp/live" 2>&1 &
+for ((i = 0; i < 50; i++)); do grep -q 'chi tiết của deploy.sh' "$tmp/live" && break; sleep 0.1; done
+check "hiện từng dòng ngay khi deploy.sh còn chạy" grep -qx '| Lỗi: chi tiết của deploy.sh' "$tmp/live"
+check "lúc đó lượt triển khai chưa xong" lacks "Đã triển khai" "$tmp/live"
+rm "$tmp/hold"
+wait
 expect "mã 1: bản trước vẫn phục vụ" 1 "bản trước (nếu có) vẫn phục vụ" ssh_deploy FAKE_SSH_CODE=1
 expect "mã 2: chưa đổi gì" 1 "Chưa đổi server và database" ssh_deploy FAKE_SSH_CODE=2
 expect "mã 3: xử lý ngay" 1 "Không bản nào sẵn sàng" ssh_deploy FAKE_SSH_CODE=3

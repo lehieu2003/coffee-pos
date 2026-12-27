@@ -33,14 +33,19 @@ ssh-keygen -F "$SSH_HOST" -f "$work/known_hosts" >/dev/null 2>&1 ||
   fail "Chưa cấu hình xong" "STAGING_KNOWN_HOSTS không có khóa của máy ghi trong STAGING_HOST. $setup"
 
 # -E đưa lỗi của chính ssh vào file; đầu ra của deploy.sh vẫn hiện. Tiền tố "| " để đầu ra từ máy chủ không
-# bao giờ được runner hiểu là lệnh như ::error::.
+# bao giờ được runner hiểu là lệnh như ::error::. Không dùng sed, vì nó giữ đầu ra đến khi xong, nên job bị
+# ngắt là mất log.
+prefix_lines() {
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do printf '| %s\n' "$line"; done
+}
 code=0
 ssh -F /dev/null -E "$work/ssh.log" -T -i "$work/key" \
   -o IdentitiesOnly=yes -o BatchMode=yes -o LogLevel=ERROR \
   -o StrictHostKeyChecking=yes -o UpdateHostKeys=no \
   -o "UserKnownHostsFile=$work/known_hosts" -o GlobalKnownHostsFile=/dev/null \
   -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=8 \
-  "$SSH_USER@$SSH_HOST" "$IMAGE" </dev/null 2>&1 | sed 's/^/| /' || code=${PIPESTATUS[0]}
+  "$SSH_USER@$SSH_HOST" "$IMAGE" </dev/null 2>&1 | prefix_lines || code=${PIPESTATUS[0]}
 
 case $code in
   0) notice "Đã triển khai" "Bản mới đã sẵn sàng trên máy chủ." ;;

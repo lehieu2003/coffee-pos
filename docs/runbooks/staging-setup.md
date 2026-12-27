@@ -27,6 +27,17 @@ Gõ `exit` để lùi lại một bước. Không chắc đang ở đâu thì g�
 
 Trên máy của bạn cần có `git`, `age` (từ <https://github.com/FiloSottile/age>; macOS: `brew install age`), Docker để thử khôi phục, và `gh` (từ <https://cli.github.com>) đã chạy `gh auth login` bằng tài khoản quản trị repo.
 
+Tạo hai thư mục tách biệt:
+
+```sh
+# Máy của bạn
+git clone https://github.com/lehieu2003/coffee-pos.git ~/coffee-pos
+mkdir -p ~/coffee-pos-khoa && chmod 700 ~/coffee-pos-khoa
+```
+
+- `~/coffee-pos` là code, **công khai**. Không để khóa, mật khẩu hay bản sao lưu vào đây.
+- `~/coffee-pos-khoa` chứa khóa và bản sao lưu, chỉ bạn đọc được. Không đặt nó trong thư mục code, và không chạy `git` trong đó.
+
 ## 1. Thuê VPS
 
 Chọn máy có:
@@ -160,14 +171,14 @@ Bản sao lưu được mã hóa trước khi rời VPS. Muốn đọc lại ph�
 
 ```sh
 # Máy của bạn
-age-keygen -pq=false -o coffee-pos-backup.txt    # age 1.4 trở lên
-age-keygen -o coffee-pos-backup.txt              # age cũ hơn, khi lệnh trên báo lỗi
+age-keygen -pq=false -o ~/coffee-pos-khoa/coffee-pos-backup.txt    # age 1.4 trở lên
+age-keygen -o ~/coffee-pos-khoa/coffee-pos-backup.txt              # age cũ hơn, khi lệnh trên báo lỗi
 ```
 
 Chạy cả hai dòng cũng được: một dòng sẽ báo lỗi, dòng kia tạo file. **Kết quả mong đợi:** một dòng `Public key: age1…`, dài khoảng 62 ký tự. Nếu nó bắt đầu bằng `age1pq1` thì xóa file và chạy lại lệnh thứ nhất.
 
 - Dòng `age1…` là khóa công khai, dùng ở bước 7.
-- File `coffee-pos-backup.txt` là khóa bí mật. Cất ở **hai nơi**: trình quản lý mật khẩu, và một USB để ở nhà. Mất cả hai thì không ai đọc được bản sao lưu nào nữa.
+- File `~/coffee-pos-khoa/coffee-pos-backup.txt` là khóa bí mật. Cất ở **hai nơi**: trình quản lý mật khẩu, và một USB để ở nhà. Mất cả hai thì không ai đọc được bản sao lưu nào nữa.
 
 ## 6. Nơi chứa bản sao lưu
 
@@ -218,7 +229,7 @@ VPS tải image từ GitHub mà không đăng nhập, nên package phải công 
 
 Trên trang GitHub: ảnh đại diện → **Your profile** → **Packages** → `coffee-pos-server` → **Package settings** → **Change visibility** → **Public**. Image chỉ chứa code của repo công khai này, không có bí mật. Việc này không đổi ngược lại được.
 
-Mở tab **Actions** của repo → **Staging** → lượt mới nhất có dấu xanh. Phần tóm tắt có một dòng dạng `ghcr.io/lehieu2003/coffee-pos-server@sha256:…`. Chép cả dòng, thay vào chỗ `<image>` dưới đây:
+Mở tab **Actions** của repo → **Staging** → lượt mới nhất có job `scan` xanh. Phần tóm tắt có một dòng dạng `ghcr.io/lehieu2003/coffee-pos-server@sha256:…`. Chép cả dòng, thay vào chỗ `<image>` dưới đây:
 
 ```sh
 # VPS, deploy
@@ -267,16 +278,16 @@ COFFEE_ENV=staging /opt/coffee-pos/bin/backup.sh
 
 **Kết quả mong đợi:** lần đầu có thêm các dòng tải image `rclone`; dòng cuối là `Đã sao lưu: …/coffee-pos-staging-<giờ>.dump.age`. Tên có đuôi `-empty` nghĩa là chưa tạo quản lý; quay lại bước 9.
 
-**Chưa khôi phục thử được thì coi như chưa có sao lưu.** Tải file đó về máy của bạn từ trang quản lý S3. Nếu bản sao lưu nằm trên VPS:
+**Chưa khôi phục thử được thì coi như chưa có sao lưu.** Tải file đó từ trang quản lý S3 về thư mục `~/coffee-pos-khoa` trên máy của bạn. Nếu bản sao lưu nằm trên VPS:
 
 ```sh
 # Máy của bạn
-scp -i ~/.ssh/coffee-admin 'root@203.0.113.10:/opt/coffee-pos/staging/backups/*.dump.age' .
+scp -i ~/.ssh/coffee-admin 'root@203.0.113.10:/opt/coffee-pos/staging/backups/*.dump.age' ~/coffee-pos-khoa/
 ```
 
-Khôi phục vào một hệ thống tạm trên máy của bạn, không đụng đến staging. Để file sao lưu và `coffee-pos-backup.txt` trong thư mục repo đã clone, rồi làm theo [Thử khôi phục định kỳ](restore.md#thử-khôi-phục-định-kỳ).
+Khôi phục vào một hệ thống tạm trên máy của bạn, không đụng đến staging. Làm theo [Thử khôi phục định kỳ](restore.md#thử-khôi-phục-định-kỳ).
 
-**Kết quả mong đợi:** dòng `Đã khôi phục`, và cột `nhan_vien` ít nhất là 1. Sau đó chuyển `coffee-pos-backup.txt` về nơi cất, không để lại trong thư mục repo.
+**Kết quả mong đợi:** dòng `Đã khôi phục`, và cột `nhan_vien` ít nhất là 1. Khi đã chắc file khóa có ở đủ hai nơi cất của bước 5, xóa bản trên máy: `rm ~/coffee-pos-khoa/coffee-pos-backup.txt`.
 
 ### Lịch hằng đêm
 
@@ -303,10 +314,10 @@ ssh-keygen -t ed25519 -N "" -f ~/.ssh/coffee-cd-staging -C coffee-cd-staging
 
 ```sh
 # Máy của bạn
-printf 'restrict,command="COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"" %s\n' "$(cat ~/.ssh/coffee-cd-staging.pub)" >coffee-authorized-keys
-cat coffee-authorized-keys
-ssh -i ~/.ssh/coffee-admin root@203.0.113.10 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && install -m 600 -o deploy -g deploy /dev/stdin /home/deploy/.ssh/authorized_keys' <coffee-authorized-keys
-rm coffee-authorized-keys
+printf 'restrict,command="COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh \\"$SSH_ORIGINAL_COMMAND\\"" %s\n' "$(cat ~/.ssh/coffee-cd-staging.pub)" >~/coffee-pos-khoa/coffee-authorized-keys
+cat ~/coffee-pos-khoa/coffee-authorized-keys
+ssh -i ~/.ssh/coffee-admin root@203.0.113.10 'install -d -m 700 -o deploy -g deploy /home/deploy/.ssh && install -m 600 -o deploy -g deploy /dev/stdin /home/deploy/.ssh/authorized_keys' <~/coffee-pos-khoa/coffee-authorized-keys
+rm ~/coffee-pos-khoa/coffee-authorized-keys
 ```
 
 Lệnh `cat` phải in **một dòng** dạng:
@@ -338,8 +349,8 @@ gh api -X POST repos/lehieu2003/coffee-pos/environments/staging/deployment-branc
 Lấy khóa của máy chủ, để GitHub nhận ra đúng VPS của bạn:
 
 ```sh
-ssh-keyscan -t ed25519 203.0.113.10 >coffee-known-hosts
-ssh-keygen -lf coffee-known-hosts
+ssh-keyscan -t ed25519 203.0.113.10 >~/coffee-pos-khoa/coffee-known-hosts
+ssh-keygen -lf ~/coffee-pos-khoa/coffee-known-hosts
 ssh -i ~/.ssh/coffee-admin root@203.0.113.10 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
 ```
 
@@ -349,7 +360,7 @@ Nhập bí mật và biến. `STAGING_HOST` phải viết giống hệt địa c
 
 ```sh
 gh secret set STAGING_SSH_KEY --env staging --repo lehieu2003/coffee-pos <~/.ssh/coffee-cd-staging
-gh secret set STAGING_KNOWN_HOSTS --env staging --repo lehieu2003/coffee-pos <coffee-known-hosts
+gh secret set STAGING_KNOWN_HOSTS --env staging --repo lehieu2003/coffee-pos <~/coffee-pos-khoa/coffee-known-hosts
 gh secret set STAGING_HOST --env staging --repo lehieu2003/coffee-pos --body 203.0.113.10
 gh secret set STAGING_URL --env staging --repo lehieu2003/coffee-pos --body https://pos.example.com
 gh variable set STAGING_USER --env staging --repo lehieu2003/coffee-pos --body deploy
@@ -361,16 +372,20 @@ gh secret list --env staging --repo lehieu2003/coffee-pos
 Đã nhập xong thì xóa khóa trên máy. Khi cần lại, tạo khóa mới theo bước 11:
 
 ```sh
-rm ~/.ssh/coffee-cd-staging ~/.ssh/coffee-cd-staging.pub coffee-known-hosts
+rm ~/.ssh/coffee-cd-staging ~/.ssh/coffee-cd-staging.pub ~/coffee-pos-khoa/coffee-known-hosts
 ```
 
-### Khóa nhánh `main`
+### Kiểm tra nhánh `main` đang được khóa
 
-Mọi thứ vào `main` sẽ tự lên staging, nên phải chặn đẩy thẳng và chặn merge khi CI đỏ:
+Mọi thứ vào `main` sẽ tự lên staging. Repo đã có ruleset tên `main` chặn đẩy thẳng và chặn merge khi CI đỏ. Lệnh này chỉ đọc, để chắc nó còn bật:
 
 ```sh
-gh api -X PUT repos/lehieu2003/coffee-pos/branches/main/protection --input - <<<'{"required_status_checks":{"strict":true,"contexts":["ci-ok"]},"enforce_admins":true,"required_pull_request_reviews":null,"restrictions":null}'
+gh api repos/lehieu2003/coffee-pos/rules/branches/main --jq '.[] | .type, .parameters.required_status_checks[]?.context'
 ```
+
+**Kết quả mong đợi:** có đủ `deletion`, `non_fast_forward`, `pull_request`, `required_status_checks` và `ci-ok`. Thiếu dòng nào thì xem **Settings** → **Rules** → **Rulesets** trước khi bật staging.
+
+GitHub bắt buộc có PR nhưng **không bắt buộc có người duyệt**: ai có quyền ghi cũng tự merge được PR của mình khi `ci-ok` xanh. Vì vậy phải tự nhớ đọc PR trước khi merge, và chỉ cho người tin cậy quyền ghi.
 
 Cho Dependabot báo và sửa thư viện có lỗ hổng, và đặt quyền mặc định của workflow là chỉ đọc:
 
@@ -387,9 +402,12 @@ gh api -X PUT repos/lehieu2003/coffee-pos/actions/permissions/workflow -f defaul
 ```sh
 # Máy của bạn
 gh variable set STAGING_ENABLED --repo lehieu2003/coffee-pos --body true
-gh run list --repo lehieu2003/coffee-pos --workflow staging.yml --limit 1
-gh run rerun <ID in ở dòng trên> --repo lehieu2003/coffee-pos
+gh run list --repo lehieu2003/coffee-pos --workflow staging.yml --status success --limit 5
+gh run view <ID> --repo lehieu2003/coffee-pos
+gh run rerun <ID> --repo lehieu2003/coffee-pos
 ```
+
+`<ID>` là dãy số ở dòng **trên cùng** mà lệnh thứ hai in ra. Lệnh thứ ba phải có dòng `✓ scan`; không có thì thử ID ở dòng kế tiếp. Không in dòng nào thì chưa có lượt nào dùng được, hãy merge một PR vào `main`.
 
 GitHub chỉ cho chạy lại lượt trong 30 ngày gần nhất. Quá hạn, hoặc job `deploy` vẫn bị bỏ qua, thì merge một PR bất kỳ vào `main`.
 
@@ -426,17 +444,40 @@ Lần merge sau sẽ lại đưa bản mới lên, nên hãy hoàn tác thay đ�
 
 ## Việc về sau
 
-- **Khi `deploy/` trong repo thay đổi**, GitHub không tự cập nhật các file đó trên VPS. Chép lại rồi triển khai lại bản đang chạy:
+- **Khi `deploy/` trong repo thay đổi**, GitHub không tự cập nhật các file đó trên VPS. Hay gặp nhất là sau khi merge PR của Dependabot thuộc nhóm `compose`. Chép nguyên khối này:
 
   ```sh
   # VPS, deploy
   git -C ~/coffee-pos pull
-  cp -R ~/coffee-pos/deploy/compose.yaml ~/coffee-pos/deploy/Caddyfile ~/coffee-pos/deploy/bin /opt/coffee-pos/
-  chmod 644 /opt/coffee-pos/Caddyfile /opt/coffee-pos/compose.yaml
+  flock -w 900 /opt/coffee-pos/staging/lock bash -c '
+    set -e
+    cd /opt/coffee-pos
+    rm -rf moi
+    mkdir moi
+    cp -R ~/coffee-pos/deploy/compose.yaml ~/coffee-pos/deploy/Caddyfile ~/coffee-pos/deploy/bin moi/
+    chmod 644 moi/Caddyfile moi/compose.yaml
+    mv -f moi/bin/* bin/
+    mv -f moi/compose.yaml moi/Caddyfile .
+    rm -r moi
+    echo "Đã chép xong"
+  '
+  ```
+
+  **Kết quả mong đợi:** `Đã chép xong`. Lệnh `flock` chờ tối đa 15 phút cho lượt triển khai hay sao lưu đang chạy xong, và giữ các lượt khác đứng chờ trong lúc chép, nên không cần tắt `STAGING_ENABLED`. Không thấy dòng đó thì chưa có gì được chép trọn vẹn: chạy lại, đừng làm tiếp. Thấy rồi thì áp dụng:
+
+  ```sh
+  # VPS, deploy
   COFFEE_ENV=staging /opt/coffee-pos/bin/deploy.sh "$(cat /opt/coffee-pos/staging/current)"
   docker restart coffee-pos-staging-caddy-1
   ```
 
 - **Đổi khóa SSH của GitHub** mỗi năm, hoặc ngay khi nghi bị lộ: làm lại bước 11 và lệnh `STAGING_SSH_KEY` ở bước 12. Khóa cũ mất hiệu lực ngay khi `authorized_keys` được thay.
 - **Mỗi quý** thử khôi phục một bản sao lưu.
+- **Mỗi quý** nhờ người viết code rà các bản ghim mà Dependabot **không** theo dõi: Trivy, gitleaks, govulncheck, rclone, registry của test, và các công cụ trong `Makefile`. Lệnh liệt kê, chạy trong `~/coffee-pos` trên máy của bạn:
+
+  ```sh
+  grep -rnE '@sha256:[0-9a-f]{64}|@v[0-9]' .github/scripts deploy/bin deploy/test/deploy_test.sh Makefile
+  ```
+
+  Đổi bản nào thì đổi cả số phiên bản lẫn `sha256`, qua một PR như mọi thay đổi khác. Rclone nằm trong `deploy/`, nên merge xong phải chép lên VPS như trên.
 - **Mỗi tháng** đăng nhập root, chạy `apt-get update`, `apt-get upgrade -y` và `reboot`. Các container tự chạy lại sau khi máy khởi động.
