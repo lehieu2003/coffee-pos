@@ -12,6 +12,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"path"
@@ -23,29 +24,85 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
 
+// Defines values for CashMovementKind.
+const (
+	CashMovementKindIn  CashMovementKind = "in"
+	CashMovementKindOut CashMovementKind = "out"
+)
+
+// Valid indicates whether the value is a known member of the CashMovementKind enum.
+func (e CashMovementKind) Valid() bool {
+	switch e {
+	case CashMovementKindIn:
+		return true
+	case CashMovementKindOut:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ChangeTopic.
+const (
+	ChangeTopicMenu     ChangeTopic = "menu"
+	ChangeTopicOrders   ChangeTopic = "orders"
+	ChangeTopicSettings ChangeTopic = "settings"
+	ChangeTopicShifts   ChangeTopic = "shifts"
+)
+
+// Valid indicates whether the value is a known member of the ChangeTopic enum.
+func (e ChangeTopic) Valid() bool {
+	switch e {
+	case ChangeTopicMenu:
+		return true
+	case ChangeTopicOrders:
+		return true
+	case ChangeTopicSettings:
+		return true
+	case ChangeTopicShifts:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ErrorCode.
 const (
-	ErrorCodeDuplicateName      ErrorCode = "duplicate_name"
-	ErrorCodeForbidden          ErrorCode = "forbidden"
-	ErrorCodeInternal           ErrorCode = "internal"
-	ErrorCodeInvalidCredentials ErrorCode = "invalid_credentials"
-	ErrorCodeInvalidRequest     ErrorCode = "invalid_request"
-	ErrorCodeLastManager        ErrorCode = "last_manager"
-	ErrorCodeNotFound           ErrorCode = "not_found"
-	ErrorCodeNotImplemented     ErrorCode = "not_implemented"
-	ErrorCodePayloadTooLarge    ErrorCode = "payload_too_large"
-	ErrorCodeTooManyAttempts    ErrorCode = "too_many_attempts"
-	ErrorCodeUnauthenticated    ErrorCode = "unauthenticated"
-	ErrorCodeUnavailable        ErrorCode = "unavailable"
-	ErrorCodeVersionConflict    ErrorCode = "version_conflict"
+	ErrorCodeAlreadyPaid           ErrorCode = "already_paid"
+	ErrorCodeDuplicateName         ErrorCode = "duplicate_name"
+	ErrorCodeForbidden             ErrorCode = "forbidden"
+	ErrorCodeIdempotencyConflict   ErrorCode = "idempotency_conflict"
+	ErrorCodeInternal              ErrorCode = "internal"
+	ErrorCodeInvalidCredentials    ErrorCode = "invalid_credentials"
+	ErrorCodeInvalidRequest        ErrorCode = "invalid_request"
+	ErrorCodeInvalidState          ErrorCode = "invalid_state"
+	ErrorCodeItemUnavailable       ErrorCode = "item_unavailable"
+	ErrorCodeLastManager           ErrorCode = "last_manager"
+	ErrorCodeNotFound              ErrorCode = "not_found"
+	ErrorCodeNotImplemented        ErrorCode = "not_implemented"
+	ErrorCodeNoteRequired          ErrorCode = "note_required"
+	ErrorCodePayloadTooLarge       ErrorCode = "payload_too_large"
+	ErrorCodeShiftAlreadyOpen      ErrorCode = "shift_already_open"
+	ErrorCodeShiftHasPendingOrders ErrorCode = "shift_has_pending_orders"
+	ErrorCodeShiftRequired         ErrorCode = "shift_required"
+	ErrorCodeTooManyAttempts       ErrorCode = "too_many_attempts"
+	ErrorCodeTotalChanged          ErrorCode = "total_changed"
+	ErrorCodeTransferDisabled      ErrorCode = "transfer_disabled"
+	ErrorCodeUnauthenticated       ErrorCode = "unauthenticated"
+	ErrorCodeUnavailable           ErrorCode = "unavailable"
+	ErrorCodeVersionConflict       ErrorCode = "version_conflict"
 )
 
 // Valid indicates whether the value is a known member of the ErrorCode enum.
 func (e ErrorCode) Valid() bool {
 	switch e {
+	case ErrorCodeAlreadyPaid:
+		return true
 	case ErrorCodeDuplicateName:
 		return true
 	case ErrorCodeForbidden:
+		return true
+	case ErrorCodeIdempotencyConflict:
 		return true
 	case ErrorCodeInternal:
 		return true
@@ -53,15 +110,31 @@ func (e ErrorCode) Valid() bool {
 		return true
 	case ErrorCodeInvalidRequest:
 		return true
+	case ErrorCodeInvalidState:
+		return true
+	case ErrorCodeItemUnavailable:
+		return true
 	case ErrorCodeLastManager:
 		return true
 	case ErrorCodeNotFound:
 		return true
 	case ErrorCodeNotImplemented:
 		return true
+	case ErrorCodeNoteRequired:
+		return true
 	case ErrorCodePayloadTooLarge:
 		return true
+	case ErrorCodeShiftAlreadyOpen:
+		return true
+	case ErrorCodeShiftHasPendingOrders:
+		return true
+	case ErrorCodeShiftRequired:
+		return true
 	case ErrorCodeTooManyAttempts:
+		return true
+	case ErrorCodeTotalChanged:
+		return true
+	case ErrorCodeTransferDisabled:
 		return true
 	case ErrorCodeUnauthenticated:
 		return true
@@ -74,11 +147,73 @@ func (e ErrorCode) Valid() bool {
 	}
 }
 
+// Defines values for OrderStatus.
+const (
+	OrderStatusCANCELLED      OrderStatus = "CANCELLED"
+	OrderStatusPAID           OrderStatus = "PAID"
+	OrderStatusPENDINGPAYMENT OrderStatus = "PENDING_PAYMENT"
+)
+
+// Valid indicates whether the value is a known member of the OrderStatus enum.
+func (e OrderStatus) Valid() bool {
+	switch e {
+	case OrderStatusCANCELLED:
+		return true
+	case OrderStatusPAID:
+		return true
+	case OrderStatusPENDINGPAYMENT:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentMethod.
+const (
+	PaymentMethodCash     PaymentMethod = "cash"
+	PaymentMethodTransfer PaymentMethod = "transfer"
+)
+
+// Valid indicates whether the value is a known member of the PaymentMethod enum.
+func (e PaymentMethod) Valid() bool {
+	switch e {
+	case PaymentMethodCash:
+		return true
+	case PaymentMethodTransfer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PaymentStatus.
+const (
+	PaymentStatusPAID   PaymentStatus = "PAID"
+	PaymentStatusUNPAID PaymentStatus = "UNPAID"
+)
+
+// Valid indicates whether the value is a known member of the PaymentStatus enum.
+func (e PaymentStatus) Valid() bool {
+	switch e {
+	case PaymentStatusPAID:
+		return true
+	case PaymentStatusUNPAID:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for Permission.
 const (
 	PermissionMenuAvailability Permission = "menu.availability"
 	PermissionMenuManage       Permission = "menu.manage"
 	PermissionMenuRead         Permission = "menu.read"
+	PermissionOrdersRead       Permission = "orders.read"
+	PermissionOrdersSell       Permission = "orders.sell"
+	PermissionSettingsManage   Permission = "settings.manage"
+	PermissionShiftsOperate    Permission = "shifts.operate"
+	PermissionShiftsRead       Permission = "shifts.read"
 	PermissionStaffManage      Permission = "staff.manage"
 )
 
@@ -90,6 +225,16 @@ func (e Permission) Valid() bool {
 	case PermissionMenuManage:
 		return true
 	case PermissionMenuRead:
+		return true
+	case PermissionOrdersRead:
+		return true
+	case PermissionOrdersSell:
+		return true
+	case PermissionSettingsManage:
+		return true
+	case PermissionShiftsOperate:
+		return true
+	case PermissionShiftsRead:
 		return true
 	case PermissionStaffManage:
 		return true
@@ -122,11 +267,101 @@ func (e Role) Valid() bool {
 	}
 }
 
+// Defines values for ShiftStatus.
+const (
+	ShiftStatusCLOSED   ShiftStatus = "CLOSED"
+	ShiftStatusCOUNTING ShiftStatus = "COUNTING"
+	ShiftStatusOPEN     ShiftStatus = "OPEN"
+)
+
+// Valid indicates whether the value is a known member of the ShiftStatus enum.
+func (e ShiftStatus) Valid() bool {
+	switch e {
+	case ShiftStatusCLOSED:
+		return true
+	case ShiftStatusCOUNTING:
+		return true
+	case ShiftStatusOPEN:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TransferMode.
+const (
+	TransferModeDemo TransferMode = "demo"
+	TransferModeOff  TransferMode = "off"
+)
+
+// Valid indicates whether the value is a known member of the TransferMode enum.
+func (e TransferMode) Valid() bool {
+	switch e {
+	case TransferModeDemo:
+		return true
+	case TransferModeOff:
+		return true
+	default:
+		return false
+	}
+}
+
 // Availability defines model for Availability.
 type Availability struct {
 	// SoldOut `true` là hết hàng.
 	SoldOut bool `json:"sold_out"`
 }
+
+// CashCount defines model for CashCount.
+type CashCount struct {
+	// CountedAt Lúc ghi lần đếm.
+	CountedAt time.Time `json:"counted_at"`
+
+	// CountedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CountedBy StaffRef `json:"counted_by"`
+
+	// CountedCash Tiền mặt đếm được.
+	CountedCash int64              `json:"counted_cash"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
+// CashCountInput defines model for CashCountInput.
+type CashCountInput struct {
+	// CountedCash Toàn bộ tiền mặt đếm được trong két, gồm cả tiền đầu ca.
+	CountedCash int64 `json:"counted_cash"`
+}
+
+// CashMovement defines model for CashMovement.
+type CashMovement struct {
+	Amount int64 `json:"amount"`
+
+	// CreatedAt Lúc ghi.
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CreatedBy StaffRef           `json:"created_by"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// Kind Thu khác, chi khác.
+	Kind CashMovementKind `json:"kind"`
+
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// CashMovementInput defines model for CashMovementInput.
+type CashMovementInput struct {
+	Amount int64 `json:"amount"`
+
+	// Kind Thu khác, chi khác.
+	Kind CashMovementKind `json:"kind"`
+
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// CashMovementKind Thu khác, chi khác.
+type CashMovementKind string
 
 // Category defines model for Category.
 type Category struct {
@@ -165,6 +400,12 @@ type CategoryUpdate struct {
 	Version int64 `json:"version"`
 }
 
+// ChangeEvent Nội dung `data` của một sự kiện `changed`.
+type ChangeEvent struct {
+	// Topic Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+	Topic ChangeTopic `json:"topic"`
+}
+
 // ChangePasswordRequest defines model for ChangePasswordRequest.
 type ChangePasswordRequest struct {
 	// CurrentPassword Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
@@ -172,15 +413,24 @@ type ChangePasswordRequest struct {
 	NewPassword     NewPassword     `json:"new_password,omitempty"`
 }
 
+// ChangeTopic Nhóm dữ liệu vừa thay đổi. Bản sau có thể thêm.
+type ChangeTopic string
+
 // CurrentPassword Chỉ giới hạn độ dài tối đa, để mật khẩu sai trả `invalid_credentials`.
 type CurrentPassword = string
+
+// CurrentShift defines model for CurrentShift.
+type CurrentShift struct {
+	// Shift Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`.
+	Shift *Shift `json:"shift,omitempty"`
+}
 
 // Error defines model for Error.
 type Error struct {
 	// Code Mã ổn định để app xử lý. Bản sau có thể thêm mã; app gặp mã lạ thì hiện `message`.
 	Code ErrorCode `json:"code"`
 
-	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants` hoặc `variants[0].price`. Chỉ số bắt đầu từ 0.
+	// Field Trường sai trong nội dung yêu cầu, như `roles`, `variants`, `variants[0].price`, hoặc cả dòng như `lines[1]`. Chỉ số bắt đầu từ 0.
 	Field *string `json:"field,omitempty"`
 
 	// Message Thông báo tiếng Việt cho người dùng.
@@ -320,7 +570,159 @@ type Name = string
 // NewPassword defines model for NewPassword.
 type NewPassword = string
 
-// Permission Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `manager` có tất cả. Bản sau có thể thêm quyền.
+// Order `payment` có khi và chỉ khi `payment_status` là `PAID`; `cancel_reason` có khi và chỉ khi `status` là `CANCELLED`.
+type Order struct {
+	// BusinessDay Ngày bán hàng, là ngày của `created_at` theo giờ Việt Nam.
+	BusinessDay openapi_types.Date `json:"business_day"`
+
+	// CancelReason Lý do, không được để trống.
+	CancelReason *Reason `json:"cancel_reason,omitempty"`
+
+	// CreatedAt Lúc tạo đơn.
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	CreatedBy StaffRef `json:"created_by"`
+
+	// DemoQr Nội dung QR minh họa, dạng `COFFEE POS DEMO <mã đơn> <số tiền>`; không phải lệnh chuyển tiền. Chỉ có khi đơn chờ thanh toán và `transfer_mode` là `demo`.
+	DemoQr *string `json:"demo_qr,omitempty"`
+
+	// Discount Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+	Discount int64              `json:"discount"`
+	Id       openapi_types.UUID `json:"id"`
+
+	// Lines Theo thứ tự lúc tạo đơn.
+	Lines []OrderLine `json:"lines"`
+
+	// Number Mã gọi khách, đánh lại từ `001` mỗi ngày bán hàng. Ít nhất 3 chữ số, dài hơn khi quá 999 đơn.
+	//
+	// Example: 042
+	Number        string        `json:"number"`
+	Payment       *Payment      `json:"payment,omitempty"`
+	PaymentStatus PaymentStatus `json:"payment_status"`
+
+	// ReceiptPath Đường dẫn trang hóa đơn, như `/r/{token}`, nối sau `public_url`. Chỉ có khi đơn đã thanh toán. Ai có đường dẫn đều xem được hóa đơn, nên không ghi vào log.
+	ReceiptPath *string `json:"receipt_path,omitempty"`
+
+	// Status `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+	// nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+	Status OrderStatus `json:"status"`
+
+	// Subtotal Tổng `unit_price` × `quantity` của các dòng.
+	Subtotal int64 `json:"subtotal"`
+
+	// Total `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+	Total int64 `json:"total"`
+}
+
+// OrderCancel defines model for OrderCancel.
+type OrderCancel struct {
+	// Reason Lý do, không được để trống.
+	Reason Reason `json:"reason"`
+}
+
+// OrderInput defines model for OrderInput.
+type OrderInput struct {
+	// ExpectedTotal Tổng thu ngân đang thấy, lấy từ `quoteOrder`. Khác với tổng server tính thì trả `total_changed`.
+	ExpectedTotal int64            `json:"expected_total"`
+	Lines         []OrderLineInput `json:"lines"`
+	Payment       *PaymentInput    `json:"payment,omitempty"`
+}
+
+// OrderLine defines model for OrderLine.
+type OrderLine struct {
+	// Discount Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+	Discount  int64               `json:"discount"`
+	Id        openapi_types.UUID  `json:"id"`
+	Modifiers []OrderLineModifier `json:"modifiers"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note        OrderNote `json:"note"`
+	ProductName Name      `json:"product_name"`
+	Quantity    Quantity  `json:"quantity"`
+
+	// Total `unit_price` × `quantity` − `discount`.
+	Total int64 `json:"total"`
+
+	// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+	UnitPrice   UnitPrice `json:"unit_price"`
+	VariantName Name      `json:"variant_name"`
+}
+
+// OrderLineInput defines model for OrderLineInput.
+type OrderLineInput struct {
+	// ModifierIds Mỗi tùy chọn tối đa một lần; muốn gấp đôi thì menu phải có tùy chọn riêng. Không cần theo thứ tự.
+	ModifierIds []openapi_types.UUID `json:"modifier_ids"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note      OrderNote          `json:"note"`
+	Quantity  Quantity           `json:"quantity"`
+	VariantId openapi_types.UUID `json:"variant_id"`
+}
+
+// OrderLineModifier Tùy chọn đã chọn, xếp theo thứ tự nhóm của món rồi thứ tự trong nhóm.
+type OrderLineModifier struct {
+	GroupName Name `json:"group_name"`
+	Name      Name `json:"name"`
+
+	// Price Số tiền VND.
+	Price Price `json:"price"`
+}
+
+// OrderList defines model for OrderList.
+type OrderList struct {
+	// NextCursor Có khi còn trang sau.
+	NextCursor *string `json:"next_cursor,omitempty"`
+	Orders     []Order `json:"orders"`
+}
+
+// OrderNote Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+type OrderNote = string
+
+// OrderStatus `PENDING_PAYMENT` sang `PAID` hoặc `CANCELLED`. Đơn đã thanh toán không bao giờ sang `CANCELLED`. Bản sau thêm các trạng thái pha chế sau `PAID`,
+// nên muốn biết đã thu tiền chưa thì đọc `payment_status`.
+type OrderStatus string
+
+// Payment defines model for Payment.
+type Payment struct {
+	// Amount Bằng `total` của đơn.
+	Amount int64 `json:"amount"`
+
+	// Change Tiền thừa trả khách, bằng `tendered` − `amount`. Chỉ có với `cash`.
+	Change *int64 `json:"change,omitempty"`
+
+	// ConfirmedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	ConfirmedBy StaffRef `json:"confirmed_by"`
+
+	// Demo `true` là chuyển khoản minh họa, không có tiền thật. Tiền mặt luôn là `false`.
+	Demo bool `json:"demo"`
+
+	// Method Tiền mặt, chuyển khoản.
+	Method PaymentMethod `json:"method"`
+
+	// PaidAt Lúc thu tiền.
+	PaidAt time.Time `json:"paid_at"`
+
+	// Tendered Tiền khách đưa. Chỉ có với `cash`.
+	Tendered *int64 `json:"tendered,omitempty"`
+}
+
+// PaymentInput defines model for PaymentInput.
+type PaymentInput struct {
+	// Method Tiền mặt, chuyển khoản.
+	Method PaymentMethod `json:"method"`
+
+	// Tendered Tiền khách đưa. Bắt buộc với `cash` và ít nhất bằng tổng của đơn; không gửi với `transfer`.
+	Tendered *int64 `json:"tendered,omitempty"`
+}
+
+// PaymentMethod Tiền mặt, chuyển khoản.
+type PaymentMethod string
+
+// PaymentStatus defines model for PaymentStatus.
+type PaymentStatus string
+
+// Permission Mọi vai trò có `menu.read`; `barista` thêm `menu.availability`; `cashier` thêm `orders.sell`, `orders.read` và `shifts.operate`; `manager` có tất cả. Bản sau có thể thêm quyền.
 type Permission string
 
 // Position Thứ tự hiển thị, nhỏ đứng trước. Được phép trùng.
@@ -389,6 +791,49 @@ type ProductUpdate struct {
 	Version int64 `json:"version"`
 }
 
+// Quantity defines model for Quantity.
+type Quantity = int32
+
+// Quote defines model for Quote.
+type Quote struct {
+	// Discount Tổng `discount` của các dòng. Luôn bằng 0 ở bản này.
+	Discount int64       `json:"discount"`
+	Lines    []QuoteLine `json:"lines"`
+
+	// Subtotal Tổng `unit_price` × `quantity` của các dòng.
+	Subtotal int64 `json:"subtotal"`
+
+	// Total `subtotal` − `discount`, cũng là tổng `total` của các dòng.
+	Total int64 `json:"total"`
+}
+
+// QuoteInput defines model for QuoteInput.
+type QuoteInput struct {
+	Lines []OrderLineInput `json:"lines"`
+}
+
+// QuoteLine defines model for QuoteLine.
+type QuoteLine struct {
+	// Discount Tiền giảm của dòng này. Luôn bằng 0 ở bản này.
+	Discount  int64               `json:"discount"`
+	Modifiers []OrderLineModifier `json:"modifiers"`
+
+	// Note Ghi chú cho một dòng, như "ít đá". Có thể rỗng.
+	Note        OrderNote `json:"note"`
+	ProductName Name      `json:"product_name"`
+	Quantity    Quantity  `json:"quantity"`
+
+	// Total `unit_price` × `quantity` − `discount`.
+	Total int64 `json:"total"`
+
+	// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+	UnitPrice   UnitPrice `json:"unit_price"`
+	VariantName Name      `json:"variant_name"`
+}
+
+// Reason Lý do, không được để trống.
+type Reason = string
+
 // ResetPasswordRequest defines model for ResetPasswordRequest.
 type ResetPasswordRequest struct {
 	Password NewPassword `json:"password,omitempty"`
@@ -399,6 +844,121 @@ type Role string
 
 // SelectCount defines model for SelectCount.
 type SelectCount = int32
+
+// Settings defines model for Settings.
+type Settings struct {
+	// Address Có thể rỗng.
+	Address string `json:"address"`
+
+	// Phone Có thể rỗng.
+	Phone string `json:"phone"`
+
+	// PublicUrl Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+	PublicUrl string `json:"public_url"`
+
+	// ReceiptFooter Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+	ReceiptFooter string `json:"receipt_footer"`
+	ShopName      Name   `json:"shop_name"`
+
+	// TransferMode `off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị.
+	TransferMode TransferMode `json:"transfer_mode"`
+
+	// Version Tăng sau mỗi lần sửa.
+	Version int64 `json:"version"`
+}
+
+// SettingsUpdate defines model for SettingsUpdate.
+type SettingsUpdate struct {
+	// Address Có thể rỗng.
+	Address string `json:"address"`
+
+	// Phone Có thể rỗng.
+	Phone string `json:"phone"`
+
+	// PublicUrl Địa chỉ khách mở được trang hóa đơn, như `https://hoadon.example.com`, không có `/` ở cuối. Rỗng khi chưa bật đường hầm; khi đó hóa đơn không in QR.
+	PublicUrl string `json:"public_url"`
+
+	// ReceiptFooter Dòng cuối hóa đơn, được xuống dòng. Có thể rỗng.
+	ReceiptFooter string `json:"receipt_footer"`
+	ShopName      Name   `json:"shop_name"`
+
+	// Version Giá trị `version` đã đọc trước khi sửa.
+	Version int64 `json:"version"`
+}
+
+// Shift Không có `result` khi ca đang `OPEN`, để thu ngân đếm két mà không biết trước số đáng có; điều này đúng với mọi vai trò. `closed_by` và `closed_at` chỉ có khi ca đã `CLOSED`.
+type Shift struct {
+	// ClosedAt Lúc chốt ca.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
+
+	// ClosedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	ClosedBy *StaffRef `json:"closed_by,omitempty"`
+
+	// Counts Mọi lần đếm, cũ nhất trước. Rỗng khi ca đang `OPEN`.
+	Counts []CashCount        `json:"counts"`
+	Id     openapi_types.UUID `json:"id"`
+
+	// Movements Cũ nhất trước.
+	Movements []CashMovement `json:"movements"`
+
+	// Note Ghi chú lúc chốt ca.
+	Note *string `json:"note,omitempty"`
+
+	// OpenedAt Lúc mở ca.
+	OpenedAt time.Time `json:"opened_at"`
+
+	// OpenedBy Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+	OpenedBy StaffRef `json:"opened_by"`
+
+	// OpeningCash Tiền đầu ca trong két.
+	OpeningCash int64 `json:"opening_cash"`
+
+	// Result Kết quả đếm két.
+	Result *ShiftResult `json:"result,omitempty"`
+
+	// Status `OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại.
+	Status ShiftStatus `json:"status"`
+}
+
+// ShiftClose defines model for ShiftClose.
+type ShiftClose struct {
+	// CountId Lần đếm cuối cùng mà thu ngân đang thấy.
+	CountId openapi_types.UUID `json:"count_id"`
+
+	// Note Bắt buộc và không được trống khi có chênh lệch.
+	Note *string `json:"note,omitempty"`
+}
+
+// ShiftList defines model for ShiftList.
+type ShiftList struct {
+	// NextCursor Có khi còn trang sau.
+	NextCursor *string `json:"next_cursor,omitempty"`
+	Shifts     []Shift `json:"shifts"`
+}
+
+// ShiftOpen defines model for ShiftOpen.
+type ShiftOpen struct {
+	// OpeningCash Tiền đầu ca trong két.
+	OpeningCash int64 `json:"opening_cash"`
+}
+
+// ShiftResult Kết quả đếm két.
+type ShiftResult struct {
+	// CashSales Tiền mặt đã thu trong ca.
+	CashSales int64 `json:"cash_sales"`
+
+	// Difference Lần đếm cuối cùng − `expected_cash`. Âm là thiếu, dương là thừa.
+	Difference int64 `json:"difference"`
+
+	// ExpectedCash Tiền đầu ca + tiền mặt đã thu + thu khác − chi khác. Âm được khi khoản chi ghi nhiều hơn tiền trong két.
+	ExpectedCash int64 `json:"expected_cash"`
+
+	// TransferDemo Chuyển khoản minh họa trong ca. Không tính vào két.
+	TransferDemo int64 `json:"transfer_demo"`
+}
+
+// ShiftStatus `OPEN` sang `COUNTING` ở lần đếm đầu tiên, rồi sang `CLOSED`. Không quay lại.
+type ShiftStatus string
 
 // Staff defines model for Staff.
 type Staff struct {
@@ -430,6 +990,12 @@ type StaffList struct {
 	Staff []Staff `json:"staff"`
 }
 
+// StaffRef Nhân viên đã làm một việc. `display_name` là tên hiện tại.
+type StaffRef struct {
+	DisplayName Name               `json:"display_name"`
+	Id          openapi_types.UUID `json:"id"`
+}
+
 // StaffUpdate Gửi ít nhất một trường. `username` không đổi được; mật khẩu đổi qua `resetStaffPassword`.
 type StaffUpdate struct {
 	// Active `false` để khóa, `true` để mở khóa.
@@ -437,6 +1003,12 @@ type StaffUpdate struct {
 	DisplayName *Name   `json:"display_name,omitempty"`
 	Roles       *[]Role `json:"roles,omitempty"`
 }
+
+// TransferMode `off`: không nhận chuyển khoản. `demo`: chuyển khoản minh họa, không có tiền thật. Bản sau có thể thêm giá trị.
+type TransferMode string
+
+// UnitPrice Giá một ly, đã gồm giá các tùy chọn. Tối đa là giá size cộng 100 tùy chọn ở giá cao nhất.
+type UnitPrice = int64
 
 // Username Không phân biệt hoa thường.
 type Username = string
@@ -484,8 +1056,14 @@ type VariantUpdate struct {
 	Price Price `json:"price"`
 }
 
+// Cursor defines model for Cursor.
+type Cursor = string
+
 // ID defines model for ID.
 type ID = openapi_types.UUID
+
+// IdempotencyKey defines model for IdempotencyKey.
+type IdempotencyKey = openapi_types.UUID
 
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
@@ -506,6 +1084,95 @@ type Unauthenticated = Error
 type GetMenuParams struct {
 	// IncludeInactive Lấy cả mục ngừng dùng. Bị bỏ qua, không báo lỗi, khi người gọi không có `menu.manage`.
 	IncludeInactive *bool `form:"include_inactive,omitempty" json:"include_inactive,omitempty"`
+}
+
+// ListOrdersParams defines parameters for ListOrders.
+type ListOrdersParams struct {
+	// From Từ ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Đến ngày bán hàng này, tính cả ngày đó. Bỏ trống là không giới hạn.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Number Đúng mã đơn, không cần số 0 ở đầu; `42` tìm ra đơn `042`.
+	Number *int32 `form:"number,omitempty" json:"number,omitempty"`
+
+	// Status Trạng thái đơn.
+	Status *OrderStatus `form:"status,omitempty" json:"status,omitempty"`
+
+	// PaymentStatus Trạng thái thanh toán.
+	PaymentStatus *PaymentStatus `form:"payment_status,omitempty" json:"payment_status,omitempty"`
+
+	// Cursor Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// CreateOrderParams defines parameters for CreateOrder.
+type CreateOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CancelOrderParams defines parameters for CancelOrder.
+type CancelOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// PayOrderParams defines parameters for PayOrder.
+type PayOrderParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ListShiftsParams defines parameters for ListShifts.
+type ListShiftsParams struct {
+	// From Ca mở từ ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+	From *openapi_types.Date `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Ca mở đến ngày này theo giờ Việt Nam, tính cả ngày đó. Bỏ trống là không giới hạn.
+	To *openapi_types.Date `form:"to,omitempty" json:"to,omitempty"`
+
+	// Cursor Giá trị `next_cursor` của trang trước, gửi cùng các bộ lọc cũ. App không tự tạo và không đọc nội dung.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// OpenShiftParams defines parameters for OpenShift.
+type OpenShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CloseShiftParams defines parameters for CloseShift.
+type CloseShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// CountShiftParams defines parameters for CountShift.
+type CountShiftParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// AddCashMovementParams defines parameters for AddCashMovement.
+type AddCashMovementParams struct {
+	// IdempotencyKey UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
+	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
+	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // LoginJSONRequestBody defines body for Login for application/json ContentType.
@@ -529,6 +1196,18 @@ type UpdateModifierGroupJSONRequestBody = ModifierGroupUpdate
 // SetModifierAvailabilityJSONRequestBody defines body for SetModifierAvailability for application/json ContentType.
 type SetModifierAvailabilityJSONRequestBody = Availability
 
+// CreateOrderJSONRequestBody defines body for CreateOrder for application/json ContentType.
+type CreateOrderJSONRequestBody = OrderInput
+
+// QuoteOrderJSONRequestBody defines body for QuoteOrder for application/json ContentType.
+type QuoteOrderJSONRequestBody = QuoteInput
+
+// CancelOrderJSONRequestBody defines body for CancelOrder for application/json ContentType.
+type CancelOrderJSONRequestBody = OrderCancel
+
+// PayOrderJSONRequestBody defines body for PayOrder for application/json ContentType.
+type PayOrderJSONRequestBody = PaymentInput
+
 // CreateProductJSONRequestBody defines body for CreateProduct for application/json ContentType.
 type CreateProductJSONRequestBody = ProductCreate
 
@@ -537,6 +1216,21 @@ type UpdateProductJSONRequestBody = ProductUpdate
 
 // SetProductAvailabilityJSONRequestBody defines body for SetProductAvailability for application/json ContentType.
 type SetProductAvailabilityJSONRequestBody = Availability
+
+// UpdateSettingsJSONRequestBody defines body for UpdateSettings for application/json ContentType.
+type UpdateSettingsJSONRequestBody = SettingsUpdate
+
+// OpenShiftJSONRequestBody defines body for OpenShift for application/json ContentType.
+type OpenShiftJSONRequestBody = ShiftOpen
+
+// CloseShiftJSONRequestBody defines body for CloseShift for application/json ContentType.
+type CloseShiftJSONRequestBody = ShiftClose
+
+// CountShiftJSONRequestBody defines body for CountShift for application/json ContentType.
+type CountShiftJSONRequestBody = CashCountInput
+
+// AddCashMovementJSONRequestBody defines body for AddCashMovement for application/json ContentType.
+type AddCashMovementJSONRequestBody = CashMovementInput
 
 // CreateStaffJSONRequestBody defines body for CreateStaff for application/json ContentType.
 type CreateStaffJSONRequestBody = StaffCreate
@@ -561,6 +1255,9 @@ type ServerInterface interface {
 	// UpdateCategory Sửa danh mục
 	// (PUT /v1/categories/{id})
 	UpdateCategory(w http.ResponseWriter, r *http.Request, id ID)
+	// StreamEvents Luồng báo dữ liệu vừa thay đổi
+	// (GET /v1/events)
+	StreamEvents(w http.ResponseWriter, r *http.Request)
 	// GetMe Nhân viên đang đăng nhập
 	// (GET /v1/me)
 	GetMe(w http.ResponseWriter, r *http.Request)
@@ -582,6 +1279,24 @@ type ServerInterface interface {
 	// SetModifierAvailability Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	// (PATCH /v1/modifiers/{id}/availability)
 	SetModifierAvailability(w http.ResponseWriter, r *http.Request, id ID)
+	// ListOrders Tra cứu đơn
+	// (GET /v1/orders)
+	ListOrders(w http.ResponseWriter, r *http.Request, params ListOrdersParams)
+	// CreateOrder Tạo đơn, có thể thu tiền luôn
+	// (POST /v1/orders)
+	CreateOrder(w http.ResponseWriter, r *http.Request, params CreateOrderParams)
+	// QuoteOrder Báo giá cho giỏ hàng, không lưu gì
+	// (POST /v1/orders/quote)
+	QuoteOrder(w http.ResponseWriter, r *http.Request)
+	// GetOrder Một đơn hàng
+	// (GET /v1/orders/{id})
+	GetOrder(w http.ResponseWriter, r *http.Request, id ID)
+	// CancelOrder Hủy đơn chưa thanh toán
+	// (POST /v1/orders/{id}/cancel)
+	CancelOrder(w http.ResponseWriter, r *http.Request, id ID, params CancelOrderParams)
+	// PayOrder Thu đủ tiền cho đơn đang chờ
+	// (POST /v1/orders/{id}/payment)
+	PayOrder(w http.ResponseWriter, r *http.Request, id ID, params PayOrderParams)
 	// CreateProduct Thêm món cùng size và giá
 	// (POST /v1/products)
 	CreateProduct(w http.ResponseWriter, r *http.Request)
@@ -591,6 +1306,30 @@ type ServerInterface interface {
 	// SetProductAvailability Đánh dấu món hết hàng hoặc còn hàng
 	// (PATCH /v1/products/{id}/availability)
 	SetProductAvailability(w http.ResponseWriter, r *http.Request, id ID)
+	// GetSettings Thông tin quán
+	// (GET /v1/settings)
+	GetSettings(w http.ResponseWriter, r *http.Request)
+	// UpdateSettings Sửa thông tin quán
+	// (PUT /v1/settings)
+	UpdateSettings(w http.ResponseWriter, r *http.Request)
+	// ListShifts Lịch sử ca
+	// (GET /v1/shifts)
+	ListShifts(w http.ResponseWriter, r *http.Request, params ListShiftsParams)
+	// OpenShift Mở ca
+	// (POST /v1/shifts)
+	OpenShift(w http.ResponseWriter, r *http.Request, params OpenShiftParams)
+	// GetCurrentShift Ca chưa chốt
+	// (GET /v1/shifts/current)
+	GetCurrentShift(w http.ResponseWriter, r *http.Request)
+	// CloseShift Chốt ca
+	// (POST /v1/shifts/{id}/close)
+	CloseShift(w http.ResponseWriter, r *http.Request, id ID, params CloseShiftParams)
+	// CountShift Ghi một lần đếm két
+	// (POST /v1/shifts/{id}/counts)
+	CountShift(w http.ResponseWriter, r *http.Request, id ID, params CountShiftParams)
+	// AddCashMovement Ghi thu khác hoặc chi khác
+	// (POST /v1/shifts/{id}/movements)
+	AddCashMovement(w http.ResponseWriter, r *http.Request, id ID, params AddCashMovementParams)
 	// ListStaff Mọi nhân viên, kể cả đã khóa
 	// (GET /v1/staff)
 	ListStaff(w http.ResponseWriter, r *http.Request)
@@ -673,6 +1412,20 @@ func (siw *ServerInterfaceWrapper) UpdateCategory(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.UpdateCategory(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StreamEvents operation middleware
+func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StreamEvents(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -823,6 +1576,297 @@ func (siw *ServerInterfaceWrapper) SetModifierAvailability(w http.ResponseWriter
 	handler.ServeHTTP(w, r)
 }
 
+// ListOrders operation middleware
+func (siw *ServerInterfaceWrapper) ListOrders(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrdersParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "number" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "number", r.URL.Query(), &params.Number, runtime.BindQueryParameterOptions{Type: "integer", Format: "int32"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "number"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "status", r.URL.Query(), &params.Status, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "payment_status" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "payment_status", r.URL.Query(), &params.PaymentStatus, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "payment_status"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "payment_status", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrders(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateOrder operation middleware
+func (siw *ServerInterfaceWrapper) CreateOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateOrderParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateOrder(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// QuoteOrder operation middleware
+func (siw *ServerInterfaceWrapper) QuoteOrder(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.QuoteOrder(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrder operation middleware
+func (siw *ServerInterfaceWrapper) GetOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrder(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CancelOrder operation middleware
+func (siw *ServerInterfaceWrapper) CancelOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CancelOrderParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CancelOrder(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PayOrder operation middleware
+func (siw *ServerInterfaceWrapper) PayOrder(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PayOrderParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PayOrder(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateProduct operation middleware
 func (siw *ServerInterfaceWrapper) CreateProduct(w http.ResponseWriter, r *http.Request) {
 
@@ -880,6 +1924,314 @@ func (siw *ServerInterfaceWrapper) SetProductAvailability(w http.ResponseWriter,
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetProductAvailability(w, r, id)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateSettings operation middleware
+func (siw *ServerInterfaceWrapper) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListShifts operation middleware
+func (siw *ServerInterfaceWrapper) ListShifts(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListShiftsParams
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListShifts(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// OpenShift operation middleware
+func (siw *ServerInterfaceWrapper) OpenShift(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params OpenShiftParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.OpenShift(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetCurrentShift operation middleware
+func (siw *ServerInterfaceWrapper) GetCurrentShift(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetCurrentShift(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CloseShift operation middleware
+func (siw *ServerInterfaceWrapper) CloseShift(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CloseShiftParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseShift(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CountShift operation middleware
+func (siw *ServerInterfaceWrapper) CountShift(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CountShiftParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CountShift(w, r, id, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddCashMovement operation middleware
+func (siw *ServerInterfaceWrapper) AddCashMovement(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "id" -------------
+	var id ID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "id", r.PathValue("id"), &id, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddCashMovementParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: "uuid"})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddCashMovement(w, r, id, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1107,6 +2459,21 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/modifier-groups", wrapper.CreateModifierGroup)
 	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/modifier-groups/{id}", wrapper.UpdateModifierGroup)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/modifiers/{id}/availability", wrapper.SetModifierAvailability)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orders/quote", wrapper.QuoteOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orders", wrapper.ListOrders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orders", wrapper.CreateOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/orders/{id}", wrapper.GetOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orders/{id}/payment", wrapper.PayOrder)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/orders/{id}/cancel", wrapper.CancelOrder)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/settings", wrapper.GetSettings)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/v1/settings", wrapper.UpdateSettings)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shifts/current", wrapper.GetCurrentShift)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/shifts", wrapper.ListShifts)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shifts", wrapper.OpenShift)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shifts/{id}/movements", wrapper.AddCashMovement)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shifts/{id}/counts", wrapper.CountShift)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/shifts/{id}/close", wrapper.CloseShift)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/events", wrapper.StreamEvents)
 
 	return m
 }
@@ -1444,6 +2811,98 @@ func (response UpdateCategory409JSONResponse) VisitUpdateCategoryResponse(w http
 type UpdateCategory500JSONResponse struct{ InternalJSONResponse }
 
 func (response UpdateCategory500JSONResponse) VisitUpdateCategoryResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamEventsRequestObject struct {
+}
+
+type StreamEventsResponseObject interface {
+	VisitStreamEventsResponse(w http.ResponseWriter) error
+}
+
+type StreamEvents200TexteventStreamResponse struct {
+	Body          io.Reader
+	ContentLength int64
+}
+
+func (response StreamEvents200TexteventStreamResponse) VisitStreamEventsResponse(w http.ResponseWriter) error {
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	if response.ContentLength != 0 {
+		w.Header().Set("Content-Length", fmt.Sprint(response.ContentLength))
+	}
+	w.WriteHeader(200)
+
+	if closer, ok := response.Body.(io.ReadCloser); ok {
+		defer closer.Close()
+	}
+	flusher, ok := w.(http.Flusher)
+	if !ok {
+		// If w doesn't support flushing, fall back to io.Copy.
+		_, err := io.Copy(w, response.Body)
+		return err
+	}
+	// text/event-stream messages are typically small; use a
+	// modest buffer and flush after each chunk so clients see
+	// events immediately instead of waiting on OS buffering.
+	buf := make([]byte, 4096)
+	for {
+		n, err := response.Body.Read(buf)
+		if n > 0 {
+			if _, writeErr := w.Write(buf[:n]); writeErr != nil {
+				return writeErr
+			}
+			flusher.Flush()
+		}
+		if err != nil {
+			if err == io.EOF {
+				return nil
+			}
+			return err
+		}
+	}
+}
+
+type StreamEvents401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response StreamEvents401JSONResponse) VisitStreamEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamEvents403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response StreamEvents403JSONResponse) VisitStreamEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StreamEvents500JSONResponse struct{ InternalJSONResponse }
+
+func (response StreamEvents500JSONResponse) VisitStreamEventsResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
@@ -2009,6 +3468,577 @@ func (response SetModifierAvailability500JSONResponse) VisitSetModifierAvailabil
 	return err
 }
 
+type ListOrdersRequestObject struct {
+	Params ListOrdersParams
+}
+
+type ListOrdersResponseObject interface {
+	VisitListOrdersResponse(w http.ResponseWriter) error
+}
+
+type ListOrders200JSONResponse OrderList
+
+func (response ListOrders200JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrders400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListOrders400JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrders401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListOrders401JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrders403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListOrders403JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrders500JSONResponse struct{ InternalJSONResponse }
+
+func (response ListOrders500JSONResponse) VisitListOrdersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrderRequestObject struct {
+	Params CreateOrderParams
+	Body   *CreateOrderJSONRequestBody
+}
+
+type CreateOrderResponseObject interface {
+	VisitCreateOrderResponse(w http.ResponseWriter) error
+}
+
+type CreateOrder201JSONResponse Order
+
+func (response CreateOrder201JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CreateOrder400JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CreateOrder401JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CreateOrder403JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder409JSONResponse Error
+
+func (response CreateOrder409JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateOrder500JSONResponse struct{ InternalJSONResponse }
+
+func (response CreateOrder500JSONResponse) VisitCreateOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrderRequestObject struct {
+	Body *QuoteOrderJSONRequestBody
+}
+
+type QuoteOrderResponseObject interface {
+	VisitQuoteOrderResponse(w http.ResponseWriter) error
+}
+
+type QuoteOrder200JSONResponse Quote
+
+func (response QuoteOrder200JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response QuoteOrder400JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response QuoteOrder401JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response QuoteOrder403JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrder409JSONResponse Error
+
+func (response QuoteOrder409JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type QuoteOrder500JSONResponse struct{ InternalJSONResponse }
+
+func (response QuoteOrder500JSONResponse) VisitQuoteOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrderRequestObject struct {
+	Id ID `json:"id"`
+}
+
+type GetOrderResponseObject interface {
+	VisitGetOrderResponse(w http.ResponseWriter) error
+}
+
+type GetOrder200JSONResponse Order
+
+func (response GetOrder200JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response GetOrder400JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetOrder401JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetOrder403JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response GetOrder404JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrder500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetOrder500JSONResponse) VisitGetOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrderRequestObject struct {
+	Id     ID `json:"id"`
+	Params CancelOrderParams
+	Body   *CancelOrderJSONRequestBody
+}
+
+type CancelOrderResponseObject interface {
+	VisitCancelOrderResponse(w http.ResponseWriter) error
+}
+
+type CancelOrder200JSONResponse Order
+
+func (response CancelOrder200JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CancelOrder400JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CancelOrder401JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CancelOrder403JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CancelOrder404JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder409JSONResponse Error
+
+func (response CancelOrder409JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CancelOrder500JSONResponse struct{ InternalJSONResponse }
+
+func (response CancelOrder500JSONResponse) VisitCancelOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrderRequestObject struct {
+	Id     ID `json:"id"`
+	Params PayOrderParams
+	Body   *PayOrderJSONRequestBody
+}
+
+type PayOrderResponseObject interface {
+	VisitPayOrderResponse(w http.ResponseWriter) error
+}
+
+type PayOrder200JSONResponse Order
+
+func (response PayOrder200JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response PayOrder400JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response PayOrder401JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response PayOrder403JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response PayOrder404JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder409JSONResponse Error
+
+func (response PayOrder409JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PayOrder500JSONResponse struct{ InternalJSONResponse }
+
+func (response PayOrder500JSONResponse) VisitPayOrderResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateProductRequestObject struct {
 	Body *CreateProductJSONRequestBody
 }
@@ -2290,6 +4320,719 @@ func (response SetProductAvailability404JSONResponse) VisitSetProductAvailabilit
 type SetProductAvailability500JSONResponse struct{ InternalJSONResponse }
 
 func (response SetProductAvailability500JSONResponse) VisitSetProductAvailabilityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettingsRequestObject struct {
+}
+
+type GetSettingsResponseObject interface {
+	VisitGetSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSettings200JSONResponse Settings
+
+func (response GetSettings200JSONResponse) VisitGetSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettings401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetSettings401JSONResponse) VisitGetSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetSettings403JSONResponse) VisitGetSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSettings500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetSettings500JSONResponse) VisitGetSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettingsRequestObject struct {
+	Body *UpdateSettingsJSONRequestBody
+}
+
+type UpdateSettingsResponseObject interface {
+	VisitUpdateSettingsResponse(w http.ResponseWriter) error
+}
+
+type UpdateSettings200JSONResponse Settings
+
+func (response UpdateSettings200JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettings400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response UpdateSettings400JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettings401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response UpdateSettings401JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettings403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response UpdateSettings403JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettings409JSONResponse Error
+
+func (response UpdateSettings409JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateSettings500JSONResponse struct{ InternalJSONResponse }
+
+func (response UpdateSettings500JSONResponse) VisitUpdateSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShiftsRequestObject struct {
+	Params ListShiftsParams
+}
+
+type ListShiftsResponseObject interface {
+	VisitListShiftsResponse(w http.ResponseWriter) error
+}
+
+type ListShifts200JSONResponse ShiftList
+
+func (response ListShifts200JSONResponse) VisitListShiftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShifts400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response ListShifts400JSONResponse) VisitListShiftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShifts401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response ListShifts401JSONResponse) VisitListShiftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShifts403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response ListShifts403JSONResponse) VisitListShiftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListShifts500JSONResponse struct{ InternalJSONResponse }
+
+func (response ListShifts500JSONResponse) VisitListShiftsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShiftRequestObject struct {
+	Params OpenShiftParams
+	Body   *OpenShiftJSONRequestBody
+}
+
+type OpenShiftResponseObject interface {
+	VisitOpenShiftResponse(w http.ResponseWriter) error
+}
+
+type OpenShift201JSONResponse Shift
+
+func (response OpenShift201JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShift400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response OpenShift400JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShift401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response OpenShift401JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShift403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response OpenShift403JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShift409JSONResponse Error
+
+func (response OpenShift409JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type OpenShift500JSONResponse struct{ InternalJSONResponse }
+
+func (response OpenShift500JSONResponse) VisitOpenShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentShiftRequestObject struct {
+}
+
+type GetCurrentShiftResponseObject interface {
+	VisitGetCurrentShiftResponse(w http.ResponseWriter) error
+}
+
+type GetCurrentShift200JSONResponse CurrentShift
+
+func (response GetCurrentShift200JSONResponse) VisitGetCurrentShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentShift401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response GetCurrentShift401JSONResponse) VisitGetCurrentShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentShift403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response GetCurrentShift403JSONResponse) VisitGetCurrentShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetCurrentShift500JSONResponse struct{ InternalJSONResponse }
+
+func (response GetCurrentShift500JSONResponse) VisitGetCurrentShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShiftRequestObject struct {
+	Id     ID `json:"id"`
+	Params CloseShiftParams
+	Body   *CloseShiftJSONRequestBody
+}
+
+type CloseShiftResponseObject interface {
+	VisitCloseShiftResponse(w http.ResponseWriter) error
+}
+
+type CloseShift200JSONResponse Shift
+
+func (response CloseShift200JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift400JSONResponse Error
+
+func (response CloseShift400JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CloseShift401JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CloseShift403JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CloseShift404JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift409JSONResponse Error
+
+func (response CloseShift409JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseShift500JSONResponse struct{ InternalJSONResponse }
+
+func (response CloseShift500JSONResponse) VisitCloseShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShiftRequestObject struct {
+	Id     ID `json:"id"`
+	Params CountShiftParams
+	Body   *CountShiftJSONRequestBody
+}
+
+type CountShiftResponseObject interface {
+	VisitCountShiftResponse(w http.ResponseWriter) error
+}
+
+type CountShift200JSONResponse Shift
+
+func (response CountShift200JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response CountShift400JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response CountShift401JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response CountShift403JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response CountShift404JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift409JSONResponse Error
+
+func (response CountShift409JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CountShift500JSONResponse struct{ InternalJSONResponse }
+
+func (response CountShift500JSONResponse) VisitCountShiftResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(500)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovementRequestObject struct {
+	Id     ID `json:"id"`
+	Params AddCashMovementParams
+	Body   *AddCashMovementJSONRequestBody
+}
+
+type AddCashMovementResponseObject interface {
+	VisitAddCashMovementResponse(w http.ResponseWriter) error
+}
+
+type AddCashMovement200JSONResponse Shift
+
+func (response AddCashMovement200JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement400JSONResponse struct{ BadRequestJSONResponse }
+
+func (response AddCashMovement400JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.BadRequestJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(400)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement401JSONResponse struct{ UnauthenticatedJSONResponse }
+
+func (response AddCashMovement401JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.UnauthenticatedJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(401)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement403JSONResponse struct{ ForbiddenJSONResponse }
+
+func (response AddCashMovement403JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.ForbiddenJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(403)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement404JSONResponse struct{ NotFoundJSONResponse }
+
+func (response AddCashMovement404JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.NotFoundJSONResponse); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(404)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement409JSONResponse Error
+
+func (response AddCashMovement409JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(409)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddCashMovement500JSONResponse struct{ InternalJSONResponse }
+
+func (response AddCashMovement500JSONResponse) VisitAddCashMovementResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.InternalJSONResponse); err != nil {
@@ -2664,6 +5407,9 @@ type StrictServerInterface interface {
 	// UpdateCategory Sửa danh mục
 	// (PUT /v1/categories/{id})
 	UpdateCategory(ctx context.Context, request UpdateCategoryRequestObject) (UpdateCategoryResponseObject, error)
+	// StreamEvents Luồng báo dữ liệu vừa thay đổi
+	// (GET /v1/events)
+	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
 	// GetMe Nhân viên đang đăng nhập
 	// (GET /v1/me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
@@ -2685,6 +5431,24 @@ type StrictServerInterface interface {
 	// SetModifierAvailability Đánh dấu tùy chọn hết hàng hoặc còn hàng
 	// (PATCH /v1/modifiers/{id}/availability)
 	SetModifierAvailability(ctx context.Context, request SetModifierAvailabilityRequestObject) (SetModifierAvailabilityResponseObject, error)
+	// ListOrders Tra cứu đơn
+	// (GET /v1/orders)
+	ListOrders(ctx context.Context, request ListOrdersRequestObject) (ListOrdersResponseObject, error)
+	// CreateOrder Tạo đơn, có thể thu tiền luôn
+	// (POST /v1/orders)
+	CreateOrder(ctx context.Context, request CreateOrderRequestObject) (CreateOrderResponseObject, error)
+	// QuoteOrder Báo giá cho giỏ hàng, không lưu gì
+	// (POST /v1/orders/quote)
+	QuoteOrder(ctx context.Context, request QuoteOrderRequestObject) (QuoteOrderResponseObject, error)
+	// GetOrder Một đơn hàng
+	// (GET /v1/orders/{id})
+	GetOrder(ctx context.Context, request GetOrderRequestObject) (GetOrderResponseObject, error)
+	// CancelOrder Hủy đơn chưa thanh toán
+	// (POST /v1/orders/{id}/cancel)
+	CancelOrder(ctx context.Context, request CancelOrderRequestObject) (CancelOrderResponseObject, error)
+	// PayOrder Thu đủ tiền cho đơn đang chờ
+	// (POST /v1/orders/{id}/payment)
+	PayOrder(ctx context.Context, request PayOrderRequestObject) (PayOrderResponseObject, error)
 	// CreateProduct Thêm món cùng size và giá
 	// (POST /v1/products)
 	CreateProduct(ctx context.Context, request CreateProductRequestObject) (CreateProductResponseObject, error)
@@ -2694,6 +5458,30 @@ type StrictServerInterface interface {
 	// SetProductAvailability Đánh dấu món hết hàng hoặc còn hàng
 	// (PATCH /v1/products/{id}/availability)
 	SetProductAvailability(ctx context.Context, request SetProductAvailabilityRequestObject) (SetProductAvailabilityResponseObject, error)
+	// GetSettings Thông tin quán
+	// (GET /v1/settings)
+	GetSettings(ctx context.Context, request GetSettingsRequestObject) (GetSettingsResponseObject, error)
+	// UpdateSettings Sửa thông tin quán
+	// (PUT /v1/settings)
+	UpdateSettings(ctx context.Context, request UpdateSettingsRequestObject) (UpdateSettingsResponseObject, error)
+	// ListShifts Lịch sử ca
+	// (GET /v1/shifts)
+	ListShifts(ctx context.Context, request ListShiftsRequestObject) (ListShiftsResponseObject, error)
+	// OpenShift Mở ca
+	// (POST /v1/shifts)
+	OpenShift(ctx context.Context, request OpenShiftRequestObject) (OpenShiftResponseObject, error)
+	// GetCurrentShift Ca chưa chốt
+	// (GET /v1/shifts/current)
+	GetCurrentShift(ctx context.Context, request GetCurrentShiftRequestObject) (GetCurrentShiftResponseObject, error)
+	// CloseShift Chốt ca
+	// (POST /v1/shifts/{id}/close)
+	CloseShift(ctx context.Context, request CloseShiftRequestObject) (CloseShiftResponseObject, error)
+	// CountShift Ghi một lần đếm két
+	// (POST /v1/shifts/{id}/counts)
+	CountShift(ctx context.Context, request CountShiftRequestObject) (CountShiftResponseObject, error)
+	// AddCashMovement Ghi thu khác hoặc chi khác
+	// (POST /v1/shifts/{id}/movements)
+	AddCashMovement(ctx context.Context, request AddCashMovementRequestObject) (AddCashMovementResponseObject, error)
 	// ListStaff Mọi nhân viên, kể cả đã khóa
 	// (GET /v1/staff)
 	ListStaff(ctx context.Context, request ListStaffRequestObject) (ListStaffResponseObject, error)
@@ -2862,6 +5650,30 @@ func (sh *strictHandler) UpdateCategory(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(UpdateCategoryResponseObject); ok {
 		if err := validResponse.VisitUpdateCategoryResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StreamEvents operation middleware
+func (sh *strictHandler) StreamEvents(w http.ResponseWriter, r *http.Request) {
+	var request StreamEventsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StreamEvents(ctx, request.(StreamEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StreamEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StreamEventsResponseObject); ok {
+		if err := validResponse.VisitStreamEventsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3071,6 +5883,190 @@ func (sh *strictHandler) SetModifierAvailability(w http.ResponseWriter, r *http.
 	}
 }
 
+// ListOrders operation middleware
+func (sh *strictHandler) ListOrders(w http.ResponseWriter, r *http.Request, params ListOrdersParams) {
+	var request ListOrdersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrders(ctx, request.(ListOrdersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrdersResponseObject); ok {
+		if err := validResponse.VisitListOrdersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateOrder operation middleware
+func (sh *strictHandler) CreateOrder(w http.ResponseWriter, r *http.Request, params CreateOrderParams) {
+	var request CreateOrderRequestObject
+
+	request.Params = params
+
+	var body CreateOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateOrder(ctx, request.(CreateOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateOrderResponseObject); ok {
+		if err := validResponse.VisitCreateOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// QuoteOrder operation middleware
+func (sh *strictHandler) QuoteOrder(w http.ResponseWriter, r *http.Request) {
+	var request QuoteOrderRequestObject
+
+	var body QuoteOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.QuoteOrder(ctx, request.(QuoteOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "QuoteOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(QuoteOrderResponseObject); ok {
+		if err := validResponse.VisitQuoteOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrder operation middleware
+func (sh *strictHandler) GetOrder(w http.ResponseWriter, r *http.Request, id ID) {
+	var request GetOrderRequestObject
+
+	request.Id = id
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrder(ctx, request.(GetOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrderResponseObject); ok {
+		if err := validResponse.VisitGetOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CancelOrder operation middleware
+func (sh *strictHandler) CancelOrder(w http.ResponseWriter, r *http.Request, id ID, params CancelOrderParams) {
+	var request CancelOrderRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CancelOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CancelOrder(ctx, request.(CancelOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CancelOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CancelOrderResponseObject); ok {
+		if err := validResponse.VisitCancelOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PayOrder operation middleware
+func (sh *strictHandler) PayOrder(w http.ResponseWriter, r *http.Request, id ID, params PayOrderParams) {
+	var request PayOrderRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body PayOrderJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PayOrder(ctx, request.(PayOrderRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PayOrder")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PayOrderResponseObject); ok {
+		if err := validResponse.VisitPayOrderResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateProduct operation middleware
 func (sh *strictHandler) CreateProduct(w http.ResponseWriter, r *http.Request) {
 	var request CreateProductRequestObject
@@ -3161,6 +6157,246 @@ func (sh *strictHandler) SetProductAvailability(w http.ResponseWriter, r *http.R
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetProductAvailabilityResponseObject); ok {
 		if err := validResponse.VisitSetProductAvailabilityResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSettings operation middleware
+func (sh *strictHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSettings(ctx, request.(GetSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateSettings operation middleware
+func (sh *strictHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) {
+	var request UpdateSettingsRequestObject
+
+	var body UpdateSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateSettings(ctx, request.(UpdateSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateSettingsResponseObject); ok {
+		if err := validResponse.VisitUpdateSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListShifts operation middleware
+func (sh *strictHandler) ListShifts(w http.ResponseWriter, r *http.Request, params ListShiftsParams) {
+	var request ListShiftsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListShifts(ctx, request.(ListShiftsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListShifts")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListShiftsResponseObject); ok {
+		if err := validResponse.VisitListShiftsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// OpenShift operation middleware
+func (sh *strictHandler) OpenShift(w http.ResponseWriter, r *http.Request, params OpenShiftParams) {
+	var request OpenShiftRequestObject
+
+	request.Params = params
+
+	var body OpenShiftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.OpenShift(ctx, request.(OpenShiftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "OpenShift")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(OpenShiftResponseObject); ok {
+		if err := validResponse.VisitOpenShiftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetCurrentShift operation middleware
+func (sh *strictHandler) GetCurrentShift(w http.ResponseWriter, r *http.Request) {
+	var request GetCurrentShiftRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetCurrentShift(ctx, request.(GetCurrentShiftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetCurrentShift")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetCurrentShiftResponseObject); ok {
+		if err := validResponse.VisitGetCurrentShiftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CloseShift operation middleware
+func (sh *strictHandler) CloseShift(w http.ResponseWriter, r *http.Request, id ID, params CloseShiftParams) {
+	var request CloseShiftRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CloseShiftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloseShift(ctx, request.(CloseShiftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloseShift")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloseShiftResponseObject); ok {
+		if err := validResponse.VisitCloseShiftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CountShift operation middleware
+func (sh *strictHandler) CountShift(w http.ResponseWriter, r *http.Request, id ID, params CountShiftParams) {
+	var request CountShiftRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body CountShiftJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CountShift(ctx, request.(CountShiftRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CountShift")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CountShiftResponseObject); ok {
+		if err := validResponse.VisitCountShiftResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddCashMovement operation middleware
+func (sh *strictHandler) AddCashMovement(w http.ResponseWriter, r *http.Request, id ID, params AddCashMovementParams) {
+	var request AddCashMovementRequestObject
+
+	request.Id = id
+	request.Params = params
+
+	var body AddCashMovementJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddCashMovement(ctx, request.(AddCashMovementRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddCashMovement")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddCashMovementResponseObject); ok {
+		if err := validResponse.VisitAddCashMovementResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -3294,102 +6530,199 @@ func (sh *strictHandler) ResetStaffPassword(w http.ResponseWriter, r *http.Reque
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,
