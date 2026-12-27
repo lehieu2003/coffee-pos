@@ -149,6 +149,22 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
 
+  # App thật với server thật trong Docker, nên chạy khi bất kỳ phần nào đổi.
+  e2e:
+    needs: changes
+    if: contains(toJSON(needs.changes.outputs), 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.*
+      - run: make e2e
+
   # Image của server, triển khai, quay lại, sao lưu và khôi phục trên Docker của runner.
   deploy:
     needs: changes
@@ -176,7 +192,7 @@ jobs:
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, deploy, security]
+    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, e2e, deploy, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

@@ -27,7 +27,7 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check local-up local-down
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check e2e local-up local-down
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -56,7 +56,7 @@ test-scripts:
 	@.github/scripts/security_test.sh
 
 lint-%:
-	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run
+	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e
 
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
@@ -72,6 +72,12 @@ test-deploy:
 
 test-%:
 	@$(call has_go,$*); cd $* && CGO_ENABLED=1 go test -race ./...
+
+# App thật với server thật trong Docker. Lưu ảnh chụp: make e2e E2E_SCREENSHOTS=/thư/mục. Chạy 10 lần: make e2e COUNT=10
+COUNT ?= 1
+e2e: export E2E_SCREENSHOTS := $(E2E_SCREENSHOTS)
+e2e:
+	cd desktop && go test -tags e2e -count=$(COUNT) -timeout 60m -v ./internal/e2e
 
 build-server:
 	cd server && go build -trimpath -ldflags "-X $(VERSION_VAR)=$(VERSION)" -o bin/ ./cmd/coffee-server
