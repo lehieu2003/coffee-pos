@@ -1,0 +1,52 @@
+{
+  "name": "coffee-pos-frontend",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.6.0",
+  "engines": {
+    "node": ">=22.22.2"
+  },
+  "scripts": {
+    "dev": "vite --port 5173 --strictPort",
+    "build": "tsc --noEmit && vite build",
+    "generate": "openapi-typescript ../../api/openapi.yaml -o src/generated/api.ts",
+    "lint": "oxlint --deny-warnings && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource/be-vietnam-pro": "5.3.1",
+    "@phosphor-icons/react": "2.1.10",
+    "@radix-ui/react-dialog": "1.3.6",
+    "@radix-ui/react-select": "2.5.1",
+    "@tanstack/react-query": "5.108.9",
+    "@tanstack/react-router": "1.171.0",
+    "mygo-runtime": "1.0.0-beta.16",
+    "openapi-fetch": "0.17.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "8.0.0",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "axe-core": "4.14.1",
+    "jsdom": "31.3.0",
+    "msw": "3.0.12",
+    "openapi-typescript": "7.13.0",
+    "oxlint": "1.98.0",
+    "prettier": "3.10.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}

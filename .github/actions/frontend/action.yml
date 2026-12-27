@@ -1,0 +1,18 @@
+name: Frontend
+description: Cài pnpm, Node và các gói của desktop/frontend theo đúng pnpm-lock.yaml
+
+runs:
+  using: composite
+  steps:
+    # Bản pnpm lấy từ packageManager trong package.json.
+    - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: desktop/frontend/package.json
+        cache: true
+        cache_dependency_path: desktop/frontend/pnpm-lock.yaml
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 24
+        package-manager-cache: false
+    - run: pnpm --dir desktop/frontend install --frozen-lockfile
+      shell: bash

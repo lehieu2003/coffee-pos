@@ -3,6 +3,11 @@
   "identifier": "com.lehieu2003.coffeepos",
   "version": "0.1.0",
   "out": "build",
+  "devUrl": "http://localhost:5173",
+  "devCommand": "pnpm --dir frontend dev",
+  "buildCommand": "pnpm --dir frontend build",
+  "frontendDist": "frontend/dist",
+  "bindings": "frontend/src/generated/mygo.ts",
   "ios": { "minimumSystemVersion": "17.0" },
   "android": { "minSdk": 26 }
 }

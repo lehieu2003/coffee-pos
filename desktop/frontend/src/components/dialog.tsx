@@ -1,0 +1,58 @@
+import * as Base from "@radix-ui/react-dialog";
+import { type ReactNode, type RefObject, useRef } from "react";
+
+interface DialogProps {
+  open: boolean;
+  title: string;
+  /** Câu nói điều sẽ xảy ra, đọc cùng tiêu đề. */
+  message?: string;
+  /** Người dùng bấm Esc hoặc bấm ra ngoài. Không nêu thì hộp không đóng được bằng hai cách đó. */
+  onClose?: () => void;
+  /** Phần tử nhận focus khi mở; mặc định là phần tử đầu tiên. */
+  first?: RefObject<HTMLElement | null>;
+  /** Hộp hỏi lại trước một việc, thay vì hộp thoại thường. */
+  alert?: boolean;
+  /** Nằm trên mọi hộp thoại khác. Chỉ dành cho hộp đăng nhập lại. */
+  above?: boolean;
+  children: ReactNode;
+}
+
+/** Hộp thoại giữ focus bên trong, và trả focus về chỗ cũ khi đóng. */
+export function Dialog({ open, title, message, onClose, first, alert, above, children }: DialogProps) {
+  const before = useRef<Element | null>(null);
+  const layer = above ? "z-relogin" : "z-dialog";
+  return (
+    <Base.Root open={open} onOpenChange={(next) => !next && onClose?.()}>
+      <Base.Portal>
+        <Base.Overlay className={`appear fixed inset-0 bg-scrim ${layer}`} />
+        <div className={`pointer-events-none fixed inset-0 flex items-center justify-center p-24 ${layer}`}>
+          <Base.Content
+            role={alert ? "alertdialog" : "dialog"}
+            aria-modal
+            {...(message ? {} : { "aria-describedby": undefined })}
+            onOpenAutoFocus={(event) => {
+              before.current = document.activeElement;
+              if (first?.current) {
+                event.preventDefault();
+                first.current.focus();
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              event.preventDefault();
+              if (before.current instanceof HTMLElement) before.current.focus();
+            }}
+            // Phím đang giữ đã làm việc của nó, như mở chính hộp này.
+            onEscapeKeyDown={(event) => (event.repeat || !onClose) && event.preventDefault()}
+            onPointerDownOutside={(event) => !onClose && event.preventDefault()}
+            onInteractOutside={(event) => !onClose && event.preventDefault()}
+            className="appear pointer-events-auto flex max-h-full w-dialog flex-col gap-16 overflow-y-auto rounded-card border border-line bg-page p-24"
+          >
+            <Base.Title className="text-heading font-semibold wrap-break-word">{title}</Base.Title>
+            {message && <Base.Description>{message}</Base.Description>}
+            {children}
+          </Base.Content>
+        </div>
+      </Base.Portal>
+    </Base.Root>
+  );
+}

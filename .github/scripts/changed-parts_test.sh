@@ -48,11 +48,12 @@ changed() {
   expect "$1" "$base" "$3"
 }
 
-all="api server desktop deploy"
+all="api server desktop frontend deploy"
 
 changed "server/ chạy cả deploy vì image đổi" server/main.go "server deploy"
 changed "chỉ docs/" docs/a.md ""
 changed "chỉ desktop/" desktop/main.go "desktop"
+changed "giao diện React chạy cả desktop vì app nhúng nó" desktop/frontend/src/app.tsx "desktop frontend"
 changed "chỉ deploy/" deploy/compose.yaml "deploy"
 changed ".dockerignore ảnh hưởng image" .dockerignore "deploy"
 changed "api/ chạy tất cả" api/openapi.yaml "$all"

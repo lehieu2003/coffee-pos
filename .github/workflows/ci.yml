@@ -27,6 +27,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       server: ${{ steps.filter.outputs.server }}
       desktop: ${{ steps.filter.outputs.desktop }}
+      frontend: ${{ steps.filter.outputs.frontend }}
       deploy: ${{ steps.filter.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -122,7 +123,22 @@ jobs:
         with:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.*
+      # Cài giao diện React, vì app nhúng nó khi build.
+      - uses: ./.github/actions/frontend
       - run: make check MODULES=desktop
+
+  # Giao diện React: kiểu, lint, định dạng, test và build.
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/frontend
+      - run: make check MODULES=frontend
 
   desktop-build:
     name: desktop-build (${{ matrix.goos }}, ${{ matrix.goarch }})
@@ -144,6 +160,7 @@ jobs:
           go-version-file: desktop/go.mod
           # Khóa cache không phân biệt nền tảng đích, nên các job sẽ ghi đè lẫn nhau.
           cache: false
+      - uses: ./.github/actions/frontend
       - run: make build MODULES=desktop
         env:
           GOOS: ${{ matrix.goos }}
@@ -170,8 +187,11 @@ jobs:
         with:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.*
+      - uses: ./.github/actions/frontend
       # Như make test-window; máy Windows của CI không có sẵn make.
-      - run: go test -tags window -count=1 -timeout 5m -v ./internal/windowtest
+      - run: pnpm --dir frontend build
+        working-directory: desktop
+      - run: go test -tags window -count=1 -timeout 5m -v ./internal/window
         working-directory: desktop
 
   # App thật với server thật trong Docker, nên chạy khi bất kỳ phần nào đổi.
@@ -189,6 +209,24 @@ jobs:
           go-version-file: desktop/go.mod
           cache-dependency-path: desktop/go.*
       - run: make e2e
+
+  # Giao diện React trong trình duyệt với server thật, nên cũng chạy khi bất kỳ phần nào đổi.
+  e2e-frontend:
+    needs: changes
+    if: contains(toJSON(needs.changes.outputs), 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          # Khóa cache trùng với job e2e.
+          cache: false
+      - uses: ./.github/actions/frontend
+      - run: make e2e-frontend
 
   # Image của server, triển khai, quay lại, sao lưu và khôi phục trên Docker của runner.
   deploy:
@@ -217,7 +255,7 @@ jobs:
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, desktop-window, e2e, deploy, security]
+    needs: [changes, api, api-breaking, server, migrations, desktop, frontend, desktop-build, desktop-window, e2e, e2e-frontend, deploy, security]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
