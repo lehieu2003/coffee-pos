@@ -36,6 +36,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	if !a.OnlyInstance() {
+		return
+	}
 	mygo.App.WhenReady(func() {
 		a.Open()
 		a.Bridge.Start(context.Background())

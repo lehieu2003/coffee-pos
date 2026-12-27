@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -72,6 +74,9 @@ func server() http.Handler {
 	return mux
 }
 
+// secondInstance là biến môi trường báo chương trình test này đóng vai bản app mở lần hai.
+const secondInstance = "COFFEE_TEST_SECOND_INSTANCE"
+
 func TestMain(m *testing.M) {
 	if _, err := os.Stat(dist + "/index.html"); err != nil {
 		panic("chưa có frontend/dist, chạy make build-frontend trước")
@@ -85,6 +90,14 @@ func TestMain(m *testing.M) {
 	app, err = New(bridge.Options{DefaultURL: strings.Replace(api.URL, "127.0.0.1", "localhost", 1), Dir: dir, Secrets: &secrets{}})
 	if err != nil {
 		panic(err)
+	}
+	if first := app.OnlyInstance(); os.Getenv(secondInstance) != "" {
+		if first {
+			panic("bản thứ hai không thấy bản đang chạy")
+		}
+		os.Exit(0)
+	} else if !first {
+		panic("đang có một lượt test-window khác")
 	}
 	mygo.App.OnWindowAllClosed(func() {})
 	code := make(chan int, 1)
@@ -288,5 +301,85 @@ func TestCloseAsksAboutUnsaved(t *testing.T) {
 	case <-closed:
 	case <-time.After(timeout):
 		t.Fatal("trang đồng ý mà cửa sổ không đóng")
+	}
+}
+
+// roles trả vai trò của mọi mục trong menu, kể cả menu con.
+func roles(m *mygo.Menu) (out []mygo.MenuRole) {
+	if m == nil {
+		return nil
+	}
+	var walk func([]*mygo.MenuItem)
+	walk = func(items []*mygo.MenuItem) {
+		for _, item := range items {
+			out = append(out, item.Role)
+			walk(item.Submenu)
+		}
+	}
+	walk(m.Items())
+	return out
+}
+
+func TestMenuCannotReload(t *testing.T) {
+	got := roles(mygo.App.Menu())
+	for _, role := range []mygo.MenuRole{mygo.RoleReload, mygo.RoleForceReload, mygo.RoleToggleDevTools} {
+		if slices.Contains(got, role) {
+			t.Errorf("menu có %s", role)
+		}
+	}
+	if runtime.GOOS != "darwin" {
+		return
+	}
+	// macOS chỉ có các phím tắt này khi menu có mục của chúng.
+	for _, role := range []mygo.MenuRole{mygo.RoleUndo, mygo.RoleRedo, mygo.RoleCut, mygo.RoleCopy, mygo.RolePaste, mygo.RoleSelectAll, mygo.RoleQuit} {
+		if !slices.Contains(got, role) {
+			t.Errorf("menu thiếu %s", role)
+		}
+	}
+}
+
+func TestContextMenuCannotReload(t *testing.T) {
+	e := &mygo.ContextMenuEvent{Menu: mygo.NewMenu([]*mygo.MenuItem{
+		{ID: mygo.ContextMenuBack}, {ID: mygo.ContextMenuForward}, {ID: mygo.ContextMenuReload}, {ID: mygo.ContextMenuPaste},
+	})}
+	trimContextMenu(e)
+	if items := e.Menu.Items(); len(items) != 1 || items[0].ID != mygo.ContextMenuPaste {
+		t.Errorf("menu chuột phải còn %d mục", len(items))
+	}
+}
+
+// Phím F5 và Ctrl+R của WebView2 chỉ có tác dụng khi trang có công cụ kiểm tra.
+func TestInspectorOnlyInDev(t *testing.T) {
+	w := open(t)
+	w.Page().OpenDevTools()
+	time.Sleep(time.Second)
+	if w.Page().IsDevToolsOpened() {
+		w.Page().CloseDevTools()
+		t.Error("mở được công cụ kiểm tra")
+	}
+}
+
+func TestSecondInstanceShowsWindow(t *testing.T) {
+	w := open(t)
+	w.Minimize()
+	for end := time.Now().Add(timeout); !w.IsMinimized(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Skip("hệ điều hành này không thu nhỏ cửa sổ")
+		}
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), timeout)
+	defer cancel()
+	second := exec.CommandContext(ctx, os.Args[0]) //nolint:gosec // Chính chương trình test này.
+	second.Env = append(os.Environ(), secondInstance+"=1")
+	if out, err := second.CombinedOutput(); err != nil {
+		t.Fatalf("bản thứ hai không tự thoát: %v\n%s", err, out)
+	}
+	for end := time.Now().Add(timeout); w.IsMinimized(); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("cửa sổ đang có không được đưa lên trước")
+		}
+	}
+	if n := len(mygo.Windows()); n != 1 {
+		t.Errorf("có %d cửa sổ", n)
 	}
 }
