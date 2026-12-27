@@ -27,6 +27,7 @@ const (
 	cancelToken  = "stop-AAAAAAAAAAAAAAAA_"
 	missingToken = "none-AAAAAAAAAAAAAAAA_"
 	staffName    = "Nguyễn Thu Ngân"
+	itemNote     = "ít ngọt, anh Minh 0900000000"
 )
 
 type shop struct {
@@ -104,7 +105,7 @@ func newShop(t *testing.T) *shop {
 	cash := order(7, cashToken, 1235000)
 	// Thêm ngược thứ tự, để thấy trang xếp theo position.
 	item(cash, 1, "Bạc xỉu", "", 35000, 1)
-	tea := item(cash, 0, `Trà <img src=x onerror=alert(1)> đào`, `ít ngọt & "nóng" <i>`, 400000, 3)
+	tea := item(cash, 0, `Trà <img src=x onerror=alert(1)> đào`, itemNote, 400000, 3)
 	s.exec(t, `INSERT INTO order_item_modifiers (order_item_id, position, modifier_id, group_name, name, price)
 		VALUES ($1, 1, $2, 'Topping', 'Trân châu', 5000), ($1, 0, $3, 'Đá', 'Ít <u>', 0)`, tea, pearl, lessIce)
 	pay(cash, "cash", false, 1235000, 5678000)
@@ -152,7 +153,6 @@ func TestReceiptShowsOrder(t *testing.T) {
 		`<html lang="vi">`, "Quán &lt;b&gt;Mây&lt;/b&gt;", "1 Đường A", "028 1234 5678",
 		"007", "00:31 28/12/2026",
 		"Trà &lt;img src=x onerror=alert(1)&gt; đào", "1.200.000đ", "3 × 400.000đ", "Size: L", "Đá: Ít &lt;u&gt;", "Topping: Trân châu (+5.000đ)",
-		"ít ngọt &amp; &#34;nóng&#34; &lt;i&gt;",
 		"Bạc xỉu", "35.000đ",
 		"Tổng cộng", "1.235.000đ", "Tiền mặt",
 		"Cảm ơn quý khách\n&lt;script&gt;alert(1)&lt;/script&gt;")
@@ -164,12 +164,22 @@ func TestReceiptHidesInternalData(t *testing.T) {
 	for _, token := range []string{cashToken, demoToken} {
 		body := s.get(t, "/r/"+token, guest).Body.String()
 		// 5.678.000 là tiền khách đưa, 4.443.000 là tiền thừa, 777.000 là tiền đầu ca.
-		secrets := append([]string{staffName, "thungan1", "5.678.000", "5678000", "4.443.000", "777.000", token}, s.ids...)
+		secrets := append([]string{staffName, "thungan1", "5.678.000", "5678000", "4.443.000", "777.000", token, "Ghi chú", itemNote}, s.ids...)
 		for _, secret := range secrets {
 			if strings.Contains(body, secret) {
 				t.Errorf("trang của %s có %q", token, secret)
 			}
 		}
+	}
+}
+
+// Thu ngân có thể gõ tên hay số điện thoại khách vào ghi chú, nên trang không được đọc cột đó.
+func TestReceiptDoesNotReadNotes(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	s.exec(t, "ALTER TABLE order_items RENAME note TO note_moved")
+	if w := s.get(t, "/r/"+cashToken, guest); w.Code != http.StatusOK {
+		t.Errorf("phản hồi = %d, cần 200: %s", w.Code, s.log)
 	}
 }
 
@@ -227,7 +237,7 @@ func TestSecurityHeaders(t *testing.T) {
 		w := s.get(t, path, guest)
 		body := w.Body.String()
 		for key, want := range map[string]string{
-			"Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow",
+			"Cache-Control": "no-store, no-transform", "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex, nofollow",
 			"X-Content-Type-Options": "nosniff",
 		} {
 			if got := w.Header().Get(key); got != want {
@@ -291,6 +301,20 @@ func TestRateLimitPerIP(t *testing.T) {
 	}
 	if w := s.get(t, "/r/"+cashToken, "192.0.2.2:1234"); w.Code != http.StatusOK {
 		t.Errorf("IP khác = %d, cần 200", w.Code)
+	}
+}
+
+// Cả quán thường chung một IP công khai, nên mã gõ sai không được làm người khác hết lượt.
+func TestMalformedTokenDoesNotCount(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	for i := range 100 {
+		if w := s.get(t, "/r/sai", guest); w.Code != http.StatusNotFound {
+			t.Fatalf("lần %d = %d, cần 404", i+1, w.Code)
+		}
+	}
+	if w := s.get(t, "/r/"+cashToken, guest); w.Code != http.StatusOK {
+		t.Errorf("mã đúng = %d, cần 200", w.Code)
 	}
 }
 

@@ -1,5 +1,6 @@
 // Package receipt là trang hóa đơn công khai. Ai có đường dẫn đều xem được và trang mở ra Internet qua đường hầm, nên nó
-// chỉ có những gì in trên hóa đơn: không có tên nhân viên, mã nội bộ, ca hay tiền khách đưa.
+// chỉ có những gì in trên hóa đơn: không có tên nhân viên, mã nội bộ, ca hay tiền khách đưa. Ghi chú của món cũng
+// không có, vì thu ngân có thể gõ tên hay số điện thoại khách vào đó.
 package receipt
 
 import (
@@ -86,14 +87,15 @@ func Handler(pool *pgxpool.Pool, logger *slog.Logger, clientIP func(context.Cont
 
 func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if wait, ok := h.limiter.allow(h.clientIP(ctx)); !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
-		h.write(w, r, http.StatusTooManyRequests, "message", tooMany)
-		return
-	}
+	// Mã sai dạng không hỏi database, nên không tính vào giới hạn: cả quán thường chung một IP công khai.
 	token := r.PathValue("token")
 	if !tokenPattern.MatchString(token) {
 		h.write(w, r, http.StatusNotFound, "message", notFound)
+		return
+	}
+	if wait, ok := h.limiter.allow(h.clientIP(ctx)); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(wait.Seconds()))))
+		h.write(w, r, http.StatusTooManyRequests, "message", tooMany)
 		return
 	}
 	data, err := h.read(ctx, token)
@@ -125,7 +127,8 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, status int, name
 	header.Set("Content-Type", "text/html; charset=utf-8")
 	header.Set("Content-Length", strconv.Itoa(body.Len()))
 	header.Set("Content-Security-Policy", contentPolicy)
-	header.Set("Cache-Control", "no-store")
+	// no-transform để CDN không chèn hay sửa gì trong trang.
+	header.Set("Cache-Control", "no-store, no-transform")
 	// Đường dẫn là bí mật, không gửi nó cho trang khác.
 	header.Set("Referrer-Policy", "no-referrer")
 	header.Set("X-Robots-Tag", "noindex, nofollow")
@@ -148,10 +151,10 @@ type receipt struct {
 }
 
 type item struct {
-	Name, Variant, Note string
-	UnitPrice, Total    int64
-	Quantity            int
-	Modifiers           []modifier
+	Name, Variant    string
+	UnitPrice, Total int64
+	Quantity         int
+	Modifiers        []modifier
 }
 
 type modifier struct {
@@ -186,7 +189,7 @@ func (h *handler) read(ctx context.Context, token string) (receipt, error) {
 		r.Method = "Chuyển khoản"
 	}
 
-	rows, err := h.pool.Query(ctx, `SELECT i.product_name, i.variant_name, i.note, i.unit_price, i.total, i.quantity,
+	rows, err := h.pool.Query(ctx, `SELECT i.product_name, i.variant_name, i.unit_price, i.total, i.quantity,
 			(SELECT coalesce(jsonb_agg(jsonb_build_object('group', m.group_name, 'name', m.name, 'price', m.price)
 				ORDER BY m.position), '[]') FROM order_item_modifiers m WHERE m.order_item_id = i.id)
 		FROM order_items i JOIN orders o ON o.id = i.order_id
@@ -195,8 +198,7 @@ func (h *handler) read(ctx context.Context, token string) (receipt, error) {
 		return receipt{}, err
 	}
 	r.Items, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (i item, err error) {
-		err = row.Scan(&i.Name, &i.Variant, &i.Note, &i.UnitPrice, &i.Total, &i.Quantity, &i.Modifiers)
-		i.Note = strings.TrimSpace(i.Note)
+		err = row.Scan(&i.Name, &i.Variant, &i.UnitPrice, &i.Total, &i.Quantity, &i.Modifiers)
 		return i, err
 	})
 	return r, err

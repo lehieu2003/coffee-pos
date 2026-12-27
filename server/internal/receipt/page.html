@@ -39,7 +39,6 @@
 <p>{{.Quantity}} × {{money .UnitPrice}}</p>
 <p>Size: {{.Variant}}</p>
 {{range .Modifiers}}<p>{{.Group}}: {{.Name}}{{if .Price}} (+{{money .Price}}){{end}}</p>
-{{end}}{{with .Note}}<p>Ghi chú: {{.}}</p>
 {{end}}</li>
 {{end}}</ul>
 <dl>

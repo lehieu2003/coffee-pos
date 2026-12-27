@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -121,5 +122,44 @@ func TestConcurrentUpdatesOneWins(t *testing.T) {
 	}
 	if saved != 1 {
 		t.Errorf("%d lần sửa cùng thành công, cần 1", saved)
+	}
+}
+
+// Khách mở địa chỉ này từ Internet, nên nó phải là tên miền.
+func TestPublicURLNeedsDomain(t *testing.T) {
+	t.Parallel()
+	pool := dbtest.New(t)
+	ctx, _ := asManager(t, pool)
+	s := settings.NewService(pool)
+	label := strings.Repeat("a", 63)
+	for _, url := range []string{
+		"https://.", "https://-", "https://a..b", "https://.a.vn", "https://a.vn.", "https://-a.vn", "https://a-.vn",
+		"https://a.vn:0", "https://a.vn:00", "https://a.vn:65536", "https://a.vn:99999",
+		"https://localhost", "https://LOCALHOST", "https://localhost:8080", "https://quan.localhost", "https://quan",
+		"https://192.0.2.1", "https://192.0.2.1:443", "https://127.1", "https://1", "https://0x7f.0x1", "https://a.1",
+		"https://" + label + "a.vn",
+		"https://a.vn/", "http://a.vn", "https://[2001:db8::1]", "https://a@b.vn", "a.vn",
+	} {
+		in := input
+		in.PublicURL = url
+		_, err := s.Update(ctx, 1, in)
+		var apiErr apierr.Error
+		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Code != apierr.CodeInvalidRequest ||
+			apiErr.Field != "public_url" || apiErr.Message == "" {
+			t.Errorf("%s: lỗi = %v, cần invalid_request ở public_url", url, err)
+		}
+	}
+	version := int64(1)
+	for _, url := range []string{
+		"", "https://a.vn", "https://hoadon.example.com:8443", "https://a.vn:65535", "https://1.a.vn", "https://xn--qun-qla.vn",
+		"https://" + label + ".xn--p1ai", "https://a--b.vn",
+	} {
+		in := input
+		in.PublicURL = url
+		if _, err := s.Update(ctx, version, in); err != nil {
+			t.Errorf("%s: %v", url, err)
+			continue
+		}
+		version++
 	}
 }

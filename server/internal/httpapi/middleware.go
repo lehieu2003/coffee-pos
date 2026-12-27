@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"runtime/debug"
 	"slices"
 	"strings"
@@ -120,9 +121,19 @@ func logRequests(logger *slog.Logger, next http.Handler) http.Handler {
 	})
 }
 
-// loggedPath bỏ mã hóa đơn, vì ai có mã đều xem được hóa đơn. Bỏ mọi thứ sau /r/ ở bất kỳ đâu, để đường dẫn viết khác đi,
-// như //r/ hay /R/, cũng không làm lộ mã.
+// tokenLike là chuỗi đủ dài để chứa một mã hóa đơn 22 ký tự.
+var tokenLike = regexp.MustCompile(`[A-Za-z0-9_-]{22,}`)
+
+// loggedPath bỏ mã hóa đơn, vì ai có mã đều xem được hóa đơn. Bỏ mọi thứ sau /r/ ở bất kỳ đâu, và mọi chuỗi có thể chứa mã
+// ở chỗ khác, để đường dẫn viết sai, như //r/, /R/ hay /r%252F, cũng không làm lộ mã. Chỉ giữ UUID, vì ID của mục không
+// phải bí mật. Phải bỏ trước khi cắt ngắn, nếu không một phần của mã có thể còn lại.
 func loggedPath(path string) string {
+	path = tokenLike.ReplaceAllStringFunc(path, func(s string) string {
+		if len(s) == 36 && uuid.Validate(s) == nil {
+			return s
+		}
+		return "…"
+	})
 	for i := range path {
 		if rest := path[i:]; len(rest) > len(receiptPrefix) && strings.EqualFold(rest[:len(receiptPrefix)], receiptPrefix) {
 			return shorten(path[:i]) + receiptPrefix + "…"

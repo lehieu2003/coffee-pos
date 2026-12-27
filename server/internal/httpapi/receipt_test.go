@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/google/uuid"
 )
 
 const receiptToken = "hoadon-AAAAAAAAAAAAAA_" //nolint:gosec // mã giả cho test
@@ -39,7 +41,7 @@ func TestReceiptLimitUsesClientIP(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
 	get := func(forwarded string) response {
-		return s.do(t, request{method: "GET", path: "/r/sai", remote: proxyAddr, forwarded: forwarded})
+		return s.do(t, request{method: "GET", path: "/r/khongco-AAAAAAAAAAAAA_", remote: proxyAddr, forwarded: forwarded})
 	}
 	for range 60 {
 		// Phần bên trái do khách tự ghi, không được tính là IP mới.
@@ -56,7 +58,9 @@ func TestReceiptTokenNotLogged(t *testing.T) {
 	paths := []string{
 		"/r/" + receiptToken, "/r/" + receiptToken + "/", "/r/" + receiptToken + "/x", "//r/" + receiptToken, "/r//" + receiptToken,
 		"/x/../r/" + receiptToken, "/R/" + receiptToken, "/r%2F" + receiptToken, "/r/" + receiptToken + "?a=" + receiptToken,
-		"/v1/r/" + receiptToken,
+		"/v1/r/" + receiptToken, "/r%252F" + receiptToken, "/r%5C" + receiptToken, "/r./" + receiptToken, "/r%20/" + receiptToken,
+		"/r;/" + receiptToken, "/" + receiptToken, "/" + receiptToken + "/r/x", "/v1/orders/" + receiptToken,
+		"/" + strings.Repeat("x/", 95) + receiptToken,
 	}
 	for _, path := range paths {
 		s.do(t, request{method: "GET", path: path})
@@ -69,10 +73,25 @@ func TestReceiptTokenNotLogged(t *testing.T) {
 	if strings.Contains(out, receiptToken) {
 		t.Errorf("log có mã hóa đơn:\n%s", out)
 	}
+	// Đường dẫn dài bị cắt cũng không được để lại một phần mã.
+	if strings.Contains(out, receiptToken[:8]) {
+		t.Error("log có một phần mã hóa đơn")
+	}
 	if !strings.Contains(out, `"path":"/r/…"`) || !strings.Contains(out, "payments") {
 		t.Errorf("log thiếu yêu cầu hoặc chi tiết lỗi:\n%s", out)
 	}
 	if got := strings.Count(out, `"msg":"yêu cầu"`); got != 2*len(paths)+1 {
 		t.Errorf("log có %d yêu cầu, cần %d", got, 2*len(paths)+1)
+	}
+}
+
+// ID của mục không phải bí mật, và cần để tìm lại việc đã làm.
+func TestLogKeepsIDs(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	path := "/v1/products/" + uuid.NewString() + "/availability"
+	s.do(t, request{method: "PATCH", path: path})
+	if out := s.logs.String(); !strings.Contains(out, `"path":"`+path+`"`) {
+		t.Errorf("log thiếu %s: %s", path, out)
 	}
 }

@@ -59,14 +59,25 @@ func TestSettingsValidation(t *testing.T) {
 	for name, tt := range map[string]struct {
 		field, value string
 	}{
-		"tên trắng":        {"shop_name", " \u200b\t"},
-		"tên xuống dòng":   {"shop_name", "Quán\nMây"},
-		"tên quá dài":      {"shop_name", strings.Repeat("ớ", 101)},
-		"điện thoại chữ":   {"phone", "gọi Lan"},
-		"chân quá dài":     {"receipt_footer", strings.Repeat("ớ", 301)},
-		"URL có / ở cuối":  {"public_url", "https://hoadon.example.com/"},
-		"URL có đường dẫn": {"public_url", "https://hoadon.example.com/r"},
-		"URL http":         {"public_url", "http://hoadon.example.com"},
+		"tên trắng":         {"shop_name", " \u200b\t"},
+		"tên xuống dòng":    {"shop_name", "Quán\nMây"},
+		"tên quá dài":       {"shop_name", strings.Repeat("ớ", 101)},
+		"điện thoại chữ":    {"phone", "gọi Lan"},
+		"chân quá dài":      {"receipt_footer", strings.Repeat("ớ", 301)},
+		"URL có / ở cuối":   {"public_url", "https://hoadon.example.com/"},
+		"URL có đường dẫn":  {"public_url", "https://hoadon.example.com/r"},
+		"URL http":          {"public_url", "http://hoadon.example.com"},
+		"URL toàn chấm":     {"public_url", "https://."},
+		"URL toàn gạch":     {"public_url", "https://-"},
+		"URL cổng 0":        {"public_url", "https://hoadon.example.com:0"},
+		"địa chỉ 2 dòng":    {"address", "1 Đường A\nQuận 1"},
+		"địa chỉ có tab":    {"address", "1\tĐường A"},
+		"địa chỉ đổi hướng": {"address", "1 Đường \u202eA"},
+		"địa chỉ quá dài":   {"address", strings.Repeat("ớ", 201)},
+		"chân đổi hướng":    {"receipt_footer", "Cảm ơn \u2067quý khách"},
+		"chân có dấu RLM":   {"receipt_footer", "Cảm ơn\u200f"},
+		"chân có ESC":       {"receipt_footer", "Cảm ơn\x1b@"},
+		"chân có CR":        {"receipt_footer", "Cảm\rơn"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			res := s.call(t, manager, "PUT", "/v1/settings", settingsBody(object{tt.field: tt.value}))
@@ -79,4 +90,23 @@ func TestSettingsValidation(t *testing.T) {
 	}
 	s.call(t, manager, "PUT", "/v1/settings",
 		settingsBody(object{"address": "", "phone": "", "receipt_footer": "", "public_url": ""})).want(t, http.StatusOK)
+}
+
+func TestSettingsTextNormalized(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	manager := s.session(t, s.addUser(t, "quanly", "manager"))
+	got := decode[httpapi.Settings](t, s.call(t, manager, "PUT", "/v1/settings", settingsBody(object{
+		// Khoảng trắng hai đầu không tính vào độ dài.
+		"address":        " \n" + strings.Repeat("ớ", 200) + "\t ",
+		"receipt_footer": "\r\n " + norm.NFD.String("Cảm ơn") + "\u200b\r\n\r\nHẹn gặp lại ❤\ufe0f \n",
+	})), http.StatusOK)
+	if got.Address != strings.Repeat("ớ", 200) || got.ReceiptFooter != norm.NFC.String("Cảm ơn")+"\n\nHẹn gặp lại ❤\ufe0f" {
+		t.Errorf("đã lưu địa chỉ %q, chân hóa đơn %q", got.Address, got.ReceiptFooter)
+	}
+	got = decode[httpapi.Settings](t, s.call(t, manager, "PUT", "/v1/settings",
+		settingsBody(object{"address": "  ", "receipt_footer": "\n", "version": 2})), http.StatusOK)
+	if got.Address != "" || got.ReceiptFooter != "" {
+		t.Errorf("chỉ có khoảng trắng mà lưu thành %q, %q", got.Address, got.ReceiptFooter)
+	}
 }
