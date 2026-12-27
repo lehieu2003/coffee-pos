@@ -114,7 +114,7 @@ Tên bắt đầu bằng `Test` là test tự động, chạy trong CI của m�
 | Yêu cầu | Bằng chứng | PR |
 |---|---|---|
 | Tiếng Việt, dùng được ở 1280×800, vùng bấm từ 44 | `uitest.Check` trong mọi test màn hình và `TestFoundation` | #4, #9, #11 |
-| Tương phản sáng và tối | `TestContrast`; trừ [lỗi đã biết](#6-lỗi-và-hạn-chế-đã-biết) | #4 |
+| Tương phản sáng và tối | `TestContrast` | #4 |
 | Luôn hiện trạng thái kết nối | `TestOfflineBanner`, `TestConnectionCheckedEvery10Seconds`, `TestFoundation` | #4 |
 | Hết phiên thì giữ nội dung đang nhập | `TestSessionExpiryKeepsForm` (món và nhân viên) | #9, #11 |
 | Bấm Lưu nhiều lần chỉ gửi một lần | `TestDoubleSaveSendsOnce` | #9, #11 |
@@ -168,7 +168,6 @@ Làm sau khi Task 11 (CD staging và quét bảo mật) merge, theo Step 3 của
 
 ## 6. Lỗi và hạn chế đã biết
 
-- **Tương phản:** ở chế độ sáng, dòng phụ của thông báo lỗi (như "Không kết nối được máy chủ…") là chữ trắng mờ 75% trên `#B91C1C`, đạt 4,16:1, dưới mức 4,5:1 của [hệ thiết kế](../../design-system/coffee-pos/MASTER.md). Độ mờ do MyGo đặt cố định. Chế độ tối đạt 5,3:1.
 - **Màn đang mở mà không ai bấm:** người vừa bị khóa hoặc mất vai trò vẫn thấy nội dung cũ cho đến lần gọi server kế tiếp. Server từ chối mọi yêu cầu của họ ngay lập tức.
 - **Người bị khóa** chỉ thấy "Phiên đăng nhập đã hết hạn", rồi "Tên đăng nhập hoặc mật khẩu không đúng". Server cố ý không nói tài khoản đang bị khóa, để không lộ tên đăng nhập nào có thật.
 
