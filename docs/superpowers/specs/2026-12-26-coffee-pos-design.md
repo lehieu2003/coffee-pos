@@ -1,6 +1,6 @@
 # Thiết kế Coffee POS
 
-Ngày: 2026-12-26. Trạng thái: **đã duyệt**. Sửa ngày 2026-12-27 theo quyết định của chủ dự án: không hoàn tiền; giảm giá chỉ qua mã QR trong tài khoản khách; chuyển khoản là bản demo.
+Ngày: 2026-12-26. Trạng thái: bản đầu **đã duyệt**; bản sửa này **chờ duyệt**. Sửa ngày 2026-12-27 theo quyết định của chủ dự án: không hoàn tiền; giảm giá chỉ qua mã QR trong tài khoản khách; chuyển khoản là bản demo; server chuyển từ VPS về quán; thêm chốt ca, lưu chờ, chọn món nhanh, tem dán ly.
 Yêu cầu gốc: [`docs/use-cases.pdf`](../../use-cases.pdf) (UC-01 đến UC-26).
 
 Quy ước: **[Bạn chốt]** là điều chủ dự án đã nói hoặc có trong PDF. **[Đề xuất]** là lựa chọn của người thiết kế, có thể đổi.
@@ -12,14 +12,15 @@ Hệ thống cho quán cafe bán tại quầy: khách gọi món, trả tiền, 
 **Mục tiêu**
 - [Bạn chốt] Làm đủ 26 use case, không dừng ở MVP.
 - [Bạn chốt] App desktop dùng MyGo.
-- [Bạn chốt] Server đặt trên VPS.
+- [Bạn chốt] Server đặt tại quán, theo hướng của dự án [open-pos](https://github.com/Mirai3103/open-pos). Chỉ học ý tưởng, không chép code vì repo đó không có giấy phép.
+- [Bạn chốt] Giữ thành viên, điểm, mã giảm giá QR và pager ESP32.
 - [Bạn chốt] Làm như dự án thật, có CI/CD đầy đủ (mục 12).
 
 **Ngoài phạm vi**
 - [Bạn chốt] Chọn bàn, quản lý bàn.
 - [Bạn chốt] Hoàn tiền. Đơn đã thanh toán thì không hoàn và không hủy; nhân viên làm sai thì tự chịu, ngoài hệ thống. Vì vậy phần hoàn tiền của UC-06 không làm.
 - [Bạn chốt] Nhận chuyển khoản thật. Hiện chỉ làm bản demo, chưa liên hệ ngân hàng hay cổng thanh toán.
-- [Đề xuất] Bán hàng khi mất Internet, nhiều chi nhánh, khách đặt món qua app, giao hàng, tự đối soát ngân hàng, hóa đơn điện tử gửi cơ quan thuế, chốt ca và đếm két.
+- [Đề xuất] Nhiều chi nhánh, khách đặt món qua app, giao hàng, tự đối soát ngân hàng, hóa đơn điện tử gửi cơ quan thuế. Chủ quán cần hỏi kế toán về hóa đơn điện tử trước khi bán thật.
 
 **Không được xảy ra**
 - Thu tiền một lần nhưng ghi hai lần, hoặc cộng/trừ điểm trùng.
@@ -30,28 +31,39 @@ Hệ thống cho quán cafe bán tại quầy: khách gọi món, trả tiền, 
 
 | Cách | Ưu | Nhược |
 |---|---|---|
-| A. Server tại quán, app khách đi qua VPS | Mất Internet vẫn bán được | Phải có máy luôn bật ở quán |
-| **B. Tất cả trên VPS (đã chọn)** | Dễ triển khai, xem từ xa dễ, một database | Mất Internet là ngừng bán, pager không báo |
+| **A. Server tại quán, app khách đi qua đường hầm (đã chọn ngày 2026-12-27)** | Mất Internet vẫn bán, pha chế và báo pager được; không thuê VPS; một database | Phải có một máy bật trong giờ bán; máy đó tắt thì app khách và xem từ xa cũng ngừng |
+| B. Tất cả trên VPS (chọn lúc đầu, đã bỏ) | Dễ triển khai, xem từ xa dễ | Mất Internet là ngừng bán, pager không báo |
 | C. Hai nơi, tự đồng bộ | Chịu lỗi tốt nhất | Phức tạp, dễ lệch điểm và voucher |
 
-**Giảm rủi ro của cách B**
-- Quán nên có 4G dự phòng cho router. Đây là biện pháp chính.
-- App luôn hiện trạng thái kết nối. Khi mất mạng, giỏ hàng đang nhập được giữ trên máy, nút thanh toán bị khóa.
-- Mỗi thao tác ghi có khóa chống trùng, nên gửi lại sau khi rớt mạng không tạo bản ghi thứ hai.
-- Màn pha chế giữ danh sách đơn tải gần nhất để barista làm tiếp và gọi mã đơn bằng miệng.
+**Giảm rủi ro của cách A**
+- Máy chủ hỏng là rủi ro lớn nhất. Sao lưu tự động ra nơi thứ hai (USB hoặc cloud) và có cách khôi phục lên máy khác trong 30 phút, được diễn tập.
+- Nên có bộ lưu điện cho máy chủ và router. Máy chủ nối dây mạng, không dùng Wi-Fi.
+- Máy bán mất kết nối LAN thì giữ giỏ hàng, khóa nút thanh toán và hiện trạng thái. Mỗi thao tác ghi có khóa chống trùng.
+- Màn pha chế giữ danh sách đơn tải gần nhất để barista làm tiếp.
 
 ## 3. Kiến trúc
 
 ```text
-Desktop MyGo (thu ngân, pha chế, giao đồ, quản lý) ─┐ HTTPS + SSE
-App khách Flutter ──────────────────────────────────┤
-                                                    ▼
-                               VPS: Caddy → Go API → PostgreSQL
-                                              │
-                                          Mosquitto
-                                              ▲ MQTT qua TLS
-Pager ESP32 ──────────────────────────────────┘
+                          TẠI QUÁN (mạng LAN, không cần Internet)
+Desktop MyGo (thu ngân, pha chế, giao đồ, quản lý) ── HTTPS + SSE ─┐
+Pager ESP32 ─────────────────────────────────────── MQTT qua TLS ─┤
+                                                                   ▼
+              Máy chủ quán: Coffee POS Server (Go API + broker MQTT) → PostgreSQL
+                                          ▲
+                              cổng lọc, chỉ cho phần khách
+                                          ▲
+                                  Cloudflare Tunnel
+══════════════════════════════════ Internet ═══════════════════════
+App khách Flutter, trang hóa đơn ─────────┘
 ```
+
+**Máy chủ quán**
+- [Đề xuất] Một app cài đặt riêng làm bằng MyGo: tự cài PostgreSQL 18 và server, tạo quản lý đầu tiên, bật, tắt, xem trạng thái, sao lưu, khôi phục, cập nhật, bật đường hầm. Chủ quán không phải gõ lệnh.
+- PostgreSQL và server chạy nền cùng hệ điều hành, không cần ai đăng nhập Windows. PostgreSQL chỉ nghe trên chính máy đó.
+- [Đề xuất] Broker MQTT nằm trong server Go, không phải cài thêm Mosquitto.
+- Máy chủ có thể dùng chung với máy thu ngân.
+- Máy bán kết nối bằng HTTPS với chứng chỉ do server tự tạo. Lần đầu ghép máy, app hiện mã xác nhận để so với mã trên máy chủ, sau đó chỉ tin đúng chứng chỉ ấy. Mật khẩu không bao giờ đi qua LAN dưới dạng đọc được.
+- Đường hầm mặc định tắt. Khi bật chỉ mở `/r/*` và API của khách; API nhân viên trả 404. Đường hầm lỗi không ảnh hưởng bán hàng.
 
 | Thư mục | Nội dung |
 |---|---|
@@ -61,7 +73,8 @@ Pager ESP32 ──────────────────────�
 | `firmware/` | Firmware ESP32 (PlatformIO, Arduino framework) |
 | `customer/` | App khách Flutter |
 | `tools/pager-sim/` | Pager giả lập nói cùng giao thức MQTT |
-| `deploy/` | Docker Compose, Caddy, Mosquitto, sao lưu, giám sát |
+| `launcher/` | App cài đặt và quản lý máy chủ quán |
+| `deploy/` | Môi trường chạy thử trên máy phát triển và CI. Script cho VPS của bước 1 giữ lại đến khi `launcher/` thay thế xong rồi xóa |
 | `.github/` | Workflow CI/CD, Dependabot, mẫu PR |
 
 **Lựa chọn kỹ thuật**
@@ -75,14 +88,15 @@ Pager ESP32 ──────────────────────�
 
 | Quyền | Thu ngân | Barista | Giao đồ | Quản lý |
 |---|---|---|---|---|
-| Tạo đơn, thanh toán, in lại, cấp pager | ✓ | | | ✓ |
+| Tạo đơn, thanh toán, in lại, cấp pager, mở và chốt ca | ✓ | | | ✓ |
+| Xem lịch sử ca | | | | ✓ |
 | Đăng ký và nhận diện thành viên | ✓ | | | ✓ |
 | Cập nhật món pha chế, tắt/mở món hết hàng | | ✓ | | ✓ |
 | Báo lại pager, giao đồ, thu pager | ✓ | | ✓ | ✓ |
 | Hủy đơn chưa thanh toán | ✓ | | | ✓ |
 | Chỉnh điểm, menu, kho, nhân viên, chương trình, báo cáo | | | | ✓ |
 
-Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở mọi API; ẩn nút trên giao diện không thay cho việc này. Khóa tài khoản làm phiên đăng nhập mất hiệu lực ngay. Tài khoản quản lý đầu tiên được tạo bằng lệnh trên server. Không thể khóa quản lý cuối cùng.
+Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở mọi API; ẩn nút trên giao diện không thay cho việc này. Khóa tài khoản làm phiên đăng nhập mất hiệu lực ngay. Tài khoản quản lý đầu tiên được tạo trong app cài đặt máy chủ. Không thể khóa quản lý cuối cùng.
 
 ## 5. Màn hình desktop
 
@@ -99,7 +113,8 @@ Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở 
 └────────────────────────────────────────────────────────┘
 ```
 
-- **Thu ngân:** bán hàng, thanh toán, tra cứu đơn, thành viên.
+- **Thu ngân:** bán hàng, thanh toán, lưu chờ, tra cứu đơn, mở và chốt ca, thành viên.
+- [Đề xuất] Chọn món nhanh: ô món hiện số lượng đã chọn và mã tắt từ chữ đầu, như `CPSD` cho Cà phê sữa đá; tìm được bằng mã tắt; có phím tắt cho tìm món và thu tiền.
 - **Pha chế:** đơn theo thứ tự thanh toán, tùy chọn từng món, bấm để chuyển trạng thái món.
 - **Giao đồ:** đơn đã sẵn sàng, trạng thái pager, báo lại, giao đồ, thu pager.
 - **Quản lý:** báo cáo, menu, kho, nhân viên, chương trình, khách hàng, pager, nhật ký, cài đặt.
@@ -152,7 +167,17 @@ PENDING_PAYMENT → PAID → PREPARING → READY → COMPLETED
 - Trừ kho khi món chuyển sang `MAKING`. Tồn âm vẫn cho bán nhưng phải cảnh báo, vì số liệu kho có thể lệch thực tế.
 - Cảnh báo khi dưới ngưỡng. Quản lý hoặc barista tắt món hết hàng thủ công.
 
-### 6.6 Nhật ký
+### 6.6 Ca làm việc
+- [Bạn chốt] Có mở ca, chốt ca và đếm két, để biết ca nào thiếu tiền và ai chịu trách nhiệm.
+- [Đề xuất] Quán có một két, nên mỗi lúc chỉ một ca mở. Mở ca nhập tiền đầu ca. Phải có ca đang mở mới thu tiền được.
+- Tiền đáng có = tiền đầu ca + tiền mặt đã thu + thu khác − chi khác. Thu, chi khác phải có lý do. Chuyển khoản demo không tính vào két.
+- Chốt ca: thu ngân nhập số tiền đếm được trước, sau đó app mới hiện số đáng có và chênh lệch. Đếm lại được, nhưng mọi lần đếm đều được lưu. Có chênh lệch thì phải ghi chú.
+- Bắt đầu đếm thì ngừng thu tiền và không quay lại bán được. Còn đơn chờ thanh toán thì chưa đếm được. Ca đã chốt không sửa.
+
+### 6.7 Tem dán ly
+[Đề xuất] Khi đơn đã thanh toán, in mỗi ly một tem 50×30 mm gồm mã đơn, tên món, size, tùy chọn, ghi chú. Cần máy in tem riêng; tắt được. Làm ở bước 3.
+
+### 6.8 Nhật ký
 Ghi người thực hiện, thời điểm, trước và sau, lý do cho: hủy đơn, chỉnh điểm, giá, nhân viên, chương trình, kho, pager bị mất. Không có API sửa hoặc xóa nhật ký.
 
 ## 7. Pager
@@ -189,14 +214,17 @@ Dùng các bảng gợi ý trong PDF, thêm: `user_roles`, `sessions`, `categori
 - API dưới `/v1`. Mọi thao tác ghi về đơn, tiền, điểm, kho và pager cần header `Idempotency-Key`. Cùng khóa nhưng khác nội dung thì bị từ chối.
 - Lỗi có mã ổn định và thông báo tiếng Việt. Khi hết thời gian chờ, app gửi lại bằng cùng khóa, không tạo thao tác mới.
 - Mật khẩu băm Argon2id. Token phiên lưu ở server dưới dạng băm, ở desktop trong kho bí mật của hệ điều hành. Giới hạn số lần đăng nhập và xin mã xác minh.
-- Chỉ mở cổng HTTPS và MQTT TLS. PostgreSQL không mở ra Internet.
+- Máy chủ quán chỉ mở cổng HTTPS và MQTT TLS trong LAN. Không mở cổng nào trên router. PostgreSQL chỉ nghe trên máy chủ.
+- Wi-Fi của khách phải tách khỏi mạng của máy bán.
 - API của khách và nhân viên dùng loại phiên riêng. Khách chỉ đọc được dữ liệu của mình.
-- Bí mật nằm trong biến môi trường, không đưa vào Git.
-- Sao lưu database mỗi đêm ra ngoài VPS, giữ 30 ngày, có script khôi phục được chạy thử.
+- Bí mật tạo lúc cài, nằm trong file chỉ tài khoản dịch vụ đọc được, không đưa vào Git.
+- Sao lưu database mỗi ngày, trước mỗi lần cập nhật và khi bấm nút; mã hóa, giữ 30 ngày, có bản ở nơi thứ hai. Thiếu nơi thứ hai hoặc sao lưu lỗi thì app cảnh báo quản lý.
 
 ## 10. App khách
 
-Đăng ký, xác minh email, đăng nhập, QR thành viên, số dư, lịch sử, hạn điểm, hạng, phần thưởng, đổi thưởng và voucher. Không đặt món hay thanh toán.
+Đăng ký, xác minh email, đăng nhập, QR thành viên, số dư, lịch sử, hạn điểm, hạng, phần thưởng, đổi thưởng và mã giảm giá. Không đặt món hay thanh toán.
+
+App khách đi qua đường hầm nên cần máy chủ quán đang bật và có Internet. App giữ QR thành viên và các mã giảm giá đã tải để khách vẫn mở được khi không kết nối được; mã chỉ được kiểm tra và trừ khi thu ngân quét.
 
 ## 11. Báo cáo
 
@@ -211,7 +239,7 @@ Theo khoảng ngày: doanh thu gộp, giảm giá, doanh thu thuần, số đơn
 | Phần | Kiểm tra |
 |---|---|
 | API | Lint OpenAPI, phát hiện thay đổi phá vỡ, code sinh ra phải khớp với file đã commit |
-| Server | Format, `go vet`, lint, test với race detector, test tích hợp với PostgreSQL và Mosquitto thật, chạy migration từ database trống và từ bản trước |
+| Server | Format, `go vet`, lint, test với race detector, test tích hợp với PostgreSQL thật và broker MQTT trong server, chạy migration từ database trống và từ bản trước |
 | Desktop | `go vet`, `mygo vet`, test giao diện, build macOS, Windows, Linux |
 | Firmware | Build PlatformIO, test logic giao thức trên máy tính |
 | App khách | Format, analyze, test, build Android |
@@ -222,34 +250,33 @@ Theo khoảng ngày: doanh thu gộp, giảm giá, doanh thu thuần, số đơn
 
 | Đích | Kích hoạt | Cách làm |
 |---|---|---|
-| Staging | Merge vào `main` | Build image amd64 và arm64, đẩy lên GHCR, triển khai, smoke test |
-| Production | Tag `server-v*`, cần người duyệt | Dùng đúng image đã qua staging; sao lưu, migration, triển khai, kiểm tra sức khỏe |
-| Desktop | Tag `desktop-v*` | Build bộ cài, ký bản cập nhật, thử trên staging, duyệt rồi công bố bản nháp trên GitHub Releases |
+| Bản thử | Merge vào `main` | Build server cho Windows, macOS, Linux và image; quét lỗ hổng |
+| Server và app máy chủ | Tag `server-v*` | Build bộ cài, ký bản cập nhật, chạy thử cài mới và nâng cấp, duyệt rồi công bố trên GitHub Releases |
+| Desktop | Tag `desktop-v*` | Build bộ cài, ký bản cập nhật, chạy thử, duyệt rồi công bố bản nháp trên GitHub Releases |
 | Firmware | Tag `firmware-v*` | Đính kèm file `.bin` và checksum vào GitHub Release; nạp qua USB |
 | App khách | Tag `customer-v*` | Build AAB đã ký; tải lên kênh thử nghiệm khi có tài khoản cửa hàng |
 
-- Staging và production có database, tài khoản MQTT, tên miền và bí mật riêng. Hai môi trường có thể chung VPS lúc đầu nhưng giới hạn tài nguyên riêng.
-- Triển khai theo digest của image. Kiểm tra sức khỏe thất bại thì tự quay lại image trước.
+- App máy chủ tải bản mới, kiểm tra chữ ký, sao lưu, cập nhật rồi kiểm tra sức khỏe. Thất bại thì tự quay lại bản trước. Chủ quán bấm cập nhật; app không tự cập nhật trong giờ bán.
 - Migration phải tương thích với bản server liền trước, nên quay lại không cần đảo database. Việc xóa cột làm ở bản phát hành sau.
-- Production không triển khai trong giờ bán hàng, trừ sửa lỗi khẩn cấp.
 - Server báo phiên bản desktop tối thiểu. App cũ hơn được yêu cầu cập nhật; không tự khởi động lại khi đang có đơn.
 - Bản cập nhật desktop phát hành qua GitHub Releases, dùng cơ chế cập nhật có chữ ký của MyGo với `tagPrefix` là `desktop-v`.
-- GitHub Actions dùng khóa SSH chỉ để triển khai, giới hạn lệnh. Action bên thứ ba được khóa theo commit SHA. Bí mật nằm trong GitHub Environments.
-- Giám sát: log JSON có mã yêu cầu, `/healthz`, `/readyz`, metrics; cảnh báo khi API, database, MQTT, sao lưu hoặc chứng chỉ có vấn đề. Kiểm tra uptime phải chạy từ ngoài VPS.
-- Có tài liệu vận hành: triển khai, quay lại, khôi phục, đổi bí mật, thay pager.
+- Action bên thứ ba được khóa theo commit SHA. Bí mật nằm trong GitHub Environments.
+- Giám sát: log JSON có mã yêu cầu, `/healthz`, `/readyz`; app máy chủ hiện và báo khi server, database, MQTT, sao lưu, ổ đĩa hoặc đường hầm có vấn đề.
+- Có tài liệu vận hành: cài máy chủ, thêm máy bán, cập nhật, quay lại, khôi phục lên máy khác, thay pager.
 
-**Cần chủ dự án cung cấp trước lần phát hành thật:** tên miền, quyền SSH vào VPS, dịch vụ gửi email, nơi lưu bản sao lưu. Chứng chỉ ký macOS/Windows và tài khoản cửa hàng ứng dụng là tùy chọn; chưa có thì app vẫn build được nhưng hệ điều hành sẽ cảnh báo khi cài.
+**Cần chủ dự án cung cấp trước lần phát hành thật:** máy chủ tại quán, nơi lưu bản sao lưu thứ hai, tên miền và tài khoản Cloudflare cho app khách, dịch vụ gửi email. Chứng chỉ ký macOS/Windows và tài khoản cửa hàng ứng dụng là tùy chọn; chưa có thì app vẫn build được nhưng hệ điều hành sẽ cảnh báo khi cài.
 
 ## 13. Thứ tự làm
 
 | Bước | Kết quả | Use case |
 |---|---|---|
-| 1. Nền tảng | Repo, CI, triển khai staging, API, database, đăng nhập, menu, nhân viên, khung desktop | 01, 22, 24 |
-| 2. Bán hàng | Đơn, thanh toán, hóa đơn, hủy đơn chưa trả, tra cứu | 02, 04–07 |
-| 3. Pha chế và pager | Hàng chờ, MQTT, giả lập, firmware, giao và thu | 08–13 |
+| 1. Nền tảng | Repo, CI, API, database, đăng nhập, menu, nhân viên, khung desktop | 01, 22, 24 |
+| 2. Bán hàng | Đơn, thanh toán, hóa đơn, hủy đơn chưa trả, tra cứu, lưu chờ, ca làm việc | 02, 04–07 |
+| 2B. Máy chủ tại quán | App cài đặt, HTTPS trong LAN, sao lưu, khôi phục, cập nhật | |
+| 3. Pha chế và pager | Hàng chờ, MQTT, giả lập, firmware, giao và thu, tem dán ly | 08–13 |
 | 4. Thành viên | Tài khoản, điểm, thưởng, mã giảm giá, hạng, chương trình | 03, 14–21, 25 |
 | 5. Quản lý | Kho, báo cáo | 23, 26 |
-| 6. App khách và phát hành | Flutter, production, bộ cài desktop, diễn tập khôi phục | 14, 17–20 |
+| 6. App khách và phát hành | Flutter, đường hầm, bộ cài, diễn tập khôi phục | 14, 17–20 |
 
 Mỗi bước có kế hoạch riêng và chạy được trước khi sang bước sau. Giảm giá làm ở bước 4 vì cần tài khoản khách; khách tự mở mã trên điện thoại khi có app khách ở bước 6. Trong một bước, chốt `openapi.yaml` và migration trước, sau đó server, desktop và firmware mới làm song song.
 
@@ -263,15 +290,18 @@ Mỗi bước có kế hoạch riêng và chạy được trước khi sang bư�
 - Còn một món chưa xong thì không có lệnh `ALERT`. Pager offline thì hiện yêu cầu gọi mã.
 - Server khởi động lại giữa lúc báo vẫn gửi tiếp lệnh.
 - Không có đường nào hủy hay hoàn đơn đã thanh toán, kể cả gọi thẳng API.
+- Rút dây Internet của quán: vẫn bán, pha chế, báo pager và chốt ca được.
+- Khôi phục bản sao lưu lên một máy khác, các máy bán nối lại và số liệu khớp.
+- Tổng tiền các đơn tiền mặt trong ca khớp với số đáng có khi chốt ca.
 - Một mã giảm giá quét ở hai máy cùng lúc chỉ dùng được cho một đơn.
 - Thu ngân gọi thẳng API quản lý bị từ chối.
 - Mất mạng khi thanh toán không tạo đơn hoặc thanh toán trùng.
 - Khôi phục được database từ bản sao lưu.
-- PR có test lỗi không merge được. Merge vào `main` tự lên staging.
+- PR có test lỗi không merge được. Merge vào `main` tự build bộ cài thử của máy chủ.
 - Triển khai một bản lỗi có chủ đích thì hệ thống tự quay lại bản trước.
 - App desktop bản cũ tự cập nhật được lên bản mới đã ký.
 
-Test tự động dùng PostgreSQL và Mosquitto thật trong Docker, giao diện dùng bộ test của MyGo. Máy in và ESP32 thật cần kiểm tra thủ công.
+Test tự động dùng PostgreSQL thật trong Docker và broker MQTT thật của server, giao diện dùng bộ test của MyGo. Máy in và ESP32 thật cần kiểm tra thủ công.
 
 ## 15. Để người xây tự quyết
 
