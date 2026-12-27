@@ -117,6 +117,8 @@ type Bridge struct {
 	// restored là không còn phải mở lại phiên đã lưu.
 	restored, typing bool
 	stopRestore      context.CancelFunc
+	// stopCheck hủy lần kiểm tra kết nối đang chạy.
+	stopCheck context.CancelFunc
 
 	// saving để các lần ghi kho bí mật không chồng nhau. Kho có thể chờ người dùng rất lâu, nên không giữ mu khi gọi kho.
 	saving sync.Mutex
@@ -171,7 +173,7 @@ func (b *Bridge) checkSoon() {
 	}
 }
 
-// change sửa trạng thái rồi báo cho trang. fn chạy trong khóa và trả false khi không còn gì để sửa.
+// change sửa trạng thái rồi báo cho trang. fn chạy trong khóa và trả false khi trạng thái không đổi.
 func (b *Bridge) change(fn func() bool) (State, bool) {
 	b.mu.Lock()
 	ok := fn()
@@ -249,8 +251,11 @@ func (b *Bridge) saveToken() {
 // check hỏi server còn đó không, rồi mở lại phiên đã lưu nếu chưa làm. Người đang gõ ở màn đăng nhập có thể không phải
 // chủ của phiên cũ, nên khi đó không mở.
 func (b *Bridge) check(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	b.mu.Lock()
 	address, changes := b.state.ServerURL, b.changes
+	b.stopCheck = cancel // Đổi máy chủ thì không chờ máy chủ cũ trả lời.
 	b.mu.Unlock()
 
 	var meta struct {
@@ -264,10 +269,12 @@ func (b *Bridge) check(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	_, same := b.change(func() bool {
-		if b.state.ServerURL != address {
+	same := false
+	b.change(func() bool {
+		if same = b.state.ServerURL == address; !same {
 			return false
 		}
+		before := b.state
 		b.state.Online = answered(err)
 		if err == nil {
 			b.state.RequiredVersion = ""
@@ -275,7 +282,7 @@ func (b *Bridge) check(ctx context.Context) {
 				b.state.RequiredVersion = meta.MinDesktopVersion
 			}
 		}
-		return true
+		return b.state != before
 	})
 	if same && err == nil {
 		b.restore(ctx, address, changes)
@@ -316,16 +323,17 @@ func (b *Bridge) restore(ctx context.Context, address string, changes int) {
 		}
 	}
 	valid := err == nil && token != ""
-	_, done := b.change(func() bool {
-		// SetTyping hủy ctx.
+	done := false
+	b.change(func() bool {
+		// SetTyping và SetServer hủy ctx.
 		if ctx.Err() != nil || b.changes != changes {
 			return false
 		}
-		b.restored = true
+		b.restored, done = true, true
 		if valid {
 			b.setTokenLocked(token, &staff)
 		}
-		return true
+		return valid
 	})
 	if done && !valid {
 		b.saveToken() // Token đang dùng rỗng thì kho được xóa.

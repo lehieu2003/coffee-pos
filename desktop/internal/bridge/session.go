@@ -69,13 +69,14 @@ func (s *Session) Logout() State {
 		b.setTokenLocked("", nil)
 		return true
 	})
-	b.saveToken()
+	// Kho bí mật có thể chờ người dùng rất lâu, nên báo server trước.
 	if token != "" {
 		b.wait.Go(func() {
 			ctx := context.Background()
 			b.observe(ctx, b.ask(ctx, request{method: http.MethodPost, address: address, path: "/v1/auth/logout", token: token}, nil))
 		})
 	}
+	b.saveToken()
 	return now
 }
 
@@ -126,12 +127,15 @@ func (s *Session) SetServer(address string) Result {
 		b.setTokenLocked("", nil)
 		b.restored = false
 		b.state.ServerURL, b.state.Online, b.state.RequiredVersion, b.state.Starting = address, true, "", true
+		if b.stopCheck != nil {
+			b.stopCheck()
+		}
 		return true
 	})
+	b.checkSoon()
 	b.saving.Lock()
 	_ = b.secrets.Delete(secretKey(old))
 	b.saving.Unlock()
-	b.checkSoon()
 	return Result{State: now}
 }
 

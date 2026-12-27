@@ -30,6 +30,8 @@ type secrets struct {
 	mu     sync.Mutex
 	values map[string]string
 	broken bool
+	// deleting nhận mỗi lần Delete được gọi, rồi Delete chờ đến khi nó nhận lần nữa. nil thì không chờ.
+	deleting chan struct{}
 }
 
 func (s *secrets) Get(key string) (string, error) {
@@ -55,6 +57,10 @@ func (s *secrets) Set(key, value string) error {
 }
 
 func (s *secrets) Delete(key string) error {
+	if s.deleting != nil {
+		s.deleting <- struct{}{}
+		s.deleting <- struct{}{}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.values, key)
@@ -654,6 +660,72 @@ func TestRefreshPermissions(t *testing.T) {
 	}
 }
 
+func TestLateRefreshIgnored(t *testing.T) {
+	for name, tc := range map[string]struct {
+		meanwhile  func(s *server, b *Bridge)
+		user, perm string
+	}{
+		"người khác đăng nhập": {func(_ *server, b *Bridge) { login(t, b, "hoa") }, "hoa", "menu.read"},
+		"đăng nhập lại với quyền mới": {func(s *server, b *Bridge) {
+			s.set(func() { s.perms = `"staff.manage"` })
+			login(t, b, "lan")
+		}, "lan", "staff.manage"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newServer(t)
+			b := newBridge(t, s.URL, &secrets{})
+			login(t, b, "lan")
+			b.http.Transport = roundTrip(func(r *http.Request) (*http.Response, error) {
+				resp, err := http.DefaultTransport.RoundTrip(r)
+				if r.URL.Path != "/v1/me" || err != nil {
+					return resp, err
+				}
+				content, err := io.ReadAll(resp.Body)
+				_ = resp.Body.Close()
+				resp.Body = io.NopCloser(&atEOF{Reader: bytes.NewReader(content), do: func() { tc.meanwhile(s, b) }})
+				return resp, err
+			})
+			b.Session.Refresh(t.Context())
+			if v := b.Session.State(); v.Staff.Username != tc.user || v.Staff.Permissions[0] != tc.perm {
+				t.Errorf("câu trả lời cũ đè lên: %+v", v.Staff)
+			}
+		})
+	}
+	t.Run("server trả người khác", func(t *testing.T) {
+		s := newServer(t)
+		b := newBridge(t, s.URL, &secrets{})
+		login(t, b, "lan")
+		s.set(func() {
+			for token := range s.valid {
+				s.valid[token] = "hoa"
+			}
+		})
+		if v := b.Session.Refresh(t.Context()); v.Staff.Username != "lan" {
+			t.Errorf("đổi người mà không đăng nhập: %+v", v.Staff)
+		}
+	})
+}
+
+func TestLogoutBeforeSecretStore(t *testing.T) {
+	s := newServer(t)
+	store := &secrets{}
+	b := newBridge(t, s.URL, store)
+	login(t, b, "lan")
+	store.deleting = make(chan struct{})
+	done := make(chan struct{})
+	go func() { b.Session.Logout(); close(done) }()
+	<-store.deleting
+	// Kho đang treo.
+	told := func() bool { r, _ := s.requests("/v1/auth/logout"); return len(r) == 1 }
+	for end := time.Now().Add(2 * time.Second); !told() && time.Now().Before(end); time.Sleep(5 * time.Millisecond) {
+	}
+	if !told() {
+		t.Error("server chưa biết đã đăng xuất khi kho bí mật treo")
+	}
+	<-store.deleting
+	<-done
+}
+
 func TestSetServer(t *testing.T) {
 	first, second := newServer(t), newServer(t)
 	store := &secrets{}
@@ -846,4 +918,66 @@ func TestStartChecksAgain(t *testing.T) {
 	s.CloseClientConnections()
 	s.Close()
 	wait("mất kết nối", func(v State) bool { return !v.Online })
+}
+
+func TestCheckReportsOnlyChanges(t *testing.T) {
+	s := newServer(t)
+	reported := 0
+	b, err := New(Options{DefaultURL: s.URL, Dir: t.TempDir(), Secrets: &secrets{}, Version: "0.1.0", OnState: func(State) { reported++ }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		name string
+		do   func()
+		want int
+	}{
+		{"xong lúc mở", func() {}, 1},
+		{"không có gì đổi", func() {}, 0},
+		{"cần bản mới", func() { s.set(func() { s.min = "0.2.0" }) }, 1},
+		{"vẫn cần bản mới", func() {}, 0},
+		{"mất kết nối", s.Close, 1},
+		{"vẫn mất kết nối", func() {}, 0},
+	} {
+		step.do()
+		reported = 0
+		b.check(t.Context())
+		if reported != step.want {
+			t.Errorf("%s: báo %d lần, cần %d", step.name, reported, step.want)
+		}
+	}
+}
+
+func TestSetServerStopsOldCheck(t *testing.T) {
+	arrived := make(chan struct{}, 1)
+	hung := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		arrived <- struct{}{}
+		<-r.Context().Done()
+	}))
+	defer hung.Close()
+	s := newServer(t)
+	states := make(chan State, 16)
+	b, err := New(Options{DefaultURL: hung.URL, Dir: t.TempDir(), Secrets: &secrets{}, Version: "0.1.0", OnState: func(v State) { states <- v }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.Start(t.Context())
+	<-arrived
+	if r := b.Session.SetServer(s.URL); r.Error != nil {
+		t.Fatal(r.Error)
+	}
+	late := time.After(3 * time.Second)
+	for {
+		select {
+		case v := <-states:
+			if v.ServerURL != b.current().ServerURL || !v.Online {
+				t.Fatalf("lần kiểm tra máy chủ cũ còn được báo: %+v", v)
+			}
+			if !v.Starting {
+				return
+			}
+		case <-late:
+			t.Fatal("máy chủ mới phải chờ lần kiểm tra máy chủ cũ")
+		}
+	}
 }
