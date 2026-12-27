@@ -4,10 +4,10 @@
 set -euo pipefail
 
 base=$1
-api=false server=false desktop=false deploy=false
+api=false server=false desktop=false frontend=false deploy=false
 
 run_all() {
-  api=true server=true desktop=true deploy=true
+  api=true server=true desktop=true frontend=true deploy=true
 }
 
 if git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
@@ -22,6 +22,8 @@ if git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
     case $file in
       api/* | .github/* | Makefile | .golangci.yml) run_all ;;
       server/*) server=true deploy=true ;;
+      # App nhúng giao diện React, nên giao diện đổi thì cả app phải build và thử lại.
+      desktop/frontend/*) desktop=true frontend=true ;;
       desktop/*) desktop=true ;;
       deploy/* | .dockerignore) deploy=true ;;
     esac
@@ -31,4 +33,4 @@ else
   run_all
 fi
 
-printf '%s\n' "api=$api" "server=$server" "desktop=$desktop" "deploy=$deploy"
+printf '%s\n' "api=$api" "server=$server" "desktop=$desktop" "frontend=$frontend" "deploy=$deploy"

@@ -1,8 +1,8 @@
 # Chạy cho một phần: make test MODULES=server
-MODULES ?= api server desktop deploy
+MODULES ?= api server desktop frontend deploy
 VERSION ?= dev
 
-unknown := $(filter-out deploy $(patsubst %/go.mod,%,$(wildcard */go.mod)),$(MODULES))
+unknown := $(filter-out frontend deploy $(patsubst %/go.mod,%,$(wildcard */go.mod)),$(MODULES))
 ifneq ($(unknown),)
 $(error MODULES có tên không tồn tại: $(unknown))
 endif
@@ -18,6 +18,8 @@ GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 OASDIFF := github.com/oasdiff/oasdiff@v1.46.0
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
+# Giao diện React của app desktop.
+PNPM := pnpm --dir desktop/frontend
 VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/version.Version
 
 # Lệnh go báo lỗi với module chưa có file Go nào.
@@ -27,7 +29,7 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check e2e local-up local-down
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check test-window e2e e2e-frontend install-frontend local-up local-down
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -56,14 +58,32 @@ test-scripts:
 	@.github/scripts/security_test.sh
 
 lint-%:
-	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e
+	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e,window
 
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
 
+# Chạy lại nhanh khi không có gì đổi. Không gói nào được chạy script lúc cài, xem pnpm-workspace.yaml.
+install-frontend:
+	$(PNPM) install --frozen-lockfile
+
+lint-frontend: install-frontend
+	$(PNPM) exec tsc --noEmit
+	$(PNPM) lint
+
+test-frontend: install-frontend
+	$(PNPM) test
+
+build-frontend: install-frontend
+	$(PNPM) build
+
 test-desktop:
 	cd desktop && go test ./...
 	cd desktop && go tool mygo vet .
+
+# Mở cửa sổ thật trên máy này. CI chạy trên macOS và Windows.
+test-window: build-frontend
+	cd desktop && go test -tags window -count=1 -timeout 5m ./internal/window
 
 # Cần Docker. Dùng server thật thay cho server giả: make test-deploy TEST_SERVER=real
 test-deploy: export TEST_SERVER := $(TEST_SERVER)
@@ -79,12 +99,19 @@ e2e: export E2E_SCREENSHOTS := $(E2E_SCREENSHOTS)
 e2e:
 	cd desktop && go test -tags e2e -count=$(COUNT) -timeout 60m -v ./internal/e2e
 
+# Giao diện React trong Chromium và WebKit với server thật trong Docker. Trình duyệt nằm trong node_modules.
+e2e-frontend: export PLAYWRIGHT_BROWSERS_PATH := 0
+e2e-frontend: build-frontend
+	$(PNPM) exec playwright install $(if $(CI),--with-deps) chromium webkit
+	$(PNPM) e2e
+
 build-server:
 	cd server && go build -trimpath -ldflags "-X $(VERSION_VAR)=$(VERSION)" -o bin/ ./cmd/coffee-server
 
 # Biên dịch chéo: GOOS=windows GOARCH=arm64 make build MODULES=desktop
-build-desktop:
-	cd desktop && go build -trimpath -o build/ .
+build-desktop: build-frontend
+	cd desktop && GOOS= GOARCH= go tool mygo build -skip-build-command -skip-dmg -skip-installer \
+		-platform $(or $(GOOS),$(shell go env GOOS))/$(or $(GOARCH),$(shell go env GOARCH))
 
 # Kiểm tra image build được cho cả hai kiến trúc, không lưu image lại.
 # Có lệnh rỗng để make không dùng mẫu build-%.
@@ -105,6 +132,13 @@ generate-api:
 
 generate-server:
 	cd server && $(OAPI_CODEGEN) --config oapi-server.yaml ../api/openapi.yaml && go generate ./...
+
+# Hàm và sự kiện mà Go đưa cho trang.
+generate-desktop:
+	cd desktop && go tool mygo generate
+
+generate-frontend: install-frontend
+	$(PNPM) generate
 
 generate-%:
 	@$(call has_go,$*); cd $* && go generate ./...

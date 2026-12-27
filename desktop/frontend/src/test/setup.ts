@@ -1,0 +1,41 @@
+import "@testing-library/jest-dom/vitest";
+import { cleanup } from "@testing-library/react";
+import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
+import { resetToasts } from "@/components/toast";
+import { resetSession } from "@/lib/session";
+import { resetUnsaved } from "@/lib/unsaved";
+import { checkAccessibility } from "./axe";
+import { FakeHost } from "./host";
+import { server } from "./server";
+
+// jsdom chưa có các hàm này, mà Radix và TanStack Router có gọi.
+window.scrollTo = () => {};
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.hasPointerCapture = () => false;
+Element.prototype.setPointerCapture = () => {};
+Element.prototype.releasePointerCapture = () => {};
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
+
+beforeEach(() => {
+  resetSession();
+  resetUnsaved();
+  resetToasts();
+  new FakeHost().install();
+});
+
+afterEach(async () => {
+  try {
+    await checkAccessibility();
+  } finally {
+    cleanup();
+    server.resetHandlers();
+  }
+});
+
+afterAll(() => server.close());

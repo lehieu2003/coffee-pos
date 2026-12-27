@@ -17,6 +17,20 @@ updates:
         patterns: ["*"]
         update-types: [minor, patch]
 
+  - package-ecosystem: npm
+    directory: /desktop/frontend
+    schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    commit-message: { prefix: "build(deps)" }
+    ignore:
+      # Phải cùng bản với MyGo trong desktop/go.mod.
+      - dependency-name: mygo-runtime
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
   - package-ecosystem: docker
     directories: [/server, /deploy/test]
     schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
@@ -44,7 +58,7 @@ updates:
         update-types: [minor, patch]
 
   - package-ecosystem: github-actions
-    directory: /
+    directories: [/, /.github/actions/*]
     schedule: { interval: weekly, day: monday, time: "08:00", timezone: Asia/Ho_Chi_Minh }
     cooldown: { default-days: 7 }
     open-pull-requests-limit: 3
