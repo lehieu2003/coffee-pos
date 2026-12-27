@@ -2,9 +2,11 @@ package httpapi_test
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -12,9 +14,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/auth/authtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
 )
 
@@ -177,7 +181,10 @@ func TestPayAndCancelOverHTTP(t *testing.T) {
 
 	o = decode[httpapi.Order](t, s.post(t, "/v1/orders", uuid.New(), body), http.StatusCreated)
 	path = "/v1/orders/" + o.Id.String()
-	for name, reason := range map[string]string{"rỗng": "", "toàn khoảng trắng": " \t\u00a0\n", "dài 201": strings.Repeat("ớ", 201)} {
+	for name, reason := range map[string]string{
+		"rỗng": "", "toàn khoảng trắng": " \t\u00a0\n", "toàn ký tự ẩn": " \u200b\ufeff", "ký tự nối và đệm": "\u200d\u3164\u2800",
+		"có ký tự điều khiển": "Khách\x1bđổi ý", "có ký tự đổi hướng": "\u202eý iổđ", "dài 201": strings.Repeat("ớ", 201),
+	} {
 		t.Run(name, func(t *testing.T) {
 			s.post(t, path+"/cancel", uuid.New(), object{"reason": reason}).wantError(t, http.StatusBadRequest, "invalid_request", "reason")
 		})
@@ -188,8 +195,8 @@ func TestPayAndCancelOverHTTP(t *testing.T) {
 	if cancelled.Status != "CANCELLED" || cancelled.CancelReason == nil || *cancelled.CancelReason != reason {
 		t.Errorf("đơn đã hủy = %+v", cancelled)
 	}
-	// Khoảng trắng hai đầu không làm nội dung khác đi.
-	s.post(t, path+"/cancel", key, object{"reason": reason}).want(t, http.StatusOK)
+	// Khoảng trắng hai đầu và dạng Unicode không làm nội dung khác đi.
+	s.post(t, path+"/cancel", key, object{"reason": norm.NFD.String(reason)}).want(t, http.StatusOK)
 	s.post(t, path+"/cancel", uuid.New(), object{"reason": reason}).wantError(t, http.StatusConflict, "invalid_state", "")
 }
 
@@ -295,6 +302,46 @@ func TestListOrdersPagesOverHTTP(t *testing.T) {
 	}
 }
 
+// Mất câu trả lời đúng lúc commit: app phải biết là chưa rõ (500 internal), chứ không phải chắc chắn chưa ghi (503).
+func TestLostCommitIsUnclear(t *testing.T) {
+	t.Parallel()
+	for name, how := range map[string]dbtest.LostCommit{"mất kết nối": dbtest.CommitDisconnects, "hết giờ": dbtest.CommitHangs} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := newShop(t)
+			pool, fault := dbtest.WithCommitFault(t, s.pool)
+			s.Handler = httpapi.NewWithHasher(pool, config.Config{MinDesktopVersion: "1.2.3"},
+				slog.New(slog.NewJSONHandler(s.logs, nil)), authtest.NewHasher())
+			key := uuid.New()
+			// Hạn của yêu cầu ngắn hơn 15 giây của server, để không phải chờ lâu.
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+			defer cancel()
+			r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/v1/orders", strings.NewReader(toJSON(t, s.order())))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("Authorization", "Bearer "+s.token)
+			r.Header.Set("Idempotency-Key", key.String())
+			w := httptest.NewRecorder()
+			fault.Arm(how)
+			s.ServeHTTP(w, r)
+			response{w.Result(), w.Body.Bytes()}.wantError(t, http.StatusInternalServerError, "internal", "")
+
+			counts := func() [2]int {
+				return [2]int{s.queryInt(t, "SELECT count(*) FROM orders"), s.queryInt(t, "SELECT count(*) FROM payments")}
+			}
+			if got := counts(); got != [2]int{1, 1} {
+				t.Fatalf("đơn và thanh toán = %v, test cần commit đã xong", got)
+			}
+			if out := s.logs.String(); !strings.Contains(out, "commit") || !strings.Contains(out, `"level":"ERROR"`) {
+				t.Errorf("log thiếu lỗi gốc: %s", out)
+			}
+			o := decode[httpapi.Order](t, s.post(t, "/v1/orders", key, s.order()), http.StatusCreated)
+			if got := counts(); got != [2]int{1, 1} || o.Number != "001" || o.PaymentStatus != "PAID" {
+				t.Errorf("gửi lại cùng khóa: %v, đơn %+v", got, o)
+			}
+		})
+	}
+}
+
 // Mất quyền hoặc mất phiên thì không nhận lại được kết quả cũ, kể cả với đúng khóa.
 func TestReplayChecksPermissionAgain(t *testing.T) {
 	t.Parallel()
@@ -324,5 +371,16 @@ func TestConcurrentSameKeyOverHTTP(t *testing.T) {
 	}
 	if o, p := s.queryInt(t, "SELECT count(*) FROM orders"), s.queryInt(t, "SELECT count(*) FROM payments"); o != 1 || p != 1 {
 		t.Errorf("có %d đơn, %d thanh toán", o, p)
+	}
+}
+
+// Màn thu tiền dựa vào giá trị này để hiện nút chuyển khoản, nên nó phải khớp với việc server có nhận hay không.
+func TestSettingsShowTransferMode(t *testing.T) {
+	t.Parallel()
+	s := newShop(t)
+	for want, s := range map[httpapi.TransferMode]shop{httpapi.TransferModeOff: s, httpapi.TransferModeDemo: s.demo()} {
+		if got := decode[httpapi.Settings](t, s.get(t, "/v1/settings"), http.StatusOK).TransferMode; got != want {
+			t.Errorf("transfer_mode = %q, cần %q", got, want)
+		}
 	}
 }

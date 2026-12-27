@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
@@ -429,15 +430,26 @@ func TestConcurrentOrdersGetDistinctNumbers(t *testing.T) {
 
 func second[T any](_ T, err error) error { return err }
 
-// Đơn đến khi quản lý đang sửa món thì chờ, rồi thấy giá mới; hai máy bán cùng món thì không chờ nhau.
+// Đơn đến khi quản lý đang sửa món, nhóm hoặc danh mục thì chờ, rồi thấy bản mới; hai máy bán cùng món thì không chờ nhau.
 func TestCreateOrderLocksMenu(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
-		lock  string
-		waits bool
+		lock, change string // change rỗng là không phải chờ
+		code, field  string
 	}{
-		"máy khác đang bán":    {"SELECT id FROM products FOR SHARE", false},
-		"quản lý đang sửa món": {"SELECT id FROM products WHERE name = 'Latte' FOR NO KEY UPDATE", true},
+		"máy khác đang bán": {lock: "SELECT id FROM products FOR SHARE"},
+		"đang sửa món": {
+			"SELECT id FROM products WHERE name = 'Latte' FOR NO KEY UPDATE", "UPDATE product_variants SET price = 47000 WHERE price = 45000",
+			apierr.CodeTotalChanged, "expected_total",
+		},
+		"đang sửa nhóm": {
+			"SELECT id FROM modifier_groups WHERE name = 'Topping' FOR NO KEY UPDATE", "UPDATE modifiers SET price = 6000 WHERE name = 'Thạch'",
+			apierr.CodeTotalChanged, "expected_total",
+		},
+		"đang sửa danh mục": {
+			"SELECT id FROM categories FOR NO KEY UPDATE", "UPDATE categories SET active = false",
+			apierr.CodeItemUnavailable, "lines[0]",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -447,21 +459,63 @@ func TestCreateOrderLocksMenu(t *testing.T) {
 			if _, err := tx.Exec(t.Context(), c.lock); err != nil {
 				t.Fatal(err)
 			}
+			in := CreateInput{Lines: []LineInput{line(f.latte.Variants[0].ID, 1, f.jelly)}, ExpectedTotal: 50000}
 			done := make(chan error, 1)
-			go func() { done <- second(f.Create(f.ctx, uuid.New(), f.latteM(nil))) }()
-			if !c.waits {
+			go func() { done <- second(f.Create(f.ctx, uuid.New(), in)) }()
+			if c.change == "" {
 				wantDone(t, done, nil)
 				return
 			}
 			wantWaiting(t, done)
-			if _, err := tx.Exec(t.Context(), "UPDATE product_variants SET price = 47000 WHERE price = 45000"); err != nil {
+			if _, err := tx.Exec(t.Context(), c.change); err != nil {
 				t.Fatal(err)
 			}
 			if err := tx.Commit(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			wantConflict(t, name, <-done, apierr.CodeTotalChanged, "expected_total")
+			wantConflict(t, name, <-done, c.code, c.field)
 		})
+	}
+}
+
+// afterQuery gọi do một lần, ngay sau câu lệnh đầu tiên có chứa text.
+type afterQuery struct {
+	text string
+	do   func()
+}
+
+type queryKey struct{}
+
+func (a *afterQuery) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	return context.WithValue(ctx, queryKey{}, strings.Contains(data.SQL, a.text))
+}
+
+func (a *afterQuery) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, _ pgx.TraceQueryEndData) {
+	if match, _ := ctx.Value(queryKey{}).(bool); match && a.do != nil {
+		do := a.do
+		a.do = nil
+		do()
+	}
+}
+
+// Giá size và giá tùy chọn đọc bằng hai câu lệnh. Quản lý sửa cả hai ở giữa thì báo giá vẫn là của một bản menu.
+func TestQuoteSeesOneMenu(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	tracer := &afterQuery{text: "FROM product_variants v JOIN products"}
+	changed := false
+	tracer.do = func() {
+		f.exec(t, "UPDATE product_variants SET price = 100000")
+		f.exec(t, "UPDATE modifiers SET price = 100000")
+		changed = true
+	}
+	cfg := f.pool.Config()
+	cfg.ConnConfig.Tracer = tracer
+	pool := must[*pgxpool.Pool](t)(pgxpool.NewWithConfig(t.Context(), cfg))
+	defer pool.Close()
+	quote := must[Quote](t)(NewService(pool, config.TransferOff).Quote(f.ctx, []LineInput{line(f.latte.Variants[0].ID, 1, f.jelly)}))
+	if !changed || quote.Total != 50000 {
+		t.Errorf("đã sửa menu: %v, tổng = %d, cần 50000", changed, quote.Total)
 	}
 }
 
@@ -539,6 +593,9 @@ func TestSameKeyDifferentBody(t *testing.T) {
 
 	cancel := uuid.New()
 	must[Order](t)(f.Cancel(f.ctx, cancel, other.ID, "Khách đổi ý"))
+	third := f.create(t, f.latteM(nil))
+	_, err = f.Cancel(f.ctx, cancel, third.ID, "Khách đổi ý")
+	wantConflict(t, "hủy đơn khác", err, apierr.CodeIdempotencyConflict, "")
 	_, err = f.Cancel(f.ctx, cancel, other.ID, "Lý do khác")
 	wantConflict(t, "khác lý do", err, apierr.CodeIdempotencyConflict, "")
 }

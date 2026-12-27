@@ -44,7 +44,7 @@ var errConflict = apierr.Error{
 //     database ít nhất 7 ngày: không để mật khẩu hay token phiên trong đó, và chỉ thêm trường chứ không đổi nghĩa trường cũ.
 //   - fn làm mọi việc ghi qua tx nhận được, và tự kiểm tra trạng thái bên trong tx. Không kiểm tra trước khi gọi Do những gì
 //     có thể đã đổi từ lần đầu, như trạng thái đơn hoặc cấu hình, nếu không yêu cầu gửi lại sẽ bị từ chối.
-//   - Lỗi khi commit nghĩa là chưa rõ đã ghi hay chưa. App gửi lại cùng khóa để biết.
+//   - Lỗi db.ErrCommitUnclear nghĩa là chưa rõ đã ghi hay chưa: đừng đổi nó thành lỗi "chưa ghi". App gửi lại cùng khóa để biết.
 func Do[T any](
 	ctx context.Context, pool *pgxpool.Pool, key uuid.UUID, operation string, request any, fn func(pgx.Tx) (T, error),
 ) (T, error) {
