@@ -1,6 +1,6 @@
 # Thiết kế Coffee POS
 
-Ngày: 2026-12-26. Trạng thái: bản đầu **đã duyệt**; bản sửa này **chờ duyệt**. Sửa ngày 2026-12-27 theo quyết định của chủ dự án: không hoàn tiền; giảm giá chỉ qua mã QR trong tài khoản khách; chuyển khoản là bản demo; server chuyển từ VPS về quán; thêm chốt ca, lưu chờ, chọn món nhanh, tem dán ly.
+Ngày: 2026-12-26. Trạng thái: **đã duyệt**. Sửa ngày 2026-12-27 theo quyết định của chủ dự án: không hoàn tiền; giảm giá chỉ qua mã QR trong tài khoản khách; chuyển khoản là bản demo; server chuyển từ VPS về quán; thêm chốt ca, lưu chờ, chọn món nhanh, tem dán ly; giao diện desktop làm bằng React trong MyGo thay cho UI native.
 Yêu cầu gốc: [`docs/use-cases.pdf`](../../use-cases.pdf) (UC-01 đến UC-26).
 
 Quy ước: **[Bạn chốt]** là điều chủ dự án đã nói hoặc có trong PDF. **[Đề xuất]** là lựa chọn của người thiết kế, có thể đổi.
@@ -58,7 +58,7 @@ App khách Flutter, trang hóa đơn ─────────┘
 ```
 
 **Máy chủ quán**
-- [Đề xuất] Một app cài đặt riêng làm bằng MyGo: tự cài PostgreSQL 18 và server, tạo quản lý đầu tiên, bật, tắt, xem trạng thái, sao lưu, khôi phục, cập nhật, bật đường hầm. Chủ quán không phải gõ lệnh.
+- [Đề xuất] Một app cài đặt riêng làm bằng MyGo và React: tự cài PostgreSQL 18 và server, tạo quản lý đầu tiên, bật, tắt, xem trạng thái, sao lưu, khôi phục, cập nhật, bật đường hầm. Chủ quán không phải gõ lệnh.
 - PostgreSQL và server chạy nền cùng hệ điều hành, không cần ai đăng nhập Windows. PostgreSQL chỉ nghe trên chính máy đó.
 - [Đề xuất] Broker MQTT nằm trong server Go, không phải cài thêm Mosquitto.
 - Máy chủ có thể dùng chung với máy thu ngân.
@@ -79,7 +79,9 @@ App khách Flutter, trang hóa đơn ─────────┘
 
 **Lựa chọn kỹ thuật**
 - [Bạn chốt] Go REST API, PostgreSQL, MQTT, ESP32, app khách Flutter (theo PDF). MyGo thay Flutter ở desktop.
-- [Đề xuất] MyGo native UI, khóa ở `v1.0.0-beta.16`. Không cần Bun và test được giao diện bằng `go test`.
+- [Bạn chốt] Giao diện desktop làm bằng React, chạy trong cửa sổ MyGo (khóa ở `v1.0.0-beta.16`). Áp dụng cho cả app cài máy chủ.
+- [Đề xuất] React 19, TypeScript, Vite, Tailwind 4, Radix qua shadcn/ui, TanStack Query và Router; kiểu dữ liệu API sinh từ `openapi.yaml`; quản lý gói bằng pnpm.
+- [Đề xuất] React gọi API qua một scheme riêng do phần Go phục vụ. Go gắn token rồi chuyển tiếp đến server, nên token nằm trong kho bí mật của hệ điều hành và JavaScript không đọc được. In, file trên máy và SSE cũng do Go làm.
 - [Đề xuất] Server dùng `net/http`, `pgx`, migration bằng SQL. Chưa dùng Redis.
 - [Đề xuất] Server đẩy thay đổi đơn và pager đến desktop bằng SSE. Khi kết nối lại, app tải lại toàn bộ trạng thái.
 - Desktop, app khách và firmware không truy cập database. Desktop không nói chuyện trực tiếp với MQTT.
@@ -240,7 +242,7 @@ Theo khoảng ngày: doanh thu gộp, giảm giá, doanh thu thuần, số đơn
 |---|---|
 | API | Lint OpenAPI, phát hiện thay đổi phá vỡ, code sinh ra phải khớp với file đã commit |
 | Server | Format, `go vet`, lint, test với race detector, test tích hợp với PostgreSQL thật và broker MQTT trong server, chạy migration từ database trống và từ bản trước |
-| Desktop | `go vet`, `mygo vet`, test giao diện, build macOS, Windows, Linux |
+| Desktop | `go vet`, kiểm tra kiểu và lint TypeScript, test giao diện bằng Vitest, test toàn luồng bằng Playwright, build macOS, Windows, Linux |
 | Firmware | Build PlatformIO, test logic giao thức trên máy tính |
 | App khách | Format, analyze, test, build Android |
 | Toàn hệ thống | Mua hàng, pha chế, báo pager giả lập, thu pager, cộng điểm |
@@ -301,7 +303,7 @@ Mỗi bước có kế hoạch riêng và chạy được trước khi sang bư�
 - Triển khai một bản lỗi có chủ đích thì hệ thống tự quay lại bản trước.
 - App desktop bản cũ tự cập nhật được lên bản mới đã ký.
 
-Test tự động dùng PostgreSQL thật trong Docker và broker MQTT thật của server, giao diện dùng bộ test của MyGo. Máy in và ESP32 thật cần kiểm tra thủ công.
+Test tự động dùng PostgreSQL thật trong Docker và broker MQTT thật của server, giao diện dùng Vitest và Playwright. Máy in và ESP32 thật cần kiểm tra thủ công.
 
 ## 15. Để người xây tự quyết
 
