@@ -3,3 +3,14 @@
 .env.*
 !.env.example
 /server/bin/
+
+# Khóa và bản sao lưu mà docs/runbooks tạo ra. Chúng phải nằm ngoài repo; đây là lớp chặn thứ hai.
+coffee-pos-backup*.txt
+*.dump
+*.dump.age
+coffee-admin
+coffee-admin.pub
+coffee-cd-staging
+coffee-cd-staging.pub
+coffee-authorized-keys
+coffee-known-hosts

@@ -1,0 +1,4 @@
+# Chỉ dùng luật mặc định của gitleaks. Không thêm allowlist theo đường dẫn hay mẫu chung:
+# báo nhầm thì ghi đúng Fingerprint vào .gitleaksignore.
+[extend]
+useDefault = true
