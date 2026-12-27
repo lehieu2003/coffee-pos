@@ -1,6 +1,8 @@
 package look_test
 
 import (
+	"fmt"
+	"image"
 	"math"
 	"slices"
 	"strings"
@@ -30,8 +32,64 @@ func contrast(a, b s.Color) float64 {
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
+// drawn trả tương phản của chữ trong vùng r của ảnh, đo trên màu đã vẽ nên tính cả độ mờ. Nền là màu nhiều nhất,
+// chữ là màu khác nền nhất.
+func drawn(img *image.RGBA, r ui.Rect, scale float32) float64 {
+	count := map[s.Color]int{}
+	for y := int(r.Y * scale); y < int((r.Y+r.H)*scale); y++ {
+		for x := int(r.X * scale); x < int((r.X+r.W)*scale); x++ {
+			c := img.RGBAAt(x, y)
+			count[s.RGB(c.R, c.G, c.B)]++
+		}
+	}
+	var bg s.Color
+	for c, n := range count {
+		if n > count[bg] {
+			bg = c
+		}
+	}
+	best := 1.0
+	for c := range count {
+		best = max(best, contrast(c, bg))
+	}
+	return best
+}
+
 func TestContrast(t *testing.T) {
 	const text, graphic = 4.5, 3
+	t.Run("lời báo", func(t *testing.T) {
+		// Phóng to để nét chữ có điểm ảnh đủ màu, không chỉ có viền đã khử răng cưa.
+		const scale = 4
+		for _, kind := range []string{"", "error"} {
+			var c *ui.Context
+			tt := uitest.New(t, func() {
+				c = ui.Current()
+				look.Theme(c)
+				look.Toasts()
+			})
+			tt.SetScale(scale)
+			c.AddToast(ui.Toast{Title: "Chưa đổi được Bạc xỉu", Description: "Không kết nối được máy chủ", Type: kind, Timeout: -1})
+			for _, contrasty := range []bool{false, true} {
+				tt.SetPreferences(ui.Preferences{HighContrast: contrasty})
+				for _, dark := range []bool{false, true} {
+					tt.SetDark(dark)
+					tt.Advance(time.Second)
+					for _, line := range []string{"Chưa đổi được Bạc xỉu", "Không kết nối được máy chủ"} {
+						r, ok := tt.Find(line)
+						if !ok {
+							t.Fatalf("không thấy %q trong %q", line, tt.Texts())
+						}
+						got := drawn(tt.Image(), r, scale)
+						name := fmt.Sprintf("loại %q, tối: %v, tương phản cao: %v, %q", kind, dark, contrasty, line)
+						t.Logf("%s: %.2f", name, got)
+						if got < text {
+							t.Errorf("%s: %.2f, cần %.1f", name, got, text)
+						}
+					}
+				}
+			}
+		}
+	})
 	p := s.Palette
 	surfaces := map[string]s.Color{"nền": p.Background, "bề mặt": p.Surface, "bề mặt khi rê": p.SurfaceHover, "bề mặt khi nhấn": p.SurfacePressed}
 	type pair struct {

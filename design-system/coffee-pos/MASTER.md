@@ -33,7 +33,7 @@ Khai báo trong package `look`, các màn không tự viết mã hex. `look.Them
 | Nền nhạt cảnh báo | `#FEF3C7` | `#45300A` |
 | Nền nhạt nguy hiểm | `#FEE2E2` | `#4C1D1D` |
 
-Nền, bề mặt, đường kẻ và chữ chính lấy từ `s.Palette` của MyGo. Chữ phụ và viền ô nhập phải đổi vì bản gốc không đủ tương phản (chữ phụ 4.40 trên bề mặt sáng, viền ô nhập 2.86 trên bề mặt tối). Viền focus là màu nhấn đặc vì bản mờ của MyGo chỉ đạt 2.43. `look_test.go` đo mọi cặp màu; thêm màu thì thêm cặp vào đó. Chữ thường cần tương phản ít nhất 4.5:1; chữ lớn, biểu tượng và viền của ô nhập ít nhất 3:1, đo ở cả hai chế độ.
+Nền, bề mặt, đường kẻ và chữ chính lấy từ `s.Palette` của MyGo. Chữ phụ và viền ô nhập phải đổi vì bản gốc không đủ tương phản (chữ phụ 4.40 trên bề mặt sáng, viền ô nhập 2.86 trên bề mặt tối). Viền focus là màu nhấn đặc vì bản mờ của MyGo chỉ đạt 2.43. `look_test.go` đo mọi cặp màu; thêm màu thì thêm cặp vào đó. Chữ có độ mờ thì đo trên màu đã trộn với nền. Chữ thường cần tương phản ít nhất 4.5:1; chữ lớn, biểu tượng và viền của ô nhập ít nhất 3:1, đo ở cả hai chế độ.
 
 ## 3. Chữ
 
@@ -85,7 +85,7 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 - **Nội dung chưa lưu:** mọi lối rời đi đều hỏi trước: đóng form, chọn mục khác, đổi màn, đăng xuất, đóng cửa sổ, thoát app. Màn hình khai báo bằng `unsaved.Declare` và hỏi bằng `unsaved.Ask`, không tự dựng hộp hỏi. Tiêu đề có tên đối tượng ("Bỏ thay đổi của Bạc xỉu?"), nút là "Bỏ thay đổi". Hộp đăng nhập lại không hỏi thêm, nên ghi sẵn cạnh "Đăng xuất" là nội dung sẽ mất.
 - **Việc nguy hiểm:** mở bằng `look.DangerOutline` (chữ và viền màu nguy hiểm, nền trong suốt), cách xa nút chính, rồi hỏi lại bằng `look.Confirm` với `Dangerous`. Việc ngược lại, như mở khóa, cũng hỏi nhưng không có `Dangerous`. Xong thì focus về hàng trong bảng, không về nút vừa đổi thành việc ngược lại. Focus nằm sẵn ở "Hủy". Nút nền đặc màu nguy hiểm chỉ có trong hộp đó và ghi đúng việc ("Khóa tài khoản", không phải "OK").
 - **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm. Thiếu chỗ thì xuống dòng.
-- **Thông báo ngắn:** `c.Toast` hoặc `c.AddToast`, hiện ở giữa mép trên; khung chi tiết đang mở thì hiện ở đầu khung đó, bên trái "Đóng", để không che nút thêm. Mép dưới có "Lưu" và "Thử lại" nên không đặt ở đó. Chỗ đặt nằm trong `look.Toasts`, do `shell` gọi.
+- **Thông báo ngắn:** `c.Toast` hoặc `c.AddToast`, hiện ở giữa mép trên; khung chi tiết đang mở thì hiện ở đầu khung đó, bên trái "Đóng", để không che nút thêm. Mép dưới có "Lưu" và "Thử lại" nên không đặt ở đó. Lời báo lỗi có nền đặc màu nguy hiểm và chữ `look.OnDanger`; loại còn lại dùng màu đảo của `s.Palette`. Dòng phụ cùng màu với dòng đầu, chỉ khác độ đậm, không làm mờ. Chỗ đặt và kiểu nằm trong `look.Toasts`, do `shell` gọi.
 - **Mật khẩu:** có nút hiện/ẩn, dán được.
 
 Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Switch`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Stale`, `Loading`, `Detail`, `Buttons`, `Search`, `Toasts`, `IgnoreHeld`. Biểu tượng nằm trong package `icon`.
