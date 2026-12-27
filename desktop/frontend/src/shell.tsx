@@ -13,8 +13,8 @@ import {
   useRouter,
   useRouterState,
 } from "@tanstack/react-router";
-import { createContext, use, useEffect, useMemo, useState } from "react";
-import { Glyph, ignoreHeld, Secondary } from "@/components/button";
+import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
+import { Glyph, ignoreHeld, Secondary, takeFocus } from "@/components/button";
 import { Confirm } from "@/components/confirm";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Notice } from "@/components/feedback";
@@ -74,6 +74,12 @@ function Frame() {
   const lost = open ? undefined : screens.find((screen) => screen.id === id);
   if (lost && closed !== lost.title) setClosed(lost.title);
   const first = allowed[0]?.id ?? "";
+  const main = useRef<HTMLElement>(null);
+  const isLost = lost !== undefined;
+  useEffect(() => {
+    // Màn hoặc mục đang có focus vừa biến mất. Phần còn lại, như hộp đăng nhập lại, thì giữ focus của nó.
+    if (isLost && document.activeElement === document.body) main.current?.focus();
+  }, [isLost]);
   useEffect(() => {
     // Màn đã đóng thì không còn gì để hỏi.
     if (!open && id !== first) void router.navigate({ to: `/${first}`, replace: true, ignoreBlocker: true });
@@ -93,15 +99,19 @@ function Frame() {
 
   return (
     <div className="flex h-full">
-      <div className="flex w-sidebar shrink-0 flex-col gap-12 border-r border-line bg-surface p-12">
-        <nav aria-label="Màn hình" className="flex min-h-0 grow flex-col gap-8 overflow-y-auto">
+      {/* Chữ to hoặc cửa sổ thấp thì cả thanh cuộn, để nút nào cũng tới được bằng chuột. */}
+      <div className="flex w-sidebar shrink-0 flex-col gap-12 overflow-y-auto border-r border-line bg-surface p-12">
+        <nav aria-label="Màn hình" className="flex shrink-0 grow flex-col gap-8">
           {allowed.map((screen) => (
             <button
               key={screen.id}
               type="button"
               aria-current={screen === open ? "page" : undefined}
               onKeyDown={ignoreHeld}
-              onClick={() => screen !== open && void router.navigate({ to: `/${screen.id}` })}
+              onClick={(event) => {
+                takeFocus(event);
+                if (screen !== open) void router.navigate({ to: `/${screen.id}` });
+              }}
               className="flex min-h-44 shrink-0 items-center gap-12 rounded-control px-12 text-left font-medium transition-colors hover:bg-surface-hover active:bg-surface-pressed aria-[current=page]:bg-accent-tint aria-[current=page]:text-accent"
             >
               <Glyph icon={screen.icon} />
@@ -111,7 +121,7 @@ function Frame() {
         </nav>
         <Account closed={closed} onRead={() => setClosed("")} />
       </div>
-      <main className="flex h-full min-w-0 grow flex-col">
+      <main ref={main} tabIndex={-1} className="-outline-offset-2 flex h-full min-w-0 grow flex-col">
         {open ? (
           <ErrorBoundary key={open.id} message="Màn hình này gặp lỗi. Các màn khác vẫn dùng được.">
             <Outlet />

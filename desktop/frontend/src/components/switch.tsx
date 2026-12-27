@@ -1,4 +1,4 @@
-import { ignoreHeld } from "./button";
+import { ignoreHeld, takeFocus } from "./button";
 
 interface SwitchProps {
   /** Dành cho trình đọc màn hình, nên đặt công tắc cạnh chữ nói rõ trạng thái. */
@@ -18,7 +18,10 @@ export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
       aria-label={label}
       disabled={disabled}
       onKeyDown={ignoreHeld}
-      onClick={() => onChange(!checked)}
+      onClick={(event) => {
+        takeFocus(event);
+        onChange(!checked);
+      }}
       className="group flex size-44 shrink-0 items-center justify-center rounded-control disabled:opacity-50"
     >
       <span className="flex h-24 w-44 items-center rounded-round bg-field p-4 transition-colors group-aria-checked:justify-end group-aria-checked:bg-accent">

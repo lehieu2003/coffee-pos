@@ -26,12 +26,15 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 - **Token chỉ ở phía Go.** Không đưa token vào kết quả hàm bind, sự kiện, lỗi hay log. Chỉ cửa sổ của app được gọi hàm bind. Thêm hàm hoặc kiểu ở Go thì chạy `make generate`.
 - **Gọi API** bằng `await ok(api.GET("/v1/...", { signal }))` trong `useQuery` hoặc `useMutation`; lỗi luôn là `ApiError`. Không dùng `fetch` thẳng.
 - Yêu cầu nhận 401 `unauthenticated` tự chờ đăng nhập lại rồi được gửi lại với đúng nội dung và header cũ, một lần cho mỗi lần đăng nhập. Quá giờ, đứt mạng và lỗi khác không tự gửi lại, vì server có thể đã ghi. Không bật `retry` cho việc ghi. Người khác đăng nhập thì cả app được dựng lại và kết quả cũ bị bỏ, nên màn hình phải đọc lại từ server mỗi khi mở.
-- Việc ghi bị lỗi thì hỏi `isUnclear(err)`: true là server có thể đã ghi, nên màn hình nói "chưa rõ" và đọc lại từ server.
+- Việc ghi bị lỗi thì hỏi `isUnclear(err)`: true là server có thể đã ghi, kể cả khi nhận 503, nên màn hình nói "chưa rõ" và đọc lại từ server.
 - 403 `forbidden`: app tự đọc lại quyền, đóng màn không còn được dùng và báo người dùng. Màn hình không tự xử lý, và không hẹn tải lại khi `isForbidden(err)`.
 - Trường được gửi cả danh sách mà không có `version`, như vai trò, thì đọc lại trong cùng `mutationFn` rồi chỉ áp phần người dùng đã đổi. Đọc lỗi thì không ghi.
 - Hẹn tải lại bằng `refetchInterval` của `useQuery`, không dùng `setInterval`: trong lúc hết phiên, các lần gọi theo nhịp cố định dồn lại rồi cùng gửi đi.
 - Chỉ mở hộp thoại từ thao tác của người dùng hoặc từ kết quả của một lời gọi API, không từ timer, để không gì nằm trên hộp đăng nhập lại.
 - Màn hình có nội dung chưa lưu thì gọi `useUnsaved(dirty && "Bỏ thay đổi của …?")`, và gọi hàm nó trả về trước khi tự bỏ nội dung đó. Đổi màn, đăng xuất, đóng cửa sổ và thoát app tự hỏi. Hết phiên hoặc đổi người dùng thì không hỏi.
+- Tải lại trang làm mất nội dung chưa lưu mà không hỏi, nên chỉ `mygo dev` tải lại được. Không thêm mục menu hay phím tải lại.
+- Mỗi máy chỉ chạy một bản app, vì hai bản sẽ ghi đè file của nhau.
+- `<button>` tự viết thì gọi `ignoreHeld` và `takeFocus` như `Button`; WebKit không tự đưa focus vào nút được bấm.
 - Không dùng script, font hay ảnh từ Internet, và không dùng `dangerouslySetInnerHTML`. Không nới CSP trong `vite.config.ts`.
 - Test màn hình dựng bằng `renderScreen()`, vốn tự chạy axe, và trả lời API bằng MSW. jsdom không đo được màu và bố cục, nên `frontend/e2e/` kiểm tra chúng trong Chromium và WebKit với server thật.
 - `desktop/internal/webhost` chạy giao diện trong trình duyệt để test. App không được import nó.

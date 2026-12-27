@@ -39,7 +39,9 @@ export function Dialog({ open, title, message, onClose, first, alert, above, chi
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();
-              if (before.current instanceof HTMLElement) before.current.focus();
+              // Chỗ cũ không còn, như khi màn vừa đóng, thì về nội dung chính.
+              const back = before.current?.isConnected ? before.current : document.querySelector("main");
+              if (back instanceof HTMLElement) back.focus();
             }}
             // Phím đang giữ đã làm việc của nó, như mở chính hộp này.
             onEscapeKeyDown={(event) => (event.repeat || !onClose) && event.preventDefault()}

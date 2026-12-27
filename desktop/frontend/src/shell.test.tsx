@@ -1,7 +1,7 @@
 import { ForkKnifeIcon } from "@phosphor-icons/react/dist/csr/ForkKnife";
 import { UsersIcon } from "@phosphor-icons/react/dist/csr/Users";
 import { useQuery } from "@tanstack/react-query";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http } from "msw";
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
@@ -68,6 +68,14 @@ describe("điều hướng", () => {
     expect(go("Nhân viên")).toHaveAttribute("aria-current", "page");
     expect(go("Menu")).not.toHaveAttribute("aria-current");
     expect(nav().queryByRole("button", { name: "Đăng xuất" })).toBeNull();
+  });
+
+  test("bấm chuột vào mục nào thì mục đó có focus, kể cả trong WebKit", async () => {
+    await renderApp([menu, people]);
+    // WebKit không tự đưa focus vào nút; fireEvent cũng vậy.
+    fireEvent.click(go("Nhân viên"), { detail: 1 });
+    expect(go("Nhân viên")).toHaveFocus();
+    expect(await screen.findByText("Danh sách nhân viên")).toBeVisible();
   });
 
   test("chỉ thấy màn được dùng", async () => {
@@ -138,6 +146,44 @@ describe("mất quyền", () => {
     expect(nav().queryByRole("button", { name: "Nhân viên" })).toBeNull();
     await user.click(screen.getByRole("button", { name: "Đóng" }));
     expect(screen.queryByText(said)).toBeNull();
+  });
+
+  const lose = () => act(async () => void host.signIn({ ...lan, permissions: ["menu.read"] }));
+
+  test.each([
+    ["trong màn", () => screen.findByLabelText("Tên món")],
+    ["ở mục của màn", async () => go("Nhân viên")],
+  ])("focus đang %s thì chuyển vào màn vừa mở", async (_, target) => {
+    const { user } = await renderApp([menu, { ...people, component: Form }]);
+    await user.click(go("Nhân viên"));
+    await user.click(await target());
+    await lose();
+    expect(await screen.findByText("Danh sách món")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("main")).toHaveFocus());
+  });
+
+  test("focus đang ở hộp hỏi thì cũng chuyển vào màn vừa mở", async () => {
+    const { user } = await renderApp([menu, { ...people, component: Form }]);
+    await user.click(go("Nhân viên"));
+    await user.type(await screen.findByLabelText("Tên món"), "Trà");
+    await waitFor(() => expect(host.unsaved).toBe(true));
+    await act(async () => void host.close());
+    await screen.findByRole("alertdialog");
+    await lose();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    // Hộp trả focus sau khi đóng.
+    await act(async () => void (await new Promise((next) => setTimeout(next, 30))));
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
+  test("không lấy focus của phần vẫn còn", async () => {
+    const { user } = await renderApp([menu, { ...people, component: Form }]);
+    await user.click(go("Nhân viên"));
+    await screen.findByLabelText("Tên món");
+    act(() => screen.getByRole("button", { name: "Đăng xuất" }).focus());
+    await lose();
+    expect(await screen.findByText("Danh sách món")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Đăng xuất" })).toHaveFocus();
   });
 
   test("việc ghi bị từ chối được báo dù màn của nó đã đóng", async () => {

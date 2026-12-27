@@ -221,3 +221,41 @@ test("tên dài không vỡ bố cục, và chữ số cùng độ rộng", asyn
   });
   expect(new Set(widths).size).toBe(1);
 });
+
+test("chữ gấp đôi hoặc phóng to 200%: cuộn chuột tới được mọi nút ở thanh bên", async ({ page }) => {
+  const username = await newManager("Nguyễn Thị ".repeat(9).trim());
+  await page.goto("/");
+  await signIn(page, username);
+  await signedIn(page);
+  const sidebar = page.getByRole("region", { name: "Tài khoản và kết nối" }).locator("..");
+  for (const doubled of [false, true]) {
+    if (doubled) {
+      await page.evaluate(() => {
+        const root = document.documentElement;
+        const names = ["small", "body", "heading", "title"].flatMap((n) => [`--text-${n}`, `--text-${n}--line-height`]);
+        const doubledSizes = names.map(
+          (n) => [n, Number.parseFloat(getComputedStyle(root).getPropertyValue(n))] as const,
+        );
+        for (const [name, size] of doubledSizes) root.style.setProperty(name, `${size * 2}px`);
+      });
+    }
+    for (const size of [
+      { width: 1024, height: 720 },
+      { width: 512, height: 360 },
+    ]) {
+      await page.setViewportSize(size);
+      await page.mouse.move(100, 100);
+      for (const button of await sidebar.getByRole("button").all()) {
+        await page.mouse.wheel(0, -5000);
+        let tries = 0;
+        await expect(
+          async () => {
+            if (tries++ > 0) await page.mouse.wheel(0, 100);
+            await expect(button).toBeInViewport({ ratio: 0.99, timeout: 100 });
+          },
+          `${await button.innerText()}, ${size.width}×${size.height}, chữ gấp đôi: ${doubled}`,
+        ).toPass({ timeout: 5000 });
+      }
+    }
+  }
+});

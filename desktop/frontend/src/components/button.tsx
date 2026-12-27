@@ -37,9 +37,10 @@ export function ignoreHeld(event: KeyboardEvent): void {
 
 /**
  * WebKit trên macOS không đưa focus vào nút khi bấm chuột, nên hộp thoại đóng lại không biết trả focus về đâu. Enter
- * trong ô nhập cũng bấm nút gửi, với detail là 0, và khi đó con trỏ phải ở lại ô.
+ * trong ô nhập cũng bấm nút gửi, với detail là 0, và khi đó con trỏ phải ở lại ô. Nút ở đây đã có sẵn; `<button>` tự
+ * viết thì tự gọi.
  */
-function takeFocus(event: MouseEvent<HTMLButtonElement>): void {
+export function takeFocus(event: MouseEvent<HTMLButtonElement>): void {
   if (event.detail > 0) event.currentTarget.focus();
 }
 

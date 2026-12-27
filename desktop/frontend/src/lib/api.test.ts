@@ -61,7 +61,8 @@ test.each([
   ["proxy 502", () => failure(502, "unavailable"), true],
   ["proxy 504", () => failure(504, "forbidden"), true],
   ["từ chối", () => failure(409, "version_conflict"), false],
-  ["chưa sẵn sàng", () => failure(503, "unavailable"), false],
+  // Mất kết nối đến cơ sở dữ liệu ngay sau COMMIT cũng thành 503.
+  ["503", () => failure(503, "unavailable"), true],
   ["fetch hỏng", () => HttpResponse.error(), true],
 ])("isUnclear khi %s, và không tự gửi lại", async (_, reply, want) => {
   const seen = categories(reply);

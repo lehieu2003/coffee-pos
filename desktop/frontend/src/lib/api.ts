@@ -26,11 +26,11 @@ export class ApiError extends Error {
 
 /**
  * Cho biết server có thể đã làm việc này dù báo lỗi: mất trả lời, hết giờ, hoặc lỗi giữa chừng. Khi đó màn hình nói
- * "chưa rõ" và đọc lại từ server, không nói là thất bại.
+ * "chưa rõ" và đọc lại từ server, không nói là thất bại. 503 cũng vậy: server có thể mất cơ sở dữ liệu ngay sau COMMIT.
  */
 export function isUnclear(err: unknown): boolean {
   if (!(err instanceof ApiError)) return false;
-  return err.code === "offline" || err.code === "internal" || err.status === 502 || err.status === 504;
+  return err.code === "offline" || err.code === "internal" || [502, 503, 504].includes(err.status);
 }
 
 /** Người dùng không có quyền. `Shell` tự đóng màn không còn được dùng, nên màn hình không hẹn tải lại. */

@@ -2,7 +2,7 @@ import { SignOutIcon } from "@phosphor-icons/react/dist/csr/SignOut";
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import { WifiSlashIcon } from "@phosphor-icons/react/dist/csr/WifiSlash";
 import { type RefObject, useEffect, useRef, useState } from "react";
-import { Primary, Secondary } from "@/components/button";
+import { Primary, Secondary, takeFocus } from "@/components/button";
 import { Dialog } from "@/components/dialog";
 import { Loading, Notice } from "@/components/feedback";
 import { Input, Password } from "@/components/field";
@@ -198,7 +198,10 @@ function Server({ address }: { address: string }) {
       <button
         type="button"
         aria-expanded={open}
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          takeFocus(event);
+          setOpen(!open);
+        }}
         className="min-h-44 self-center rounded-control px-16 text-muted transition-colors hover:bg-surface-hover active:bg-surface-pressed"
       >
         Máy chủ

@@ -122,6 +122,12 @@ describe("ô chọn", () => {
   });
 });
 
+test("bấm chuột vào công tắc thì nó có focus, kể cả trong WebKit", () => {
+  render(<Switch label="Hết hàng" checked={false} onChange={() => {}} />);
+  fireEvent.click(screen.getByRole("switch"), { detail: 1 });
+  expect(screen.getByRole("switch")).toHaveFocus();
+});
+
 test("công tắc", async () => {
   const user = userEvent.setup();
   const change = vi.fn<() => void>();
