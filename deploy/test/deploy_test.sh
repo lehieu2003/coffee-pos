@@ -739,6 +739,14 @@ part_late() {
     proxy=$!
     until_true 5 test -S "$work/d.sock"
   }
+  # held <tên>: chờ đến khi yêu cầu bị giữ. Script kết thúc trước lúc đó thì phần còn lại không thử được gì.
+  held() {
+    held_or_ended() { grep -q '^giữ' "$events" || ! kill -0 "$pid"; }
+    until_true 60 held_or_ended
+    if grep -q '^giữ' "$events"; then return; fi
+    bad "$1: không có yêu cầu nào bị giữ"
+    tail -n 25 "$work/out" "$state/deploy.log" "$events" | sed 's/^/        /'
+  }
   # settled <create|start> <tên>: Docker đã làm nốt yêu cầu bị giữ mà không còn container nào.
   settled() {
     same "$2: yêu cầu đến sau khi client đã ngắt" \
@@ -758,7 +766,7 @@ part_late() {
   stub_docker "rm -f" "if mkdir '$work/refused' 2>/dev/null; then
     echo 'Error response from daemon: removal of container is already in progress' >&2; exit 1; fi"
   slow create
-  start env "PATH=$stub" "DOCKER_HOST=unix://$work/d.sock" MIGRATE_TIMEOUT=8 "$bin/deploy.sh" "$hang_migrate"
+  start env "PATH=$stub" "DOCKER_HOST=unix://$work/d.sock" MIGRATE_TIMEOUT=8 "$bin/deploy.sh" "$hang_late"
   finish 60 1 "hết hạn lúc Docker đang tạo container"
   same "lần xóa đầu bị từ chối" "$([ -d "$work/refused" ] && echo có)" có
   lacks "không cảnh báo khi cuối cùng đã xóa được" "Cảnh báo"
@@ -766,8 +774,8 @@ part_late() {
 
   for hold in create start; do
     slow "$hold"
-    start env "DOCKER_HOST=unix://$work/d.sock" "$bin/deploy.sh" "$hang_migrate"
-    until_true 40 grep -q '^giữ' "$events"
+    start env "DOCKER_HOST=unix://$work/d.sock" "$bin/deploy.sh" "$hang_late"
+    held "TERM, $hold"
     kill -TERM "$pid"
     finish 40 1 "TERM lúc Docker đang $hold"
     settled "$hold" "TERM, $hold"
@@ -776,12 +784,12 @@ part_late() {
   # Client không nghe TERM.
   stub_docker "run --rm --no-deps" \
     "trap '' TERM; echo \$\$ >'$work/client'; while :; do sleep 0.2; done"
-  start env "PATH=$stub" MIGRATE_TIMEOUT=2 "$bin/deploy.sh" "$hang_migrate"
+  start env "PATH=$stub" MIGRATE_TIMEOUT=2 "$bin/deploy.sh" "$hang_late"
   finish 60 1 "hết hạn mà client không nghe TERM"
   same "hết hạn: client đã chết trước khi script báo lỗi" "$(client_state)" chết
 
   rm -f "$work/client"
-  start env "PATH=$stub" "$bin/deploy.sh" "$hang_migrate"
+  start env "PATH=$stub" "$bin/deploy.sh" "$hang_late"
   until_true 40 client_started
   kill -9 "$pid"
   wait "$pid" 2>/dev/null
@@ -790,10 +798,10 @@ part_late() {
 
   # restore.sh dùng image trong current để migrate.
   cp "$state/current" "$work/current"
-  echo "$hang_migrate" >"$state/current"
+  echo "$hang_late" >"$state/current"
   slow create
   start env "DOCKER_HOST=unix://$work/d.sock" "$bin/restore.sh" --confirm-overwrite "$work/plain"
-  until_true 40 grep -q '^giữ' "$events"
+  held "restore.sh"
   kill -TERM "$pid"
   finish 40 1 "restore.sh bị TERM lúc Docker đang create"
   settled create "restore.sh"
@@ -907,13 +915,15 @@ printf '%s\n' '-- +goose Up' 'ALTER TABLE products ADD COLUMN test_only integer;
   >"$tmp/locking/server/internal/db/migrations/99999_test_only.sql"
 parallel docker build -q -f "$tmp/locking/server/Dockerfile" --build-arg VERSION=3.0.0 -t "$repo:locking" "$tmp/locking" >/dev/null
 parallel build_test hang-migrate server --build-arg FAKE_MIGRATE=hang
+# Phần late cần image riêng: hai phần cùng tải và xóa một image thì lệnh tải có lúc báo "content digest not found".
+parallel build_test hang-late server --build-arg FAKE_MIGRATE=hang --build-arg FAKE_VERSION=late
 parallel build_test broken server --build-arg FAKE_READYZ=fail
 parallel build_test bad-migrate server --build-arg FAKE_MIGRATE=fail
 parallel build_test pg99 postgres --build-arg FAKE_MAJOR=99
 parallel build_test pgbad postgres-broken
 wait_all
 v1=$(push v1) v2=$(push v2) broken=$(push broken) bad_migrate=$(push bad-migrate)
-locking=$(push locking) hang_migrate=$(push hang-migrate)
+locking=$(push locking) hang_migrate=$(push hang-migrate) hang_late=$(push hang-late)
 
 # --- Chạy song song, in kết quả theo thứ tự.
 
