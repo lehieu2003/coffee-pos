@@ -258,19 +258,32 @@ CREATE TRIGGER shift_counts_check
   BEFORE INSERT ON shift_counts
   FOR EACH ROW EXECUTE FUNCTION shift_counts_check();
 
+-- Ca chỉ đi OPEN, COUNTING, CLOSED: mở lại sau khi đếm sẽ làm số tiền đáng có thay đổi. Ca đã chốt không sửa được,
+-- và thông tin lúc mở ca không bao giờ đổi.
 -- +goose StatementBegin
-CREATE FUNCTION shifts_reject_change_closed() RETURNS trigger
+CREATE FUNCTION shifts_check() RETURNS trigger
 LANGUAGE plpgsql AS $$
 BEGIN
-  RAISE EXCEPTION 'ca % đã chốt, không sửa được', OLD.id;
+  IF OLD.status = 'CLOSED' THEN
+    RAISE EXCEPTION 'ca % đã chốt, không sửa hay xóa được', OLD.id;
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  IF NEW.status <> OLD.status AND (OLD.status, NEW.status) NOT IN (('OPEN', 'COUNTING'), ('COUNTING', 'CLOSED')) THEN
+    RAISE EXCEPTION 'ca % không chuyển từ % sang % được', OLD.id, OLD.status, NEW.status;
+  END IF;
+  IF (NEW.opening_cash, NEW.opened_by, NEW.opened_at) IS DISTINCT FROM (OLD.opening_cash, OLD.opened_by, OLD.opened_at) THEN
+    RAISE EXCEPTION 'ca %: không đổi được tiền đầu ca, người mở và giờ mở', OLD.id;
+  END IF;
+  RETURN NEW;
 END
 $$;
 -- +goose StatementEnd
 
-CREATE TRIGGER shifts_reject_change_closed
+CREATE TRIGGER shifts_check
   BEFORE UPDATE OR DELETE ON shifts
-  FOR EACH ROW WHEN (OLD.status = 'CLOSED')
-  EXECUTE FUNCTION shifts_reject_change_closed();
+  FOR EACH ROW EXECUTE FUNCTION shifts_check();
 
 -- Không có hoàn tiền: đơn đã có thanh toán không sang CANCELLED.
 -- +goose StatementBegin

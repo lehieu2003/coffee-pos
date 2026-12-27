@@ -356,7 +356,8 @@ func TestOrderLimitsMatchContract(t *testing.T) {
 			if status != "CLOSED" {
 				r = r.with(row{"closed_by": nil, "closed_at": nil})
 			}
-			return s.try(t, "shifts", r, "UPDATE shifts SET status = 'CLOSED', closed_by = opened_by, closed_at = now()")
+			return s.try(t, "shifts", r, "UPDATE shifts SET status = 'COUNTING'",
+				"UPDATE shifts SET status = 'CLOSED', closed_by = opened_by, closed_at = now()")
 		}(), true)
 	}
 }
@@ -414,6 +415,38 @@ func TestPaidOrderIsFrozen(t *testing.T) {
 	mustExec(t, s.pool, "UPDATE order_items SET note = 'ít đá' WHERE order_id = $1", s.paid)
 }
 
+func TestShiftOnlyMovesForward(t *testing.T) {
+	t.Parallel()
+	s := newSale(t)
+	set := map[string]string{
+		"OPEN":     "status = 'OPEN', closed_by = NULL, closed_at = NULL",
+		"COUNTING": "status = 'COUNTING', closed_by = NULL, closed_at = NULL",
+		"CLOSED":   "status = 'CLOSED', closed_by = opened_by, closed_at = now()",
+	}
+	reject := func(label, sql string) {
+		t.Helper()
+		_, err := s.pool.Exec(t.Context(), "UPDATE shifts SET "+sql)
+		wantPgError(t, label, err, raiseException, "")
+	}
+	// Đi hết OPEN, COUNTING, CLOSED; ở mỗi trạng thái thử mọi bước không được phép.
+	for _, c := range []struct {
+		status    string
+		forbidden []string
+	}{
+		{"OPEN", []string{"CLOSED"}},
+		{"COUNTING", []string{"OPEN"}},
+		{"CLOSED", []string{"OPEN", "COUNTING"}},
+	} {
+		mustExec(t, s.pool, "UPDATE shifts SET "+set[c.status])
+		for _, to := range c.forbidden {
+			reject(c.status+" sang "+to, set[to])
+		}
+		reject(c.status+": tiền đầu ca", "opening_cash = opening_cash + 1")
+		reject(c.status+": giờ mở ca", "opened_at = opened_at - interval '1 hour'")
+		reject(c.status+": người mở ca", "opened_by = '0190a0b0-0000-7000-8000-000000000001'")
+	}
+}
+
 func TestClosedShiftIsFrozen(t *testing.T) {
 	t.Parallel()
 	s := newSale(t)
@@ -462,20 +495,24 @@ func TestMoneyWritesWaitForEachOther(t *testing.T) {
 	for name, c := range map[string]struct {
 		first, second func(*testing.T, sale, execer) error
 		rejected      bool // việc sau có bị từ chối không
+		counting      bool // ca đang đếm từ trước
 	}{
-		"thu rồi hủy":          {pay, cancel, true},
-		"hủy rồi thu":          {cancel, pay, true},
-		"thu rồi đếm":          {pay, startCount, false},
-		"đếm rồi thu":          {startCount, pay, true},
-		"thu khác rồi đếm":     {move, startCount, false},
-		"đếm rồi thu khác":     {startCount, move, true},
-		"đếm lại rồi chốt":     {count, closeShift, false},
-		"chốt rồi đếm lại":     {closeShift, count, true},
-		"hai lần đếm cùng lúc": {count, count, false},
+		"thu rồi hủy":          {pay, cancel, true, false},
+		"hủy rồi thu":          {cancel, pay, true, false},
+		"thu rồi đếm":          {pay, startCount, false, false},
+		"đếm rồi thu":          {startCount, pay, true, false},
+		"thu khác rồi đếm":     {move, startCount, false, false},
+		"đếm rồi thu khác":     {startCount, move, true, false},
+		"đếm lại rồi chốt":     {count, closeShift, false, true},
+		"chốt rồi đếm lại":     {closeShift, count, true, true},
+		"hai lần đếm cùng lúc": {count, count, false, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			s := newSale(t)
+			if c.counting {
+				mustExec(t, s.pool, "UPDATE shifts SET status = 'COUNTING'")
+			}
 
 			done := make(chan error, 1)
 			err := db.InTx(t.Context(), s.pool, func(tx pgx.Tx) error {
