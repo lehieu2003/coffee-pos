@@ -52,8 +52,6 @@ type form struct {
 	uncertain bool
 	refocus   func()
 	save      ui.Element
-	// notices là các lời báo chung ở đầu form.
-	notices ui.Element
 }
 
 func (m *model) newForm(id client.ID, title, subject, discard string) *form {
@@ -103,7 +101,7 @@ func (f *form) line(in *input, label string, name func() string, onBlur func()) 
 	in.watch()
 	look.Field(label, in.failure, func() ui.Element {
 		el := ui.TextInput(in.value).Autocorrect(false).OnSubmit(f.submit)
-		el.Style(look.Input).Ref(&in.el)
+		look.IgnoreHeld(el.Style(look.Input), ui.KeyEnter).Ref(&in.el)
 		el.OnFocus(func(on bool) {
 			if !on {
 				onBlur()
@@ -169,22 +167,20 @@ func (f *form) view() {
 	look.Detail(f.title, leave, func() {
 		// Đang lưu thì khóa cả form: sửa thêm lúc này sẽ mất khi lưu xong.
 		ui.Column().Style(s.Width(s.Fill), s.Gap(look.Space16)).Disabled(f.busy).DimDisabled(false).Children(func() {
-			ui.Show(func() bool { return f.conflict.Get() != "" || f.failure.Get() != "" }, func() {
-				ui.Column().Ref(&f.notices).Style(s.Width(s.Fill), s.Gap(look.Space8), s.Align(s.Start)).Children(func() {
-					ui.Show(func() bool { return f.conflict.Get() != "" }, func() {
-						look.Notice(look.Warning, icon.WarningCircle, f.conflict)
-						look.Secondary(look.Action{Label: "Tải bản mới", OnClick: f.replace})
-					})
-					ui.Show(func() bool { return f.failure.Get() != "" }, func() {
-						look.Notice(look.Critical, icon.WarningCircle, f.failure)
-					})
-				})
-			})
 			f.body()
 		})
 	}, func() {
-		look.Secondary(look.Action{Label: "Hủy", OnClick: leave}).Disabled(f.busy)
-		f.save = look.Primary(look.Action{Label: "Lưu", Busy: f.busy, BusyLabel: "Đang lưu…", OnClick: f.submit})
+		ui.Show(func() bool { return f.conflict.Get() != "" }, func() {
+			look.Notice(look.Warning, icon.WarningCircle, f.conflict)
+			look.Secondary(look.Action{Label: "Tải bản mới", OnClick: f.replace}).Disabled(f.busy)
+		})
+		ui.Show(func() bool { return f.failure.Get() != "" }, func() {
+			look.Notice(look.Critical, icon.WarningCircle, f.failure)
+		})
+		look.Buttons(func() {
+			look.Secondary(look.Action{Label: "Hủy", OnClick: leave}).Disabled(f.busy)
+			f.save = look.Primary(look.Action{Label: "Lưu", Busy: f.busy, BusyLabel: "Đang lưu…", OnClick: f.submit})
+		})
 	})
 	// Ô bị khóa mất focus, nên chỉ trả focus sau khi đã mở khóa.
 	ui.Watch(f.busy.Get, func(busy, _ bool) {
@@ -240,21 +236,17 @@ func save[T any](f *form, name string, call func(context.Context) (T, error), do
 }
 
 func (f *form) failed(err error) {
-	f.refocus = func() {
-		f.save.Focus()
-		// Form dài có thể đang cuộn ở dưới. Lời báo mới được dựng ở khung hình sau.
-		f.m.c.After(0, func() { f.notices.ScrollIntoView(ui.ScrollIntoViewOptions{}) })
-	}
+	f.refocus = func() { f.save.Focus() }
 	var e *backend.Error
 	if errors.As(err, &e) && (e.Code == string(client.ErrorCodeVersionConflict) || e.Code == string(client.ErrorCodeNotFound)) {
 		// Form giữ nội dung và version của nó; danh sách cần bản mới để đóng form rồi mở lại là sửa được.
 		f.m.load()
 	}
 	switch {
-	case errors.Is(err, backend.ErrOffline):
+	case backend.Unclear(err):
 		f.uncertain = true
 		f.m.reload(err)
-		f.failure.Set("Không nhận được trả lời của máy chủ nên chưa chắc đã lưu. Hãy kiểm tra mạng rồi bấm Lưu lại.")
+		f.failure.Set("Máy chủ chưa xác nhận nên chưa chắc đã lưu. Hãy kiểm tra mạng rồi bấm Lưu lại.")
 	case errors.As(err, &e) && e.Code == string(client.ErrorCodeVersionConflict):
 		reason := " vừa được người khác sửa."
 		if f.uncertain {
@@ -303,6 +295,7 @@ func (f *form) replace() {
 	m := f.m
 	m.later()
 	m.loads++ // Lần tải nào đang chạy thì cũ hơn lần này.
+	m.retrying.Set(false)
 	m.steps++
 	step := m.steps
 	backend.Run(m.c, func(ctx context.Context) (client.Menu, error) { return m.api.GetMenu(ctx, true) }, func(v client.Menu, err error) {

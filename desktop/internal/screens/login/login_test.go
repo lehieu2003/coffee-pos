@@ -359,9 +359,6 @@ func TestLogoutWhenUpdateRequired(t *testing.T) {
 	signIn(t, tt, "lan", password)
 	uitest.WaitText(t, tt, "Xin chào Lan")
 	expire(t, tt, f)
-	if tt.HasText("Đăng xuất") {
-		t.Error("còn đăng nhập lại được thì không cần Đăng xuất")
-	}
 	f.SetMinDesktopVersion("0.2.0")
 	tt.Advance(checkEvery)
 	uitest.WaitText(t, tt, "Cần cập nhật ứng dụng")
@@ -507,5 +504,25 @@ func TestLogoutOverUnsavedSaysSo(t *testing.T) {
 		}
 		uitest.Click(t, tt, "Đăng xuất")
 		uitest.WaitFor(t, tt, "đăng xuất", func() bool { return f.Session.Staff.Peek() == nil })
+	}
+}
+
+// Người bị khóa, hoặc người khác đến dùng máy, không đăng nhập lại bằng tài khoản cũ được, nên luôn có đường ra.
+func TestLogoutFromExpiryDialog(t *testing.T) {
+	f := newFake()
+	tt := open(t, f)
+	signIn(t, tt, "lan", password)
+	uitest.WaitText(t, tt, "Xin chào Lan")
+	f.Lock(f.Session.Staff.Peek().Id)
+	_, _ = f.GetMe(t.Context())
+	uitest.WaitText(t, tt, "Phiên đăng nhập đã hết hạn")
+	uitest.Fill(t, tt, "Mật khẩu", password)
+	uitest.Click(t, tt, "Đăng nhập")
+	uitest.WaitText(t, tt, "Tên đăng nhập hoặc mật khẩu không đúng")
+	uitest.Click(t, tt, "Đăng xuất")
+	uitest.WaitFor(t, tt, "đăng xuất", func() bool { return f.Session.Staff.Peek() == nil })
+	uitest.WaitText(t, tt, "Coffee POS")
+	if tt.HasText("Đăng xuất") || uitest.Value(t, tt, "Tên đăng nhập") != "" {
+		t.Errorf("đang có %q", tt.Texts())
 	}
 }

@@ -74,18 +74,21 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
   | `ui.Select`, `ui.SelectNamed` | `look.Select` |
   | `ToastAction`, `Toast` có `Action` | `c.Toast` chỉ có chữ; cần nút thì đặt `look.Notice` và một nút trong màn hình |
   | `ui.MultiSelect`, `ui.Combobox` | `ui.SelectBaseMultiple`, `ui.ComboboxBase` với `look.Option` cho từng lựa chọn |
-- **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên. Enter trong ô một dòng là "Lưu". Không sửa gì thì "Lưu" chỉ đóng form, không gửi. Ô nhận focus thì nhãn của nó cũng phải nhìn thấy; `look.Field` tự cuộn.
+- **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên. Sửa ô thì xóa lỗi của ô đó. Lỗi không thuộc ô nào nằm trong `footer` của `look.Detail`, ngay trên `look.Buttons`, để luôn thấy. Nút cuối form là "Hủy" bên trái, "Lưu" bên phải. Lưu xong thì đóng form. Enter trong ô một dòng là "Lưu". Không sửa gì thì "Lưu" chỉ đóng form, không gửi. Ô nhận focus thì nhãn của nó cũng phải nhìn thấy; `look.Field` tự cuộn.
+- **Khung chi tiết:** `look.Detail`. Esc là "Đóng", hỏi trước khi có nội dung chưa lưu. Danh sách chọn hoặc hộp thoại đang mở thì Esc chỉ đóng thứ đó.
+- **Phím đang giữ:** không được kích hoạt nút vừa nhận focus. Nút của `look` tự lo; ô một dòng mà Enter là "Lưu" và bảng mà Enter mở hàng thì gọi `look.IgnoreHeld`.
+- **Tìm kiếm:** `look.Search`, có chữ gợi ý trong ô. Tìm theo từng từ, không kể dấu và thứ tự, bằng `search.Matches`. Esc xóa ô tìm.
 - **Giá tiền:** đọc bằng `money.Parse`, rời ô thì viết lại thành `35.000`. Giá từ 1đ đến 999đ bị chặn vì gần như luôn là gõ thiếu ba số 0; 0đ thì được.
 - **Cách gọi:** món, size và danh mục là "Ngừng bán"; nhóm và tùy chọn là "Ngừng dùng".
-- **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc đăng xuất khi app đã quá cũ.
-- **Hộp xác nhận:** `look.Confirm`. Tiêu đề là câu hỏi có tên đối tượng ("Khóa tài khoản Lan?"), nội dung nói điều sẽ xảy ra. Có "Hủy" và một nút hành động; Esc là "Hủy". Đang gửi thì cả hai nút khóa và Esc không đóng. Lỗi hiện trong hộp.
+- **Hộp thoại:** chỉ cho việc ngắn hoặc xác nhận. Có nút hủy và phím Esc. Focus vào ô đầu tiên khi mở và về nút đã mở khi đóng. Riêng hộp đăng nhập lại không đóng được bằng Esc: đăng nhập, hoặc bấm "Đăng xuất". Nút này là nút phụ và luôn có, để người bị khóa hoặc người khác thoát ra được.
+- **Hộp xác nhận:** `look.Confirm`. Tiêu đề là câu hỏi có tên đối tượng; người thì kèm tên đăng nhập vì có thể trùng tên ("Khóa tài khoản Lan (lan1)?"), nội dung nói điều sẽ xảy ra. Có "Hủy" và một nút hành động; Esc là "Hủy". Đang gửi thì cả hai nút khóa và Esc không đóng. Lỗi hiện trong hộp.
 - **Nội dung chưa lưu:** mọi lối rời đi đều hỏi trước: đóng form, chọn mục khác, đổi màn, đăng xuất, đóng cửa sổ, thoát app. Màn hình khai báo bằng `unsaved.Declare` và hỏi bằng `unsaved.Ask`, không tự dựng hộp hỏi. Tiêu đề có tên đối tượng ("Bỏ thay đổi của Bạc xỉu?"), nút là "Bỏ thay đổi". Hộp đăng nhập lại không hỏi thêm, nên ghi sẵn cạnh "Đăng xuất" là nội dung sẽ mất.
-- **Việc nguy hiểm:** mở bằng `look.DangerOutline` (chữ và viền màu nguy hiểm, nền trong suốt), cách xa nút chính, rồi hỏi lại bằng `look.Confirm` với `Dangerous`. Focus nằm sẵn ở "Hủy". Nút nền đặc màu nguy hiểm chỉ có trong hộp đó và ghi đúng việc ("Khóa tài khoản", không phải "OK").
+- **Việc nguy hiểm:** mở bằng `look.DangerOutline` (chữ và viền màu nguy hiểm, nền trong suốt), cách xa nút chính, rồi hỏi lại bằng `look.Confirm` với `Dangerous`. Việc ngược lại, như mở khóa, cũng hỏi nhưng không có `Dangerous`. Xong thì focus về hàng trong bảng, không về nút vừa đổi thành việc ngược lại. Focus nằm sẵn ở "Hủy". Nút nền đặc màu nguy hiểm chỉ có trong hộp đó và ghi đúng việc ("Khóa tài khoản", không phải "OK").
 - **Nhãn trạng thái:** chữ kèm nền nhạt, không giống nút bấm. Thiếu chỗ thì xuống dòng.
-- **Thông báo ngắn:** `c.Toast` hoặc `c.AddToast`, hiện ở giữa mép trên. Mép dưới có "Lưu" và "Thử lại" nên không đặt ở đó; chỗ đặt nằm trong `shell`.
+- **Thông báo ngắn:** `c.Toast` hoặc `c.AddToast`, hiện ở giữa mép trên; khung chi tiết đang mở thì hiện ở đầu khung đó, bên trái "Đóng", để không che nút thêm. Mép dưới có "Lưu" và "Thử lại" nên không đặt ở đó. Chỗ đặt nằm trong `look.Toasts`, do `shell` gọi.
 - **Mật khẩu:** có nút hiện/ẩn, dán được.
 
-Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Switch`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Loading`, `Detail`. Biểu tượng nằm trong package `icon`.
+Thành phần có sẵn trong `look`: `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Password`, `Select`, `Switch`, `Confirm`, `Status`, `Notice`, `Header`, `Empty`, `LoadError`, `Stale`, `Loading`, `Detail`, `Buttons`, `Search`, `Toasts`, `IgnoreHeld`. Biểu tượng nằm trong package `icon`.
 
 ## 7. Trạng thái và chuyển động
 
@@ -97,7 +100,9 @@ Mỗi màn phải có đủ: đang tải, trống, lỗi, mất mạng, bình th
 - Mất mạng: báo ở chỗ giữ sẵn (dưới thanh bên, hoặc dưới nút đăng nhập), không chèn dải báo làm xô nội dung.
 - Lỗi tải: nói lý do và có "Thử lại". Dữ liệu cũ đã có thì giữ lại.
 - Thành công: thông báo ngắn 3–5 giây, không lấy focus. Lỗi của việc không có form, như công tắc "Hết hàng", hiện 8 giây.
-- Danh sách có thể đã cũ: nói ngay dưới danh sách kèm "Thử lại", và tự tải lại.
+- Danh sách có thể đã cũ: `look.Stale` ngay dưới danh sách ("Chưa tải lại được danh sách. Thông tin có thể đã cũ." kèm "Thử lại"), và tự tải lại. Tự tải lại không được khóa nút hay làm mất focus.
+- Chưa rõ đã ghi hay chưa: nói đúng như vậy và nói cách làm tiếp, không nói "không lưu được". Lần tải lại cho thấy đã xong thì báo đã xong.
+- Mất quyền khi màn đang mở: màn tự đóng và nói vì sao.
 - Chuyển động 120–200 ms, chỉ để cho biết cái gì vừa đổi. Tôn trọng cài đặt giảm chuyển động. Không bao giờ chặn thao tác để chờ hiệu ứng.
 
 ## 8. Kiểm tra trước khi mở PR

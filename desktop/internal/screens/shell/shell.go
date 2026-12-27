@@ -48,8 +48,7 @@ func View(session *backend.Session, screens []Screen) func() {
 	return func() {
 		session.Attach(ui.Current())
 		unsaved.Host(session)
-		// Lời báo nằm ở trên, vì mép dưới có nút "Lưu" của khung chi tiết và "Thử lại" của danh sách.
-		ui.ToastViewport(func(v ui.Element) { v.Style(s.AlignSelf(s.Center), s.Margin(look.Space16, 0, 0)) })
+		look.Toasts()
 		allowed := ui.NewMemoFunc(func() []string {
 			var ids []string
 			for _, screen := range screens {
@@ -64,10 +63,14 @@ func View(session *backend.Session, screens []Screen) func() {
 			return screens[i]
 		}
 
-		current := ui.NewSignal("")
+		// closed là tên màn vừa phải đóng vì người dùng mất quyền, rỗng khi không có hoặc đã đọc lời báo.
+		current, closed := ui.NewSignal(""), ui.NewSignal("")
 		ui.WatchFunc(allowed.Get, func(ids, _ []string) {
 			if slices.Contains(ids, current.Peek()) {
 				return
+			}
+			if id := current.Peek(); id != "" {
+				closed.Set(find(id).Title)
 			}
 			if len(ids) == 0 {
 				current.Set("")
@@ -82,7 +85,7 @@ func View(session *backend.Session, screens []Screen) func() {
 					ui.For(allowed, func(id string) string { return id }, func(id string) { navItem(find(id), current) })
 				})
 				ui.Box().Style(line)
-				account(session)
+				account(session, closed)
 			})
 			ui.Column().Style(content).Children(func() {
 				ui.Column().Style(body).Children(func() {
@@ -129,7 +132,8 @@ func navItem(screen Screen, current *ui.Signal[string]) {
 
 // account là góc dưới thanh bên: trạng thái app, người đang dùng và nút đăng xuất.
 // Trạng thái nằm ở đây, trên một chỗ giữ sẵn, để báo mất kết nối không xô nội dung đang làm dở.
-func account(session *backend.Session) {
+// closed là tên màn vừa đóng vì mất quyền.
+func account(session *backend.Session, closed *ui.Signal[string]) {
 	c := ui.Current()
 	staff := func(text func(*client.Staff) string) func() string {
 		return func() string {
@@ -139,9 +143,17 @@ func account(session *backend.Session) {
 			return ""
 		}
 	}
-	ui.Show(session.Refused, func() {
-		look.Notice(look.Critical, icon.WarningCircle, "Bạn không còn quyền làm việc vừa gửi, nên việc đó chưa được thực hiện.")
-		look.Secondary(look.Action{Label: "Đóng", OnClick: func() { session.Refused.Set(false) }})
+	ui.Show(func() bool { return session.Refused.Get() || closed.Get() != "" }, func() {
+		look.Notice(look.Critical, icon.WarningCircle, func() string {
+			if session.Refused.Get() {
+				return "Bạn không còn quyền làm việc vừa gửi, nên việc đó chưa được thực hiện."
+			}
+			return "Bạn không còn quyền dùng màn " + closed.Get() + ", nên màn đó đã đóng."
+		})
+		look.Secondary(look.Action{Label: "Đóng", OnClick: func() {
+			session.Refused.Set(false)
+			closed.Set("")
+		}})
 	})
 	ui.Show(func() bool { return session.RequiredVersion.Get() != "" }, func() {
 		look.Notice(look.Warning, icon.WarningCircle, "Cần cập nhật ứng dụng")

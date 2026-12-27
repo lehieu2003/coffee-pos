@@ -9,8 +9,6 @@ import (
 	"sync/atomic"
 
 	"github.com/egoist/mygo/ui"
-
-	"github.com/lehieu2003/coffee-pos/api/client"
 )
 
 // screens giữ vòng đời của màn hình đang mở trong mỗi cửa sổ. Cần nó vì ui.OnCleanup
@@ -102,6 +100,7 @@ func Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(
 				switch {
 				case s.visit != w.visit:
 				case ctx.Err() == nil:
+					s.justRefused = s.justRefused || w.refused.Load()
 					done(v, err)
 				case w.refused.Load():
 					s.Refused.Set(true)
@@ -115,7 +114,7 @@ func Run[T any](c *ui.Context, call func(context.Context) (T, error), done func(
 type work struct {
 	session *Session
 	visit   int
-	// refused là một yêu cầu ghi được gửi lại sau khi đăng nhập và bị từ chối vì không còn quyền.
+	// refused là một yêu cầu ghi bị từ chối vì không còn quyền.
 	refused atomic.Bool
 }
 
@@ -162,8 +161,7 @@ func authorized[K, T any](
 			waited = true
 			continue
 		}
-		var e *Error
-		if waited && writes() && errors.As(err, &e) && e.Code == string(client.ErrorCodeForbidden) {
+		if writes() && Forbidden(err) {
 			w.refused.Store(true)
 		}
 		return v, err

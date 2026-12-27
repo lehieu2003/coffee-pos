@@ -52,6 +52,7 @@ func TestContrast(t *testing.T) {
 		{"lựa chọn đang có", p.Accent, p.Background, text},
 		{"lựa chọn đang có khi focus", p.Accent, p.SurfaceHover, text},
 		{"mục đang chọn", p.Accent, look.AccentTint, text},
+		{"chữ trên hàng đang chọn", p.Text, look.AccentTint, text},
 		{"mục đang chọn khi nhấn", p.Accent, p.SurfacePressed, text},
 		{"chú thích", p.InverseText, p.Inverse, text},
 		{"chữ của hàng đang chọn", p.Text, look.AccentTint, text},

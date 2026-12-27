@@ -9,12 +9,14 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/icon"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/look"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/login"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/menu"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/shell"
+	"github.com/lehieu2003/coffee-pos/desktop/internal/screens/staff"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/unsaved"
 )
 
@@ -121,7 +123,8 @@ func (a *app) view() {
 // binding, để đổi vai trò có hiệu lực mà không phải dựng lại màn đang mở.
 func screens(api backend.API, session *backend.Session) []shell.Screen {
 	return []shell.Screen{
-		{ID: "menu", Title: "Menu", Permission: "menu.read", Icon: icon.Coffee, View: menu.View(api, session)},
+		{ID: "menu", Title: "Menu", Permission: string(client.PermissionMenuRead), Icon: icon.Coffee, View: menu.View(api, session)},
+		{ID: "staff", Title: "Nhân viên", Permission: string(client.PermissionStaffManage), Icon: icon.Users, View: staff.View(api, session)},
 	}
 }
 

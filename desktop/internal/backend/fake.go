@@ -85,7 +85,7 @@ func NewFake() *Fake {
 		fails:    map[string]error{},
 		holds:    map[string]chan struct{}{},
 	}
-	f.Session = newSession(f.Logout, func(ctx context.Context) { _, _ = f.GetMeta(ctx) })
+	f.Session = newSession(f.Logout, func(ctx context.Context) { _, _ = f.GetMeta(ctx) }, f.GetMe)
 	return f
 }
 

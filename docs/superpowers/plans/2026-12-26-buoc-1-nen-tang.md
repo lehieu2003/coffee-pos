@@ -286,18 +286,18 @@ Giá trị đã chốt:
 ### Task 8: Màn hình nhân viên
 
 **Files:**
-- Create: `desktop/internal/screens/staff/{list,form}.go`
+- Create: `desktop/internal/screens/staff/{list,form,lock,roles}.go`, `desktop/internal/search/search.go`
 - Modify: `desktop/main.go` (đăng ký màn hình)
-- Test: `desktop/internal/screens/staff/staff_test.go`
+- Test: `desktop/internal/screens/staff/{staff,form,review}_test.go`, `desktop/internal/search/search_test.go`
 
 **Interfaces:**
 - Consumes: `backend.API`, `backend.Fake`, `backend.Run`, `shell.Screen{ID, Title, Permission string; Icon *ui.SVG; View func()}`, các thành phần của `look`, `icon`, `uitest`; `unsaved.Declare(func() unsaved.Question)` và `unsaved.Ask(c *ui.Context, next func())`, với `unsaved.Question{Title, Message, Action string}` (Task 9 làm).
-- Produces: `staff.View(api backend.API) func()`.
+- Produces: `staff.View(api backend.API, session *backend.Session) func()`. Màn cần phiên để biết tài khoản nào là của chính mình. Dùng chung với các màn sau: `search.Fold(text string) string`, `search.Matches(text, query string) bool`; `backend.Unclear(err error) bool`, `backend.Forbidden(err error) bool`; `look.Stale(busy *ui.Signal[bool], retry func())`, `look.Buttons(content func())`, `look.Search(label, placeholder string, query *ui.Signal[string])`, `look.IgnoreHeld(el ui.Element, keys ...ui.Key)`, `look.Toasts()`.
 
 - [ ] **Step 0:** Nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md`.
 - [ ] **Step 1: Viết test:** `TestCreateStaff` (thêm "Lan", vai trò Thu ngân, thấy trong bảng); `TestDoubleSaveSendsOnce` (giữ yêu cầu, bấm "Lưu" ba lần, `Fake` nhận đúng một lần gọi, nút bị khóa trong lúc chờ); `TestServerFieldErrorShown` (lỗi `duplicate_name` hiện dưới ô tên đăng nhập, form không đóng); `TestLastManagerMessage`; `TestLockAsksConfirmation`; `TestLoadErrorHasRetry`; `TestUnsavedAsks` (đang sửa dở thì chọn người khác, đổi màn và đăng xuất đều hỏi; dựng trong `shell.View`).
 - [ ] **Step 2: Chạy**, mong đợi FAIL.
-- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`, hỏi lại bằng `look.Confirm`. Form khai báo nội dung chưa lưu bằng `unsaved.Declare`, và "Đóng", "Hủy", chọn người khác đi qua `unsaved.Ask`, không dựng hộp hỏi riêng. Lưu xong thì tải lại danh sách trong cùng `call`. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
+- [ ] **Step 3: Viết màn hình**: bảng tên, tên đăng nhập, vai trò, trạng thái; nút "Thêm nhân viên", "Sửa", "Khóa"/"Mở khóa", "Đặt lại mật khẩu". Bố cục theo mục 5 của MASTER: `look.Header`, bảng, và `look.Detail` bên phải để xem và sửa. Khung chi tiết đang mở thì "Thêm nhân viên" dùng `look.Secondary`. "Khóa" trong khung chi tiết là `look.DangerOutline`; "Khóa" và "Mở khóa" đều hỏi lại bằng `look.Confirm`, xong thì focus về hàng trong bảng. Form khai báo nội dung chưa lưu bằng `unsaved.Declare`, và "Đóng", "Hủy", chọn người khác đi qua `unsaved.Ask`, không dựng hộp hỏi riêng. Lưu xong thì cập nhật bảng bằng kết quả server trả về, rồi tải lại danh sách bằng một `Run` khác: gộp vào cùng `call` thì tải lại lỗi sẽ bị báo thành lưu lỗi. Icon `icon.Users`. `PATCH` chỉ gửi trường người dùng đã sửa, vì nhân viên không có `version`: gửi cả form sẽ ghi đè thay đổi của người khác. Vai trò được gửi cả danh sách, nên đọc lại ngay trước khi ghi và chỉ áp các ô người dùng đã đổi, nếu không thì cấp lại quyền vừa bị thu hồi. Với tài khoản của chính mình, "Đặt lại mật khẩu" dẫn sang đổi mật khẩu, vì đặt lại sẽ làm mất cả phiên đang dùng.
 - [ ] **Step 4: Chạy lại** và `go tool mygo vet .`, mong đợi PASS.
 - [ ] **Step 5: Commit** `feat(desktop): add staff screen`
 
@@ -318,7 +318,7 @@ Giá trị đã chốt:
   - `TestCreateProduct`: "Bạc xỉu", M 35.000, L 45.000, `Fake` nhận đúng số nguyên.
   - `TestTinyPriceIsRefused`: `35` báo ngay dưới ô và không gửi; `0` thì gửi được.
   - `TestInvalidPriceStaysInForm`: lỗi hiện ở ô giá và không gửi yêu cầu.
-  - `TestVersionConflict`: hiện "Món này vừa được người khác sửa", nội dung đang nhập còn nguyên, có nút "Tải bản mới".
+  - `TestVersionConflict`: hiện "Món này vừa được người khác sửa", nội dung đang nhập còn nguyên, có nút "Tải bản mới" ngay trên "Lưu".
   - `TestSessionExpiryKeepsForm`: phiên hết hạn lúc đang lưu; đăng nhập lại thì yêu cầu lưu tự gửi lại đúng một lần, form còn nội dung và lưu được, không có hộp thoại nào đè lên hộp đăng nhập lại.
   - `TestBaristaSeesOnlyAvailability`: có công tắc "Hết hàng", không có nút "Sửa".
   - `TestSearchIgnoresDiacritics`: gõ `bac xiu` ra "Bạc xỉu"; gõ `den da` ra "Đen đá".
