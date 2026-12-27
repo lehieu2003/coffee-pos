@@ -319,6 +319,7 @@ migrate() {
 # không ai bật thêm container, và container đang được bật thì đã có trong danh sách.
 # Yêu cầu tạo container mà Docker đã nhận thì vẫn được làm nốt, nên container có thể xuất hiện muộn. Nó không bao
 # giờ chạy, nhưng giữ image lại, nên chờ nó một lúc để xóa. Quá lúc đó thì lần triển khai sau xóa.
+# docker rm báo lỗi khi "compose run --rm" cũng đang xóa container đó, nên chỉ dựa vào danh sách để biết đã xong.
 migrating=false
 stop_migrations() {
   local id ids found=false deadline=$((SECONDS + 10))
@@ -327,12 +328,16 @@ stop_migrations() {
       step "Cảnh báo: Docker không trả lời, không biết container migrate đã dừng chưa"
       break
     fi
-    for id in $ids; do
+    if [ -z "$ids" ]; then
+      if [ "$migrating" = false ] || [ "$found" = true ] || [ "$SECONDS" -ge "$deadline" ]; then break; fi
+    elif [ "$found" = true ] && [ "$SECONDS" -ge "$deadline" ]; then
+      step "Cảnh báo: chưa xóa được container migrate $(xargs <<<"$ids")"
+      break
+    else
       found=true
-      run "$query_timeout" docker rm -f "$id" || step "Cảnh báo: không xóa được container migrate $id"
-    done
-    if [ "$migrating" = false ] || [ "$found" = true ] || [ "$SECONDS" -ge "$deadline" ]; then break; fi
-    sleep 0.5
+      for id in $ids; do run "$query_timeout" docker rm -f "$id" || true; done
+    fi
+    sleep 0.2
   done
   migrating=false
 }

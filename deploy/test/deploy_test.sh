@@ -745,9 +745,6 @@ part_late() {
       "$(until_true 10 grep -q "^xong $1" "$events" && grep -c "client đã ngắt" "$events")" 1
     same "$2: không còn container migrate" "$(oneoff)" ""
   }
-  # Client không nghe TERM.
-  stub_docker "run --rm --no-deps" \
-    "trap '' TERM; echo \$\$ >'$work/client'; while :; do sleep 0.2; done"
   client_started() { [ -s "$work/client" ]; }
   client_state() { if kill -0 "$(cat "$work/client")" 2>/dev/null; then echo sống; else echo chết; fi; }
   write_env "$work/target"
@@ -757,9 +754,14 @@ part_late() {
   file=$(find "$work/target" -name '*Z.dump.age')
   age -d -i "$tmp/key" "$file" >"$work/plain"
 
+  # "compose run --rm" cũng có thể đang xóa container đó; khi ấy Docker từ chối docker rm dù chưa xóa xong.
+  stub_docker "rm -f" "if mkdir '$work/refused' 2>/dev/null; then
+    echo 'Error response from daemon: removal of container is already in progress' >&2; exit 1; fi"
   slow create
-  start env "DOCKER_HOST=unix://$work/d.sock" MIGRATE_TIMEOUT=8 "$bin/deploy.sh" "$hang_migrate"
+  start env "PATH=$stub" "DOCKER_HOST=unix://$work/d.sock" MIGRATE_TIMEOUT=8 "$bin/deploy.sh" "$hang_migrate"
   finish 60 1 "hết hạn lúc Docker đang tạo container"
+  same "lần xóa đầu bị từ chối" "$([ -d "$work/refused" ] && echo có)" có
+  lacks "không cảnh báo khi cuối cùng đã xóa được" "Cảnh báo"
   settled create "hết hạn"
 
   for hold in create start; do
@@ -771,6 +773,9 @@ part_late() {
     settled "$hold" "TERM, $hold"
   done
 
+  # Client không nghe TERM.
+  stub_docker "run --rm --no-deps" \
+    "trap '' TERM; echo \$\$ >'$work/client'; while :; do sleep 0.2; done"
   start env "PATH=$stub" MIGRATE_TIMEOUT=2 "$bin/deploy.sh" "$hang_migrate"
   finish 60 1 "hết hạn mà client không nghe TERM"
   same "hết hạn: client đã chết trước khi script báo lỗi" "$(client_state)" chết
