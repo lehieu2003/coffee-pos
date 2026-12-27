@@ -2,7 +2,7 @@
 
 Ngày: 2026-12-27. Phạm vi: bước 1 trong [thiết kế](../superpowers/specs/2026-12-26-coffee-pos-design.md) (UC-01, UC-22, UC-24), theo [kế hoạch](../superpowers/plans/2026-12-26-buoc-1-nen-tang.md).
 
-**Kết quả:** phần chạy được trên máy và trên CI đã đạt. Còn chờ diễn tập trên GitHub và staging ở [mục 4](#4-đang-chờ). Những gì chưa kiểm tra được nằm ở [mục 5](#5-chưa-kiểm-tra-được).
+**Kết quả:** phần chạy được trên máy và trên CI đã đạt. Diễn tập trên GitHub cũng đạt; còn chờ staging, xem [mục 4](#4-diễn-tập-trên-github-và-staging). Những gì chưa kiểm tra được nằm ở [mục 5](#5-chưa-kiểm-tra-được).
 
 ## 1. Tự thử trong 10 phút
 
@@ -144,15 +144,22 @@ Tên bắt đầu bằng `Test` là test tự động, chạy trong CI của m�
 
 Phần của spec cố ý để lại bước sau được liệt kê ở cuối kế hoạch.
 
-## 4. Đang chờ
+## 4. Diễn tập trên GitHub và staging
 
-Làm sau khi Task 11 (CD staging và quét bảo mật) merge, theo Step 3 của Task 12:
+Đã làm ngày 2026-12-27:
 
-- [ ] PR có test lỗi làm `ci-ok` đỏ và không merge được
-- [ ] Merge PR tốt thì image mới xuất hiện trên GHCR
-- [ ] Bản mới tự lên staging (cần staging đã bật)
-- [ ] Bản lỗi có chủ đích trên staging tự quay lại bản trước (cần staging đã bật)
-- [ ] `govulncheck`, quét bí mật và quét image
+| Việc | Kết quả |
+|---|---|
+| PR có test lỗi | [PR #15](https://github.com/lehieu2003/coffee-pos/pull/15): `desktop` và `ci-ok` đỏ, GitHub báo `BLOCKED` cả khi PR không còn là bản nháp. Đã đóng, không merge |
+| Merge PR tốt thì có image mới | Sau khi merge PR #12, [lượt Staging đầu tiên](https://github.com/lehieu2003/coffee-pos/actions/runs/52047839429) đẩy image `amd64` và `arm64` lên GHCR trong 1 phút 32 giây; đọc được image mà không đăng nhập |
+| Quét image | Trivy: không có lỗ hổng HIGH, CRITICAL đã có bản vá, ở cả hai kiến trúc |
+| `govulncheck`, quét bí mật | Đạt cho `api`, `server`, `desktop` và toàn bộ lịch sử của `main` |
+| Chưa bật staging | Job `deploy` bị bỏ qua, tóm tắt nói rõ lý do |
+
+Đang chờ VPS và tên miền, theo [staging-setup.md](../runbooks/staging-setup.md):
+
+- [ ] Bản mới tự lên staging
+- [ ] Bản lỗi có chủ đích trên staging tự quay lại bản trước
 
 ## 5. Chưa kiểm tra được
 
