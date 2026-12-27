@@ -133,6 +133,7 @@ func watchConnection(o Options, starting, typing *ui.Signal[bool]) {
 // form là nội dung chung của màn đăng nhập và hộp thoại đăng nhập lại; username rỗng ở màn đăng nhập.
 func form(o Options, title, username string, typing *ui.Signal[bool]) {
 	c := ui.Current()
+	busy := ui.NewSignal(false)
 	style, level := look.Title, 1
 	if username != "" {
 		style, level = look.Heading, 2
@@ -143,28 +144,30 @@ func form(o Options, title, username string, typing *ui.Signal[bool]) {
 		ui.Text(func() string {
 			return "Hãy báo quản lý cài bản " + o.Session.RequiredVersion.Get() + " trở lên."
 		}).Style(look.Body)
-		if username != "" {
-			// App cũ không đăng nhập lại được, nên đây là lối ra duy nhất khỏi hộp thoại.
-			if unsaved.Pending(c) {
-				ui.Text("Đăng xuất sẽ bỏ nội dung chưa lưu.").Style(look.Body)
-			}
-			look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
-				backend.RunContext(context.Background(), c, func(ctx context.Context) (bool, error) {
-					return true, o.Session.Logout(ctx)
-				}, func(bool, error) {})
-			}})
-		}
-	}, func() { credentials(o, username, typing) })
+	}, func() { credentials(o, username, typing, busy) })
+	if username == "" {
+		return
+	}
+	// Người bị khóa, người khác đến dùng máy và app quá cũ đều không đăng nhập lại được, mà hộp này không đóng được.
+	if unsaved.Pending(c) {
+		ui.Text("Đăng xuất sẽ bỏ nội dung chưa lưu.").Style(look.Body)
+	}
+	look.Secondary(look.Action{Label: "Đăng xuất", Icon: icon.SignOut, OnClick: func() {
+		backend.RunContext(context.Background(), c, func(ctx context.Context) (bool, error) {
+			return true, o.Session.Logout(ctx)
+		}, func(bool, error) {})
+	}}).Disabled(busy)
 }
 
-func credentials(o Options, initial string, typing *ui.Signal[bool]) {
+// credentials là hai ô và nút đăng nhập. busy là true trong lúc đang gửi.
+func credentials(o Options, initial string, typing, busy *ui.Signal[bool]) {
 	c := ui.Current()
 	ctx, cancel := context.WithCancel(context.Background())
 	ui.OnCleanup(cancel)
 
 	username, password := ui.NewSignal(initial), ui.NewSignal("")
 	usernameError, passwordError, failure := ui.NewSignal(""), ui.NewSignal(""), ui.NewSignal("")
-	busy := ui.NewSignal(false)
+	ui.OnCleanup(func() { busy.Set(false) })
 	ui.Watch(func() bool { return username.Get() != "" || password.Get() != "" }, func(now, _ bool) { typing.Set(now) })
 	ui.OnCleanup(func() { typing.Set(false) })
 

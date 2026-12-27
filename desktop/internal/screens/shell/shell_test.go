@@ -338,3 +338,33 @@ func TestLeavingAsksAboutUnsaved(t *testing.T) {
 		})
 	}
 }
+
+// Quản lý khác vừa thu hồi quyền: yêu cầu đầu tiên bị từ chối thì màn đóng và người dùng biết vì sao.
+func TestRevokedPermissionClosesScreen(t *testing.T) {
+	const said = "Bạn không còn quyền dùng màn Nhân viên, nên màn đó đã đóng."
+	f := signedIn(client.RoleManager)
+	list := screens()
+	list[1].View = func() {
+		c := ui.Current()
+		ui.Text("Danh sách nhân viên")
+		look.Primary(look.Action{Label: "Tải", OnClick: func() {
+			backend.Run(c, func(ctx context.Context) (bool, error) { _, err := f.ListStaff(ctx); return true, err }, func(bool, error) {})
+		}})
+	}
+	tt := uitest.New(t, View(f.Session, list))
+	if tt.HasText("không còn quyền") {
+		t.Error("vừa mở app đã báo mất quyền")
+	}
+	uitest.Click(t, tt, "Nhân viên")
+	f.SetRoles(f.Session.Staff.Peek().Id, client.RoleCashier)
+	uitest.Click(t, tt, "Tải")
+	uitest.WaitText(t, tt, "Danh sách món")
+	uitest.WaitText(t, tt, said)
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Nhân viên"); ok {
+		t.Error("thanh bên còn mục Nhân viên")
+	}
+	uitest.Click(t, tt, "Đóng")
+	if tt.HasText(said) {
+		t.Error("bấm Đóng mà lời báo còn đó")
+	}
+}

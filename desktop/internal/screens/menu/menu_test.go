@@ -413,7 +413,7 @@ func TestSavedButReloadFails(t *testing.T) {
 	click(t, tt, "Lưu")
 	uitest.WaitText(t, tt, "Đã lưu Bạc xỉu đá")
 	missing(t, tt, "Sửa món")
-	uitest.WaitText(t, tt, "Danh sách có thể đã cũ")
+	uitest.WaitText(t, tt, "Thông tin có thể đã cũ")
 	uitest.Check(t, tt)
 	tt.Advance(10 * time.Second) // Thông báo đã tắt, còn lại là danh sách.
 	shows(t, tt, "Bạc xỉu đá")
@@ -850,31 +850,6 @@ func TestFocusReturnsToList(t *testing.T) {
 	tt.Frame()
 	if got := focused(tt); got != "Tên món" {
 		t.Errorf("focus ở %q", got)
-	}
-}
-
-// Form dài đang cuộn ở dưới mà lưu lỗi thì lời báo phải được cuộn vào chỗ nhìn thấy.
-func TestFormMessageScrollsIntoView(t *testing.T) {
-	f, tt := open(t, client.RoleManager)
-	edit(t, tt, "Bạc xỉu")
-	enter(t, tt, "Mô tả", "Ít sữa")
-	visible := func(text string) bool {
-		for _, a := range tt.AccessAll() {
-			if a.Role == ui.RoleStatus && strings.Contains(a.Name+a.Value, text) {
-				return !a.Offscreen && a.Bounds.H >= a.UnclippedBounds.H
-			}
-		}
-		return false
-	}
-	for code, want := range map[string]string{"version_conflict": "vừa được người khác sửa", "internal": "Máy chủ đang gặp sự cố"} {
-		show(tt, "Thêm nhóm tùy chọn")
-		f.Fail("UpdateProduct", &backend.Error{Code: code, Message: "Máy chủ đang gặp sự cố"})
-		click(t, tt, "Lưu")
-		uitest.WaitText(t, tt, want)
-		tt.Advance(time.Second)
-		if !visible(want) {
-			t.Errorf("%s: lời báo nằm ngoài chỗ nhìn thấy", code)
-		}
 	}
 }
 

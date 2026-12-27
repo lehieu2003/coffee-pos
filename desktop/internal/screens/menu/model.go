@@ -3,15 +3,11 @@ package menu
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"slices"
-	"strings"
 	"time"
-	"unicode"
 
 	"github.com/egoist/mygo/ui"
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 	"github.com/lehieu2003/coffee-pos/desktop/internal/backend"
@@ -42,8 +38,10 @@ type model struct {
 	loaded  *ui.Signal[bool]
 	failure *ui.Signal[string] // Lỗi của lần tải đầu tiên.
 	stale   *ui.Signal[bool]   // Lần tải gần nhất lỗi, hoặc có việc không rõ đã xong chưa.
-	loads   int                // Chỉ lần tải mới nhất được dùng.
-	later   func()             // Hủy lần tự tải lại đã hẹn.
+	// retrying là người dùng đã bấm "Thử lại" dưới danh sách và đang chờ. Tự tải lại thì không đụng đến nó.
+	retrying *ui.Signal[bool]
+	loads    int    // Chỉ lần tải mới nhất được dùng.
+	later    func() // Hủy lần tự tải lại đã hẹn.
 
 	soldOut *ui.Signal[map[client.ID]bool] // Trạng thái đang hiện của món và tùy chọn.
 	taps    map[client.ID]*tap             // Các lần bấm công tắc đang gửi.
@@ -74,6 +72,7 @@ func newModel(api backend.API, session *backend.Session) *model {
 		loaded:   ui.NewSignal(false),
 		failure:  ui.NewSignal(""),
 		stale:    ui.NewSignal(false),
+		retrying: ui.NewSignal(false),
 		soldOut:  ui.NewSignalFunc(map[client.ID]bool{}, maps.Equal),
 		taps:     map[client.ID]*tap{},
 		settled:  map[client.ID]int{},
@@ -113,6 +112,7 @@ func (m *model) load() {
 		if load != m.loads {
 			return
 		}
+		m.retrying.Set(false)
 		if err == nil {
 			m.stale.Set(false)
 			m.failure.Set("")
@@ -124,6 +124,9 @@ func (m *model) load() {
 			m.stale.Set(true)
 		} else {
 			m.failure.Set(err.Error())
+		}
+		if backend.Forbidden(err) {
+			return // Tải lại cũng bị từ chối. Quyền mới đang được đọc, và đổi quyền thì newModel tải lại.
 		}
 		m.later = m.c.After(reloadEvery, func() {
 			// Đang mất mạng thì chờ có mạng lại, xem newModel.
@@ -277,11 +280,9 @@ func (m *model) sendSoldOut(id client.ID, name string, t *tap, send func(context
 // reload đọc lại menu sau khi một việc bị lỗi err. Một yêu cầu rơi chưa phải là mất mạng, nên vẫn tải ngay; đang mất
 // mạng thật thì chờ có mạng lại, xem newModel.
 func (m *model) reload(err error) {
-	if errors.Is(err, backend.ErrOffline) {
+	if backend.Unclear(err) && !m.online() {
 		m.stale.Set(true)
-		if !m.online() {
-			return
-		}
+		return
 	}
 	m.load()
 }
@@ -329,28 +330,4 @@ func (m *model) leaveForm() {
 		}
 		m.add.Focus()
 	})
-}
-
-// fold đưa chữ về dạng để tìm: không dấu, chữ thường.
-func fold(text string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case unicode.Is(unicode.Mn, r):
-			return -1
-		case r == 'đ' || r == 'Đ':
-			return 'd'
-		}
-		return unicode.ToLower(r)
-	}, norm.NFD.String(text))
-}
-
-// matches cho biết name có đủ mọi từ của query không, bỏ qua dấu và thứ tự từ.
-func matches(name, query string) bool {
-	name = fold(name)
-	for word := range strings.FieldsSeq(fold(query)) {
-		if !strings.Contains(name, word) {
-			return false
-		}
-	}
-	return true
 }

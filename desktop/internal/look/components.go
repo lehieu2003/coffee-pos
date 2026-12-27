@@ -1,6 +1,7 @@
 package look
 
 import (
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -53,7 +54,7 @@ func (a Action) build(el ui.Element, st s.Attr) ui.Element {
 		}
 		return a.Label
 	}
-	return el.Style(st).Disabled(busy).DimDisabled(false).OnClick(a.OnClick).Label(label).Children(func() {
+	return IgnoreHeld(el, ui.KeyEnter, ui.KeySpace).Style(st).Disabled(busy).DimDisabled(false).OnClick(a.OnClick).Label(label).Children(func() {
 		if a.Icon != nil {
 			Icon(a.Icon)
 		}
@@ -70,6 +71,13 @@ func (a Action) build(el ui.Element, st s.Attr) ui.Element {
 	})
 }
 
+// IgnoreHeld làm el bỏ qua keys khi phím đang được giữ. Việc của phím vừa bấm có thể đưa focus sang el, và phím còn giữ
+// thì không được làm luôn việc của el. Nút trong package này đã có sẵn; ô một dòng mà Enter là "Lưu" và bảng mà Enter mở
+// hàng thì màn hình tự gọi.
+func IgnoreHeld(el ui.Element, keys ...ui.Key) ui.Element {
+	return el.OnKey(func(k ui.KeyEvent) bool { return k.Repeat && slices.Contains(keys, k.Key) })
+}
+
 // Icon hiện một biểu tượng theo màu chữ. Trình đọc màn hình bỏ qua nó, nên luôn đặt cạnh chữ
 // hoặc trong phần tử có Label.
 func Icon[V ui.SVGValue](svg V) ui.Element {
@@ -78,7 +86,7 @@ func Icon[V ui.SVGValue](svg V) ui.Element {
 
 // IconButton là nút chỉ có biểu tượng; label dành cho trình đọc màn hình và chú thích khi rê chuột.
 func IconButton[I ui.SVGValue, V s.StringValue](svg I, label V, onClick func()) ui.Element {
-	return ui.ButtonBase().Label(label).Tooltip(label).OnClick(onClick).
+	return IgnoreHeld(ui.ButtonBase(), ui.KeyEnter, ui.KeySpace).Label(label).Tooltip(label).OnClick(onClick).
 		Style(s.Width(Touch), s.Height(Touch), s.Radius(Radius), s.Hover(s.Background(s.Palette.SurfaceHover)),
 			s.Pressed(s.Background(s.Palette.SurfacePressed))).
 		Children(func() { Icon(svg) })
@@ -159,6 +167,25 @@ func LoadError(message string, retry func()) ui.Element {
 	})
 }
 
+// Stale là lời báo dưới danh sách khi lần tải lại gần nhất bị lỗi, kèm "Thử lại". busy là true từ lúc người dùng bấm
+// nút đến khi tải xong; lần tự tải lại không được bật nó, vì nút bị khóa sẽ mất focus.
+func Stale(busy *ui.Signal[bool], retry func()) ui.Element {
+	c := ui.Current()
+	return ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Gap(Space12)).Children(func() {
+		Notice(Warning, icon.WarningCircle, "Chưa tải lại được danh sách. Thông tin có thể đã cũ.").Style(s.Grow(1), s.MinWidth(0), s.Width(s.Auto))
+		button := Secondary(Action{Label: "Thử lại", Busy: busy, BusyLabel: "Đang tải…", OnClick: func() {
+			busy.Set(true)
+			retry()
+		}}).Style(s.NoShrink(true))
+		ui.Watch(busy.Get, func(now, was bool) {
+			// Vẫn lỗi thì trả focus về nút, trừ khi người dùng đã sang chỗ khác.
+			if was && !now && !ui.Untrack(c.Root().FocusWithin) {
+				button.Focus()
+			}
+		})
+	})
+}
+
 // Loading giữ chỗ cho nội dung đang tải, và báo "Đang tải" sau 300 ms.
 func Loading() ui.Element {
 	late := ui.NewSignal(false)
@@ -168,8 +195,18 @@ func Loading() ui.Element {
 	})
 }
 
-// Detail là khung chi tiết bên phải danh sách. body cuộn dọc, footer luôn nhìn thấy; footer nil thì không có.
+// Detail là khung chi tiết bên phải danh sách. body cuộn dọc, footer luôn nhìn thấy; footer nil thì không có. Lời báo
+// chung của form nằm trong footer, ngay trên Buttons. Esc là "Đóng", khi không có hộp thoại nào và ô đang có focus
+// không dùng phím đó.
 func Detail(title string, onClose, body, footer func()) ui.Element {
+	c := ui.Current()
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		// Esc đang giữ thì đã làm việc của nó, như đóng hộp hỏi mà chính nó vừa mở.
+		if !c.ShortcutRepeated() {
+			onClose()
+		}
+	})
+	moveToasts(c)
 	line := s.BorderColor(s.Palette.Border)
 	return ui.Column().Role(ui.RoleGroup).Label(title).Style(s.Width(DetailWidth), s.NoShrink(true), s.Height(s.Fill),
 		s.Background(s.Palette.Background), s.BorderWidth(0, 0, 0, 1), line).Children(func() {
@@ -181,9 +218,30 @@ func Detail(title string, onClose, body, footer func()) ui.Element {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(Space4, Space24, Space24), s.Gap(Space16)).Children(body)
 		})
 		if footer != nil {
-			ui.Row().Style(s.Width(s.Fill), s.NoShrink(true), s.Justify(s.End), s.Gap(Space12), s.Padding(Space16, Space24),
+			ui.Column().Style(s.Width(s.Fill), s.NoShrink(true), s.Align(s.End), s.Gap(Space12), s.Padding(Space16, Space24),
 				s.BorderWidth(1, 0, 0, 0), line).Children(footer)
 		}
+	})
+}
+
+// Buttons là hàng nút cuối khung chi tiết: nút hủy bên trái, nút chính bên phải.
+func Buttons(content func()) ui.Element {
+	return ui.Row().Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(Space12)).Children(content)
+}
+
+// Search là ô tìm trên danh sách. Esc xóa chữ trong ô; ô trống thì Esc làm việc khác, như đóng khung chi tiết.
+func Search(label, placeholder string, query *ui.Signal[string]) ui.Element {
+	return Field(label, ui.NewSignal(""), func() ui.Element {
+		in := ui.TextInput(query).Placeholder(placeholder).Search().Autocorrect(false)
+		in.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEscape || query.Peek() == "" {
+				return false
+			}
+			query.Set("")
+			return true
+		})
+		in.Style(Input)
+		return in.Element
 	})
 }
 

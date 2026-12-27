@@ -194,7 +194,7 @@ func TestDroppedRequestReloads(t *testing.T) {
 		uitest.WaitText(t, tt, "Chưa đổi được Đen đá")
 		waitCalls(t, tt, f, "GetMenu", 2)
 		uitest.WaitFor(t, tt, "trạng thái thật", func() bool { return switchOn(t, tt, "Đen đá") })
-		missing(t, tt, "Danh sách có thể đã cũ")
+		missing(t, tt, "Thông tin có thể đã cũ")
 	})
 	t.Run("lỗi thì hẹn lại", func(t *testing.T) {
 		f, tt := drop(t)
@@ -202,7 +202,7 @@ func TestDroppedRequestReloads(t *testing.T) {
 		click(t, tt, "Hết hàng: Đen đá")
 		waitCalls(t, tt, f, "GetMenu", 2)
 		settle(tt)
-		shows(t, tt, "Danh sách có thể đã cũ")
+		shows(t, tt, "Thông tin có thể đã cũ")
 		tt.Advance(reloadEvery)
 		waitCalls(t, tt, f, "GetMenu", 3)
 		settle(tt)
@@ -219,7 +219,7 @@ func TestDroppedRequestReloads(t *testing.T) {
 		f.Fail("GetMenu", nil)
 		release()
 		uitest.WaitFor(t, tt, "trạng thái thật", func() bool { return switchOn(t, tt, "Đen đá") })
-		missing(t, tt, "Danh sách có thể đã cũ")
+		missing(t, tt, "Thông tin có thể đã cũ")
 		tt.Advance(3 * reloadEvery)
 		settle(tt)
 		waitCalls(t, tt, f, "GetMenu", 4)
@@ -250,7 +250,7 @@ func TestStaleListReloadsWhenBackOnline(t *testing.T) {
 		t.Fatal(err)
 	}
 	uitest.WaitFor(t, tt, "trạng thái thật", func() bool { return switchOn(t, tt, "Đen đá") })
-	missing(t, tt, "Danh sách có thể đã cũ")
+	missing(t, tt, "Thông tin có thể đã cũ")
 }
 
 // Lỗi khác của server, như món vừa bị xóa khỏi menu, cũng phải đọc lại mới biết trạng thái thật.
@@ -279,7 +279,7 @@ func TestToastLeavesRetryFree(t *testing.T) {
 			f.Fail("GetMenu", backend.ErrOffline)
 			click(t, tt, "Hết hàng: Đen đá")
 			uitest.WaitText(t, tt, "Chưa đổi được Đen đá")
-			uitest.WaitText(t, tt, "Danh sách có thể đã cũ")
+			uitest.WaitText(t, tt, "Thông tin có thể đã cũ")
 			tt.Advance(time.Second)
 			toast, _ := tt.Find("Chưa đổi được Đen đá")
 			for _, name := range []string{"Thử lại", "Lưu", "Hủy", "Đóng", "Hết hàng: Đen đá"} {

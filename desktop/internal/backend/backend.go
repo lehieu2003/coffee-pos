@@ -55,6 +55,8 @@ type Error struct {
 
 	// unreadable là phản hồi không theo hợp đồng, như trang lỗi của proxy.
 	unreadable bool
+	// gateway là lỗi 502 hoặc 504: proxy không chuyển được câu trả lời, còn server có thể đã nhận yêu cầu.
+	gateway bool
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -65,6 +67,21 @@ var (
 	// ErrUnauthenticated là phiên đã hết hạn. Session.NeedsLogin được bật cùng lúc.
 	ErrUnauthenticated = errors.New("Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.") //nolint:staticcheck // Câu hiện cho người dùng.
 )
+
+// Unclear cho biết sau lỗi err của một việc ghi thì không rõ server đã ghi hay chưa: mất trả lời, trả lời không đọc
+// được, proxy báo 502 hoặc 504, hoặc server lỗi giữa chừng (mã internal). Màn hình phải nói "chưa rõ", đọc lại từ server,
+// và không tự gửi lại.
+func Unclear(err error) bool {
+	var e *Error
+	return errors.Is(err, ErrOffline) || errors.As(err, &e) && (e.unreadable || e.gateway || e.Code == string(client.ErrorCodeInternal))
+}
+
+// Forbidden cho biết err là server từ chối vì người dùng không có quyền. Session tự đọc lại quyền ngay lúc đó, và shell
+// đóng màn không còn được dùng, nên màn hình không cần hẹn tải lại.
+func Forbidden(err error) bool {
+	var e *Error
+	return errors.As(err, &e) && e.Code == string(client.ErrorCodeForbidden)
+}
 
 // SecretStore giữ bí mật ngoài file thường. Get trả lỗi khi không có key.
 type SecretStore interface {
@@ -101,7 +118,7 @@ func New(serverURL string, secrets SecretStore) (*Backend, error) {
 		return nil, err
 	}
 	b := &Backend{url: address, secrets: secrets}
-	b.Session = newSession(b.Logout, func(ctx context.Context) { _, _ = b.GetMeta(ctx) })
+	b.Session = newSession(b.Logout, func(ctx context.Context) { _, _ = b.GetMeta(ctx) }, b.GetMe)
 	b.http = &http.Client{
 		Timeout: requestTimeout,
 		// Đi theo chuyển hướng có thể gửi mật khẩu hoặc token đến nơi khác.
@@ -291,7 +308,7 @@ func responseError(status int, body []byte) error {
 	if status == http.StatusUnauthorized && e.Code == client.ErrorCodeUnauthenticated {
 		return ErrUnauthenticated
 	}
-	out := &Error{Code: string(e.Code), Message: e.Message}
+	out := &Error{Code: string(e.Code), Message: e.Message, gateway: status == http.StatusBadGateway || status == http.StatusGatewayTimeout}
 	if e.Field != nil {
 		out.Field = *e.Field
 	}

@@ -23,8 +23,8 @@ type Session struct {
 	NeedsLogin *ui.Signal[bool]
 	// RequiredVersion là phiên bản desktop tối thiểu khi app này đã cũ, rỗng khi còn dùng được.
 	RequiredVersion *ui.Signal[string]
-	// Refused là true khi một việc ghi chờ đăng nhập lại rồi bị từ chối vì người dùng vừa mất quyền, mà màn hình
-	// của nó đã đóng nên không báo được. shell hiện lời báo và đặt lại thành false khi người dùng đóng nó.
+	// Refused là true khi một việc ghi bị từ chối vì người dùng vừa mất quyền, mà màn hình của nó đóng theo nên không
+	// báo được hoặc lời báo mất ngay. shell hiện lời báo và đặt lại thành false khi người dùng đóng nó.
 	Refused *ui.Signal[bool]
 	// AppVersion là phiên bản app này, rỗng khi không biết. Gán trước lần gọi API đầu tiên.
 	AppVersion string
@@ -32,11 +32,15 @@ type Session struct {
 	logout func(context.Context) error
 	// probe hỏi getMeta và báo kết quả qua observeMeta.
 	probe func(context.Context)
+	// me đọc nhân viên của phiên, với quyền hiện tại.
+	me func(context.Context) (client.Staff, error)
 
 	mu      sync.Mutex
 	post    func(func())
 	pending []func()
 	probing bool
+	// asking là đang đọc lại quyền, xem checkPermissions.
+	asking bool
 	// owner là người của phiên, giữ nguyên khi phiên hết hạn. login.visit tăng mỗi khi đổi owner.
 	owner client.ID
 	login loginState
@@ -44,9 +48,10 @@ type Session struct {
 	changed chan struct{}
 
 	// Chỉ dùng trên luồng chính: visit là lượt mà giao diện đang hiện, có thể chậm hơn login.visit;
-	// waiting là các việc chờ đăng nhập lại xong.
-	visit   int
-	waiting []func()
+	// waiting là các việc chờ đăng nhập lại xong; justRefused là vừa có việc ghi bị từ chối mà quyền chưa đọc lại xong.
+	visit       int
+	waiting     []func()
+	justRefused bool
 }
 
 // loginState là trạng thái phiên cho các yêu cầu đang chạy ngoài luồng chính.
@@ -60,7 +65,7 @@ type loginState struct {
 	changed <-chan struct{}
 }
 
-func newSession(logout func(context.Context) error, probe func(context.Context)) *Session {
+func newSession(logout func(context.Context) error, probe func(context.Context), me func(context.Context) (client.Staff, error)) *Session {
 	return &Session{
 		Staff:           ui.NewSignal[*client.Staff](nil),
 		Online:          ui.NewSignal(true),
@@ -70,6 +75,7 @@ func newSession(logout func(context.Context) error, probe func(context.Context))
 		changed:         make(chan struct{}),
 		logout:          logout,
 		probe:           probe,
+		me:              me,
 	}
 }
 
@@ -165,6 +171,7 @@ func (s *Session) setStaff(staff *client.Staff, visit int) {
 	s.Staff.Set(staff)
 	s.NeedsLogin.Set(false)
 	s.Refused.Set(false)
+	s.justRefused = false
 	waiting := s.waiting
 	s.waiting = nil
 	for _, fn := range waiting {
@@ -184,12 +191,16 @@ func (s *Session) whenSignedIn(fn func()) {
 func (s *Session) setOnline(online bool) { s.update(func() { s.Online.Set(online) }) }
 
 // observe cập nhật Online theo kết quả một yêu cầu thường. Lỗi có mã của server nghĩa là vẫn có mạng.
-// Một yêu cầu thất bại chưa phải là mất mạng: hỏi getMeta ngay để biết chắc.
+// Một yêu cầu thất bại chưa phải là mất mạng: hỏi getMeta ngay để biết chắc. Bị từ chối vì thiếu quyền thì quyền mà app
+// đang giữ đã cũ, nên đọc lại.
 func (s *Session) observe(err error) {
 	if errors.Is(err, ErrOffline) {
 		s.checkConnection()
 	} else if answered(err) {
 		s.setOnline(true)
+	}
+	if Forbidden(err) {
+		s.checkPermissions()
 	}
 }
 
@@ -215,6 +226,38 @@ func (s *Session) checkConnection() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		s.probing = false
+	}()
+}
+
+// checkPermissions đọc lại nhân viên đang đăng nhập ở goroutine khác rồi cập nhật Staff. Đang đọc rồi thì không đọc thêm,
+// kể cả khi chính lần đọc đó bị từ chối. Đọc lỗi thì thôi; yêu cầu bị từ chối lần sau sẽ đọc lại.
+func (s *Session) checkPermissions() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.asking || !s.login.live {
+		return
+	}
+	s.asking = true
+	visit, owner := s.login.visit, s.owner
+	go func() {
+		staff, err := s.me(context.Background())
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		s.asking = false
+		if err != nil || staff.Id != owner {
+			return
+		}
+		s.updateLocked(func() {
+			// Đăng nhập lại xong thì có quyền mới hơn câu trả lời này.
+			if s.visit != visit || s.Staff.Peek() == nil || s.NeedsLogin.Peek() {
+				return
+			}
+			s.Staff.Set(&staff)
+			if s.justRefused {
+				s.justRefused = false
+				s.Refused.Set(true)
+			}
+		})
 	}()
 }
 
