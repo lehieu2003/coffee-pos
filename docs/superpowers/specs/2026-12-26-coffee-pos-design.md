@@ -1,6 +1,6 @@
 # Thiết kế Coffee POS
 
-Ngày: 2026-12-26. Trạng thái: **đã duyệt**.
+Ngày: 2026-12-26. Trạng thái: **đã duyệt**. Sửa ngày 2026-12-27 theo quyết định của chủ dự án: không hoàn tiền; giảm giá chỉ qua mã QR trong tài khoản khách; chuyển khoản là bản demo.
 Yêu cầu gốc: [`docs/use-cases.pdf`](../../use-cases.pdf) (UC-01 đến UC-26).
 
 Quy ước: **[Bạn chốt]** là điều chủ dự án đã nói hoặc có trong PDF. **[Đề xuất]** là lựa chọn của người thiết kế, có thể đổi.
@@ -17,6 +17,8 @@ Hệ thống cho quán cafe bán tại quầy: khách gọi món, trả tiền, 
 
 **Ngoài phạm vi**
 - [Bạn chốt] Chọn bàn, quản lý bàn.
+- [Bạn chốt] Hoàn tiền. Đơn đã thanh toán thì không hoàn và không hủy; nhân viên làm sai thì tự chịu, ngoài hệ thống. Vì vậy phần hoàn tiền của UC-06 không làm.
+- [Bạn chốt] Nhận chuyển khoản thật. Hiện chỉ làm bản demo, chưa liên hệ ngân hàng hay cổng thanh toán.
 - [Đề xuất] Bán hàng khi mất Internet, nhiều chi nhánh, khách đặt món qua app, giao hàng, tự đối soát ngân hàng, hóa đơn điện tử gửi cơ quan thuế, chốt ca và đếm két.
 
 **Không được xảy ra**
@@ -78,7 +80,7 @@ Pager ESP32 ──────────────────────�
 | Cập nhật món pha chế, tắt/mở món hết hàng | | ✓ | | ✓ |
 | Báo lại pager, giao đồ, thu pager | ✓ | | ✓ | ✓ |
 | Hủy đơn chưa thanh toán | ✓ | | | ✓ |
-| Hoàn tiền, chỉnh điểm, menu, kho, nhân viên, chương trình, báo cáo | | | | ✓ |
+| Chỉnh điểm, menu, kho, nhân viên, chương trình, báo cáo | | | | ✓ |
 
 Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở mọi API; ẩn nút trên giao diện không thay cho việc này. Khóa tài khoản làm phiên đăng nhập mất hiệu lực ngay. Tài khoản quản lý đầu tiên được tạo bằng lệnh trên server. Không thể khóa quản lý cuối cùng.
 
@@ -93,7 +95,7 @@ Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở 
 │ └────────┘ └────────┘ └────────┘ │ Thành viên: Lan, 120đ│
 │                                  │ Giảm giá     -5.000  │
 │                                  │ Tổng         50.000  │
-│                                  │ [Tiền mặt] [VietQR]  │
+│                                  │ [Tiền mặt] [CK demo] │
 └────────────────────────────────────────────────────────┘
 ```
 
@@ -109,38 +111,40 @@ Giao diện tiếng Việt, nút đủ lớn cho màn hình cảm ứng, dùng �
 ### 6.1 Đơn hàng
 ```text
 PENDING_PAYMENT → PAID → PREPARING → READY → COMPLETED
-       └────────────┴─────────┴────────┴──→ CANCELLED
+       └──→ CANCELLED
 ```
 - Món: `QUEUED → MAKING → DONE`. Món đầu tiên sang `MAKING` thì đơn sang `PREPARING`. Tất cả món `DONE` thì đơn sang `READY`.
 - `COMPLETED` cần đã giao đủ món và pager đã thu, hoặc được đánh dấu mất, hoặc đơn không có pager.
-- Trạng thái thanh toán riêng: `UNPAID`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`.
+- Trạng thái thanh toán riêng: `UNPAID`, `PAID`. Chỉ hủy được đơn chưa thanh toán.
 - Mã đơn ngắn theo ngày, như `042`, dùng để gọi khách; mã nội bộ là duy nhất vĩnh viễn. Ngày tính theo giờ Việt Nam.
 - Tên món, giá, tùy chọn và giảm giá được chép vào đơn khi tạo. Sau khi thanh toán, không sửa được món.
 - Server luôn tự tính tiền; số tiền từ app chỉ để đối chiếu. Tiền là số nguyên VND.
 
-### 6.2 Thanh toán, hóa đơn, hoàn tiền
+### 6.2 Thanh toán, hóa đơn
 - Mỗi đơn trả đủ bằng một phương thức: tiền mặt hoặc chuyển khoản.
 - Tiền mặt: nhập số khách đưa, app hiện tiền thừa.
-- Chuyển khoản: hiện VietQR có số tiền và mã đơn. Thu ngân kiểm tra tài khoản rồi bấm xác nhận; hệ thống lưu người xác nhận.
+- [Bạn chốt] Chuyển khoản là bản demo: màn hình hiện một QR minh họa ghi rõ "DEMO", thu ngân bấm xác nhận để đi tiếp. QR không phải mã ngân hàng, nên không ai chuyển nhầm tiền thật được. Thanh toán demo được đánh dấu riêng trong dữ liệu và trên hóa đơn. Mỗi môi trường bật tắt riêng, mặc định tắt.
 - Ghi thanh toán, dùng voucher và cộng điểm nằm trong một transaction.
 - In qua máy in nhiệt mạng LAN bằng ESC/POS, gửi dạng ảnh để đúng dấu tiếng Việt. In lỗi không ảnh hưởng đơn, có nút in lại.
 - Gửi hóa đơn: hiện QR dẫn đến trang hóa đơn có mã ngẫu nhiên, không chứa số điện thoại hay email của khách.
-- Hoàn tiền toàn phần hoặc theo món, bắt buộc có lý do và không vượt số đã thu. Hệ thống chỉ ghi nhận; tiền được trả thủ công. Hoàn toàn phần trước khi giao sẽ hủy đơn; pager đã cấp vẫn phải thu. Món được hoàn khi chưa pha sẽ rời hàng chờ và không còn tính vào điều kiện đủ món. Đơn đã `COMPLETED` giữ nguyên trạng thái đơn khi hoàn, và voucher đã dùng không được trả lại.
+- [Bạn chốt] Không có hoàn tiền. Trước khi thu, app cho xem lại đơn và tổng tiền, vì thu rồi thì không sửa được.
 
-### 6.3 Ưu đãi và voucher
-- Chương trình giảm theo phần trăm hoặc số tiền, có thời hạn, đơn tối thiểu, mức giảm tối đa và nhóm món áp dụng.
-- Mỗi đơn có tối đa một chương trình và một voucher. Chỉ dùng cùng nhau khi cả hai cho phép cộng dồn. Tính chương trình trước, voucher sau; tổng không dưới 0.
-- Voucher: `AVAILABLE → RESERVED` khi thanh toán, `USED` khi đơn hoàn tất. Hủy đơn thì trả về `AVAILABLE`, hoặc `EXPIRED` nếu đã quá hạn.
+### 6.3 Ưu đãi và mã giảm giá
+- [Bạn chốt] Giảm giá chỉ được áp dụng khi khách đưa mã QR giảm giá trong tài khoản của họ và thu ngân quét mã đó. App không tự giảm và không tự gợi ý.
+- Quản lý tạo chương trình: giảm theo phần trăm hoặc số tiền, có thời hạn, đơn tối thiểu, mức giảm tối đa và nhóm món áp dụng. Từ chương trình, mã được cấp vào tài khoản khách, do quản lý tặng hoặc do khách đổi điểm.
+- Mỗi mã thuộc một khách và dùng một lần. Khi quét, server kiểm tra chủ mã, thời hạn, điều kiện và trạng thái.
+- [Đề xuất] Mỗi đơn dùng tối đa một mã, nên không có cộng dồn. Tổng không dưới 0.
+- Mã: `AVAILABLE → RESERVED` khi gắn vào đơn chờ thanh toán, `USED` khi thanh toán xong. Hủy đơn chưa thanh toán thì trả về `AVAILABLE`, hoặc `EXPIRED` nếu đã quá hạn.
 
 ### 6.4 Thành viên và điểm
 - Khách có mã thành viên và QR. Tra được bằng QR, mã hoặc số điện thoại; thu ngân thấy tên và số điện thoại che bớt để xác nhận.
 - Tài khoản xác minh bằng mã gửi qua email. Nhân viên có thể tạo tài khoản tại quầy; tài khoản tích điểm được ngay nhưng phải xác minh mới được đổi thưởng.
 - Điểm = phần nguyên của (tiền sau giảm giá ÷ tỷ lệ), nhân hệ số hạng rồi làm tròn xuống. Mặc định 10.000đ = 1 điểm, cấu hình được.
-- Sổ điểm chỉ ghi thêm: `EARN`, `REDEEM`, `REFUND`, `ADJUSTMENT`, `EXPIRE`. Mỗi sự kiện có khóa duy nhất.
+- Sổ điểm chỉ ghi thêm: `EARN`, `REDEEM`, `ADJUSTMENT`, `EXPIRE`. Mỗi sự kiện có khóa duy nhất.
 - Điểm có thể có hạn; dùng điểm sắp hết hạn trước.
-- Hoàn tiền thu hồi điểm tương ứng. Nếu khách đã tiêu số điểm đó, số dư có thể âm và khách chưa đổi thưởng được. Đổi thưởng không bao giờ được làm số dư âm.
+- Đổi thưởng không bao giờ được làm số dư âm.
 - Đổi thưởng trừ điểm, trừ tồn phần thưởng và tạo voucher trong một transaction.
-- Hạng tính theo chi tiêu 12 tháng gần nhất, trừ tiền hoàn. Mức và hệ số do quản lý cấu hình.
+- Hạng tính theo chi tiêu 12 tháng gần nhất. Mức và hệ số do quản lý cấu hình.
 - Quản lý chỉnh điểm phải nhập lý do.
 
 ### 6.5 Kho
@@ -149,7 +153,7 @@ PENDING_PAYMENT → PAID → PREPARING → READY → COMPLETED
 - Cảnh báo khi dưới ngưỡng. Quản lý hoặc barista tắt món hết hàng thủ công.
 
 ### 6.6 Nhật ký
-Ghi người thực hiện, thời điểm, trước và sau, lý do cho: hoàn tiền, hủy đơn, chỉnh điểm, giá, nhân viên, chương trình, kho, pager bị mất. Không có API sửa hoặc xóa nhật ký.
+Ghi người thực hiện, thời điểm, trước và sau, lý do cho: hủy đơn, chỉnh điểm, giá, nhân viên, chương trình, kho, pager bị mất. Không có API sửa hoặc xóa nhật ký.
 
 ## 7. Pager
 
@@ -196,7 +200,7 @@ Dùng các bảng gợi ý trong PDF, thêm: `user_roles`, `sessions`, `categori
 
 ## 11. Báo cáo
 
-Theo khoảng ngày: doanh thu gộp, giảm giá, tiền hoàn, doanh thu thuần, số đơn, món bán chạy, phương thức thanh toán, điểm đã cộng/đổi/hết hạn, sử dụng pager, tỷ lệ báo thất bại, tồn kho. Xuất CSV. Tiền hoàn tính vào ngày hoàn.
+Theo khoảng ngày: doanh thu gộp, giảm giá, doanh thu thuần, số đơn, món bán chạy, phương thức thanh toán, điểm đã cộng/đổi/hết hạn, sử dụng pager, tỷ lệ báo thất bại, tồn kho. Xuất CSV. Thanh toán demo được tách riêng, không cộng vào doanh thu.
 
 ## 12. CI/CD và vận hành
 
@@ -241,13 +245,13 @@ Theo khoảng ngày: doanh thu gộp, giảm giá, tiền hoàn, doanh thu thu�
 | Bước | Kết quả | Use case |
 |---|---|---|
 | 1. Nền tảng | Repo, CI, triển khai staging, API, database, đăng nhập, menu, nhân viên, khung desktop | 01, 22, 24 |
-| 2. Bán hàng | Đơn, giảm giá, thanh toán, hóa đơn, hoàn tiền, tra cứu | 02–07 |
+| 2. Bán hàng | Đơn, thanh toán, hóa đơn, hủy đơn chưa trả, tra cứu | 02, 04–07 |
 | 3. Pha chế và pager | Hàng chờ, MQTT, giả lập, firmware, giao và thu | 08–13 |
-| 4. Thành viên | Tài khoản, điểm, thưởng, voucher, hạng, chương trình | 14–21, 25 |
+| 4. Thành viên | Tài khoản, điểm, thưởng, mã giảm giá, hạng, chương trình | 03, 14–21, 25 |
 | 5. Quản lý | Kho, báo cáo | 23, 26 |
 | 6. App khách và phát hành | Flutter, production, bộ cài desktop, diễn tập khôi phục | 14, 17–20 |
 
-Mỗi bước có kế hoạch riêng và chạy được trước khi sang bước sau. Bước 2 làm chương trình giảm giá; voucher và quy tắc cộng dồn hoàn thiện ở bước 4. Trong một bước, chốt `openapi.yaml` và migration trước, sau đó server, desktop và firmware mới làm song song.
+Mỗi bước có kế hoạch riêng và chạy được trước khi sang bước sau. Giảm giá làm ở bước 4 vì cần tài khoản khách; khách tự mở mã trên điện thoại khi có app khách ở bước 6. Trong một bước, chốt `openapi.yaml` và migration trước, sau đó server, desktop và firmware mới làm song song.
 
 ## 14. Nghiệm thu
 
@@ -258,7 +262,8 @@ Mỗi bước có kế hoạch riêng và chạy được trước khi sang bư�
 - Hai đơn không nhận được cùng một pager.
 - Còn một món chưa xong thì không có lệnh `ALERT`. Pager offline thì hiện yêu cầu gọi mã.
 - Server khởi động lại giữa lúc báo vẫn gửi tiếp lệnh.
-- Hoàn tiền tạo bút toán điểm đối ứng và nhật ký.
+- Không có đường nào hủy hay hoàn đơn đã thanh toán, kể cả gọi thẳng API.
+- Một mã giảm giá quét ở hai máy cùng lúc chỉ dùng được cho một đơn.
 - Thu ngân gọi thẳng API quản lý bị từ chối.
 - Mất mạng khi thanh toán không tạo đơn hoặc thanh toán trùng.
 - Khôi phục được database từ bản sao lưu.
