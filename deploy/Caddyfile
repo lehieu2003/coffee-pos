@@ -1,0 +1,23 @@
+{
+	admin off
+}
+
+# Tên miền thì Caddy tự xin chứng chỉ và chuyển HTTP sang HTTPS; ":80" thì chỉ dùng HTTP.
+{$SITE_ADDRESS} {
+	encode
+	request_body {
+		max_size 2MB
+	}
+	header {
+		-Server
+		X-Content-Type-Options nosniff
+	}
+	# Trình duyệt chỉ dùng HTTPS trong một năm. Không gồm tên miền con, vì chúng có thể thuộc dịch vụ khác.
+	@https protocol https
+	header @https Strict-Transport-Security max-age=31536000
+	# Caddy bỏ X-Forwarded-For do client gửi và ghi IP thật.
+	reverse_proxy server:8080 {
+		# Giữ yêu cầu lại trong lúc server đổi image.
+		lb_try_duration 10s
+	}
+}

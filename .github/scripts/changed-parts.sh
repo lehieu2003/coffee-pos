@@ -4,10 +4,10 @@
 set -euo pipefail
 
 base=$1
-api=false server=false desktop=false
+api=false server=false desktop=false deploy=false
 
 run_all() {
-  api=true server=true desktop=true
+  api=true server=true desktop=true deploy=true
 }
 
 if git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
@@ -21,8 +21,9 @@ if git rev-parse --quiet --verify "$base^{commit}" >/dev/null; then
     printf 'Đổi: %q\n' "$file" >&2
     case $file in
       api/* | .github/* | Makefile | .golangci.yml) run_all ;;
-      server/*) server=true ;;
+      server/*) server=true deploy=true ;;
       desktop/*) desktop=true ;;
+      deploy/* | .dockerignore) deploy=true ;;
     esac
   done <"$files"
 else
@@ -30,4 +31,4 @@ else
   run_all
 fi
 
-printf '%s\n' "api=$api" "server=$server" "desktop=$desktop"
+printf '%s\n' "api=$api" "server=$server" "desktop=$desktop" "deploy=$deploy"

@@ -1,0 +1,8 @@
+# Chỉ đưa vào build những gì server cần.
+*
+!api
+!server
+server/bin
+server/Dockerfile
+**/*_test.go
+**/.env*
