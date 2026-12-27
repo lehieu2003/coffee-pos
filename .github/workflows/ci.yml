@@ -27,6 +27,7 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       server: ${{ steps.filter.outputs.server }}
       desktop: ${{ steps.filter.outputs.desktop }}
+      deploy: ${{ steps.filter.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -148,10 +149,28 @@ jobs:
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
 
+  # Image của server, triển khai, quay lại, sao lưu và khôi phục trên Docker của runner.
+  deploy:
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          # Go chỉ dùng để cài age cho test.
+          cache: false
+      # Lint, test và build image không phụ thuộc nhau, nên chạy song song.
+      - run: make -j4 --output-sync=target check MODULES=deploy
+
   # Điều kiện duy nhất để merge.
   ci-ok:
     if: always()
-    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build]
+    needs: [changes, api, api-breaking, server, migrations, desktop, desktop-build, deploy]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

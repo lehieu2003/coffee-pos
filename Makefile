@@ -1,8 +1,8 @@
 # Chạy cho một phần: make test MODULES=server
-MODULES ?= api server desktop
+MODULES ?= api server desktop deploy
 VERSION ?= dev
 
-unknown := $(filter-out $(patsubst %/go.mod,%,$(wildcard */go.mod)),$(MODULES))
+unknown := $(filter-out deploy $(patsubst %/go.mod,%,$(wildcard */go.mod)),$(MODULES))
 ifneq ($(unknown),)
 $(error MODULES có tên không tồn tại: $(unknown))
 endif
@@ -17,6 +17,7 @@ export CGO_ENABLED := 0
 GOLANGCI_LINT := go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 OAPI_CODEGEN := go run github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen@v2.9.0
 OASDIFF := github.com/oasdiff/oasdiff@v1.46.0
+SHELLCHECK_IMAGE := koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
 VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/version.Version
 
 # Lệnh go báo lỗi với module chưa có file Go nào.
@@ -26,7 +27,7 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check local-up local-down
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -55,9 +56,17 @@ test-scripts:
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run
 
+lint-deploy:
+	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
+
 test-desktop:
 	cd desktop && go test ./...
 	cd desktop && go tool mygo vet .
+
+# Cần Docker. Dùng server thật thay cho server giả: make test-deploy TEST_SERVER=real
+test-deploy: export TEST_SERVER := $(TEST_SERVER)
+test-deploy:
+	deploy/test/deploy_test.sh
 
 test-%:
 	@$(call has_go,$*); cd $* && CGO_ENABLED=1 go test -race ./...
@@ -69,8 +78,18 @@ build-server:
 build-desktop:
 	cd desktop && go build -trimpath -o build/ .
 
+# Kiểm tra image build được cho cả hai kiến trúc, không lưu image lại.
+# Có lệnh rỗng để make không dùng mẫu build-%.
+build-deploy: build-deploy-amd64 build-deploy-arm64
+	@:
+
+build-deploy-amd64 build-deploy-arm64:
+	docker buildx build --platform linux/$(@:build-deploy-%=%) --output type=cacheonly -f server/Dockerfile .
+
 build-%:
 	@$(call has_go,$*); cd $* && go build ./...
+
+generate-deploy: ;
 
 # Go client dùng chung.
 generate-api:
@@ -81,6 +100,16 @@ generate-server:
 
 generate-%:
 	@$(call has_go,$*); cd $* && go generate ./...
+
+# Chạy cả hệ thống trên máy, tại http://127.0.0.1:8080. local-down giữ lại dữ liệu.
+LOCAL_COMPOSE = SERVER_IMAGE=coffee-pos-server:local SITE_ADDRESS=:80 POSTGRES_PASSWORD=local VERSION=$(VERSION) \
+	docker compose -p coffee-pos-local -f deploy/compose.yaml -f deploy/compose.local.yaml
+
+local-up:
+	$(LOCAL_COMPOSE) up -d --build --wait
+
+local-down:
+	$(LOCAL_COMPOSE) down
 
 # Báo lỗi khi hợp đồng API có thay đổi phá vỡ so với một commit:
 #   make api-breaking BASE=origin/main

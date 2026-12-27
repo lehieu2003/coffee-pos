@@ -1,0 +1,23 @@
+# Chạy server trên máy để phát triển: make local-up, make local-down.
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1:${LOCAL_PORT:-8080}:80"
+  server:
+    build:
+      context: ..
+      dockerfile: server/Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+  migrate:
+    extends:
+      file: compose.yaml
+      service: server
+    command: [migrate]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
