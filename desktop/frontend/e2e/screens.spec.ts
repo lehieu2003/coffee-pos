@@ -43,7 +43,7 @@ async function openMenu(page: Page, count: number): Promise<string> {
   await page.reload();
   await button(page, "Menu").click();
   await button(page, category).click();
-  await expect(page.getByText(`${count + 1} món`)).toBeVisible();
+  await expect(page.getByText(`${count + 1} món`, { exact: true })).toBeVisible();
   return category.slice(-8);
 }
 

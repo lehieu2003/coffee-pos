@@ -278,7 +278,7 @@ test("200 món: gõ tìm, đổi danh mục, chạm vào món và cuộn đều 
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, text);
       input.dispatchEvent(new Event("input", { bubbles: true }));
     };
-    const out: Record<string, number[]> = { "gõ tìm": [], "đổi danh mục": [], "chạm món": [], cuộn: [] };
+    const out: Record<string, number[]> = { "gõ tìm": [], "đổi danh mục": [], "chạm món": [] };
     for (const text of ["c", "ca", "cap", "", "1", "12", "", "cp", "cp1", ""]) {
       out["gõ tìm"]?.push(await time(() => type(text)));
     }
@@ -291,21 +291,40 @@ test("200 món: gõ tìm, đổi danh mục, chạm vào món và cuộn đều 
       out["chạm món"]?.push(await time(() => tile.click()));
     }
     const area = find<HTMLElement>("[aria-label='Món']").parentElement;
-    let last = await new Promise<number>((next) => requestAnimationFrame(next));
-    for (let i = 0; i < 60; i++) {
-      area?.scrollBy(0, 60);
-      const now = await new Promise<number>((next) => requestAnimationFrame(next));
-      out.cuộn?.push(now - last);
-      last = now;
-    }
+    if (!area) throw new Error("không có vùng cuộn");
+    const scroll = async (box: Element) => {
+      const frames: number[] = [];
+      let last = await new Promise<number>((next) => requestAnimationFrame(next));
+      for (let i = 0; i < 60; i++) {
+        box.scrollBy(0, 60);
+        const now = await new Promise<number>((next) => requestAnimationFrame(next));
+        frames.push(now - last);
+        last = now;
+      }
+      return frames;
+    };
+    out.cuộn = await scroll(area);
+    // Cùng chỗ đó nhưng chỉ có nền trơn: phần chậm của riêng máy, vì máy CI vẽ bằng CPU.
+    const { scrollHeight } = area;
+    const plain = document.createElement("div");
+    plain.style.height = `${scrollHeight}px`;
+    area.replaceChildren(plain);
+    out["cuộn nền trơn"] = await scroll(area);
     return out;
   }, tag);
-  for (const [what, times] of Object.entries(measured)) {
-    const sorted = times.toSorted((a, b) => a - b);
-    const median = Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0);
-    const worst = Math.round(sorted.at(-1) ?? 0);
-    test.info().annotations.push({ type: what, description: `${median} ms, chậm nhất ${worst} ms` });
-    expect(median, what).toBeLessThan(what === "cuộn" ? 35 : 200);
-  }
+  const medians = Object.fromEntries(
+    Object.entries(measured).map(([what, times]) => {
+      const sorted = times.toSorted((a, b) => a - b);
+      return [what, Math.round(sorted[Math.floor(sorted.length / 2)] ?? 0)];
+    }),
+  );
+  const numbers = JSON.stringify(medians);
+  test.info().annotations.push({ type: "trung vị, ms", description: numbers });
+  // Hiện trong log của CI, để thấy khi nó chậm dần.
+  // oxlint-disable-next-line no-console
+  console.log(browserName, numbers);
+  for (const what of ["gõ tìm", "đổi danh mục", "chạm món"]) expect(medians[what], what).toBeLessThan(200);
+  // 200 món không được làm cuộn chậm thêm quá một khung hình.
+  expect((medians.cuộn ?? 0) - (medians["cuộn nền trơn"] ?? 0), numbers).toBeLessThanOrEqual(17);
   await expect(lines(page)).toHaveCount(10);
 });
