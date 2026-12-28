@@ -34,7 +34,7 @@ async function draw(page: Page, type: string): Promise<Buffer> {
     }
     for (let i = 3; i < pixels.data.length; i += 4) pixels.data[i] = 255;
     context.putImageData(pixels, 0, 0);
-    return canvas.toDataURL(kind, 0.8).split(",")[1] ?? "";
+    return canvas.toDataURL(kind, 0.95).split(",")[1] ?? "";
   }, type);
   return Buffer.from(base64, "base64");
 }

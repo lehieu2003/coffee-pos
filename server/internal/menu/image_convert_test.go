@@ -94,8 +94,14 @@ func TestImageTurnedUpright(t *testing.T) {
 func TestImageShrunk(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ w, h, wantW, wantH int }{
-		{3000, 2000, 800, 533}, {2000, 3000, 533, 800}, {1601, 1601, 800, 800}, {801, 400, 800, 400}, {800, 600, 800, 600},
-		{320, 240, 320, 240}, {8000, 4, 800, 1}, {4032, 3024, 800, 600},
+		{3000, 2000, 800, 533},
+		{2000, 3000, 533, 800},
+		{1601, 1601, 800, 800},
+		{801, 400, 800, 400},
+		{800, 600, 800, 600},
+		{320, 240, 320, 240},
+		{8000, 4, 800, 1},
+		{4032, 3024, 800, 600},
 	} {
 		m, err := jpeg.DecodeConfig(bytes.NewReader(convert(t, encodeJPEG(t, upright(c.w, c.h)))))
 		if err != nil || m.Width != c.wantW || m.Height != c.wantH {
@@ -133,11 +139,11 @@ func TestTransparentBecomesWhite(t *testing.T) {
 // File gốc có vị trí GPS, chú thích và phần dán thêm ở cuối. Không thứ nào được còn lại.
 func TestImageCarriesNothingElse(t *testing.T) {
 	t.Parallel()
-	const secret = "10.7769N-106.7009E"
-	data := withEXIF(encodeJPEG(t, upright(60, 60)), exif(1)+secret)
-	data = append(withSegment(data, 0xfe, secret), secret...)
+	const leaked = "vi-do 10 kinh-do 106"
+	data := withEXIF(encodeJPEG(t, upright(60, 60)), exif(1)+leaked)
+	data = append(withSegment(data, 0xfe, leaked), leaked...)
 	out := convert(t, data)
-	for _, s := range []string{secret, "Exif", "II*"} {
+	for _, s := range []string{leaked, "Exif", "II*"} {
 		if bytes.Contains(out, []byte(s)) {
 			t.Errorf("ảnh đã lưu còn %q", s)
 		}

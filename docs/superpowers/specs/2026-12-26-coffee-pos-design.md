@@ -117,6 +117,7 @@ Một nhân viên có thể có nhiều vai trò. Server kiểm tra quyền ở 
 
 - **Thu ngân:** bán hàng, thanh toán, lưu chờ, tra cứu đơn, mở và chốt ca, thành viên.
 - [Đề xuất] Chọn món nhanh: ô món hiện số lượng đã chọn và mã tắt từ chữ đầu, như `CPSD` cho Cà phê sữa đá; tìm được bằng mã tắt; có phím tắt cho tìm món và thu tiền.
+- Mỗi món có thể có một ảnh minh họa, không bắt buộc. Quản lý thêm, đổi, bỏ trong màn Menu; thu ngân thấy ở ô món, và app khách sẽ dùng lại. Ảnh nằm trong database nên có trong bản sao lưu; server chỉ giữ bản đã thu nhỏ và mã hóa lại, không giữ file gốc hay vị trí GPS.
 - **Pha chế:** đơn theo thứ tự thanh toán, tùy chọn từng món, bấm để chuyển trạng thái món.
 - **Giao đồ:** đơn đã sẵn sàng, trạng thái pager, báo lại, giao đồ, thu pager.
 - **Quản lý:** báo cáo, menu, kho, nhân viên, chương trình, khách hàng, pager, nhật ký, cài đặt.

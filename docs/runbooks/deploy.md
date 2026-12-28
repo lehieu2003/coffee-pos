@@ -126,6 +126,8 @@ chmod 644 /opt/coffee-pos/Caddyfile
 docker restart coffee-pos-staging-caddy-1
 ```
 
+`Caddyfile` chỉ cho `PUT /v1/products/{id}/image` nhận tới 11 MB, mọi đường dẫn khác 2 MB. Máy còn `Caddyfile` cũ thì ảnh món trên 2 MB bị từ chối.
+
 Đổi mật khẩu PostgreSQL phải đổi trong database trước, rồi sửa `POSTGRES_PASSWORD` và triển khai lại ngay:
 
 ```sh
