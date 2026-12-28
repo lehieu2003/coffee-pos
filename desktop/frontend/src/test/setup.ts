@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
 import { resetToasts } from "@/components/toast";
+import { resetCart } from "@/lib/cart";
 import { resetSession } from "@/lib/session";
 import { resetUnsaved } from "@/lib/unsaved";
 import { checkAccessibility } from "./axe";
@@ -26,6 +27,7 @@ beforeEach(() => {
   resetSession();
   resetUnsaved();
   resetToasts();
+  resetCart();
   new FakeHost().install();
 });
 
