@@ -36,6 +36,7 @@ server/
 - **Transaction** thuộc về `business`, vì chỉ use case biết những bước nào phải cùng xong. `business` không thấy `pgx.Tx`:
   - Mỗi module khai báo hai cổng. `Store` là nơi lưu, nhúng `work.Runner[Tx]`, hoặc `work.OnceRunner[Tx, R]` khi việc ghi có `Idempotency-Key`. `Tx` nhúng `work.Tx` (`Record` ghi nhật ký, `Notify` báo topic) và thêm những việc đọc, khóa, ghi của module.
   - `Store.InTx` và `Store.Once` đưa `Tx` cho use case. Việc ghi và khóa chỉ có ở `Tx`, nên không gọi được bên ngoài transaction. Thứ tự gọi trong use case là thứ tự khóa.
+  - Trong hàm đó chỉ dùng `Tx`, không gọi `Store` hay service khác tự mở transaction: việc ghi ở đó không bị bỏ cùng, và nhiều yêu cầu cùng lúc sẽ giữ hết kết nối rồi chờ nhau. Cần dữ liệu thì thêm việc đọc vào `Tx`.
   - `repository` nhúng `pgwork.Runner` hoặc `pgwork.OnceRunner` và `pgwork.Tx`, nên chỉ viết phần SQL của module. Đọc nhiều truy vấn trong một bản dữ liệu là một hàm của `Store`, không cần cổng riêng.
   - `business` trả nguyên lỗi lạ. Lỗi lúc commit mà chưa rõ kết quả vẫn là `db.ErrCommitUnclear` khi đến `transport`.
 - **Lỗi nghiệp vụ** có mã, thông báo và trường. Mã HTTP được chọn ở `transport`, trong bảng của `status.go`.
@@ -86,4 +87,4 @@ Không làm: lớp trung gian chỉ gọi tiếp, interface không phải cổng
 
 ## Đang chuyển đổi
 
-Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR; đã xong `settings`, và `auth` nên đi trước `order` và `shift` vì hai module này cần biết người đang đăng nhập. Mỗi lần chuyển thì xóa ngoại lệ của module đó trong `.golangci.yml`; chuyển `menu` thì xóa cả `apierr.Error.Status`. Giao diện đã chuyển xong cùng lúc viết lại Menu và Nhân viên, trừ `sales/cart`: phần này có `index.ts` nhưng chưa chia lớp. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
+Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR; đã xong `settings`, và `auth` nên đi trước `order` và `shift` vì hai module này cần biết người đang đăng nhập. Khi chuyển `auth`: id người thao tác và mã yêu cầu được đặt vào và đọc ra từ `ctx` ở `work`, phần ghi nhật ký bằng SQL nằm ở `platform`, để `platform` không phải import module nào. Mỗi lần chuyển thì xóa ngoại lệ của module đó trong `.golangci.yml`; chuyển `menu` thì xóa cả `apierr.Error.Status`. Giao diện đã chuyển xong cùng lúc viết lại Menu và Nhân viên, trừ `sales/cart`: phần này có `index.ts` nhưng chưa chia lớp. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.

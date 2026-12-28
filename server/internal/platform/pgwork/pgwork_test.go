@@ -106,6 +106,24 @@ func TestInTxKeepsEverythingTogether(t *testing.T) {
 	}
 	wantSaved(t, "bị từ chối", pool, "Coffee POS", 0)
 
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("InTx nuốt mất panic")
+			}
+		}()
+		_ = runner.InTx(t.Context(), func(s shopTx) error {
+			if err := rename(t.Context(), s, "Bị hỏng", work.TopicOrders); err != nil {
+				t.Error(err)
+			}
+			panic("hỏng giữa chừng")
+		})
+	}()
+	wantSaved(t, "panic", pool, "Coffee POS", 0)
+	if n := pool.Stat().AcquiredConns(); n != 0 {
+		t.Errorf("panic còn giữ %d kết nối", n)
+	}
+
 	err = runner.InTx(t.Context(), func(s shopTx) error { return rename(t.Context(), s, "Quán Mây", work.TopicSettings) })
 	if err != nil {
 		t.Fatal(err)

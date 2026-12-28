@@ -90,17 +90,17 @@ linters:
       rules:
         - name: imports-blocklist
           arguments:
-            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/business
-            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/repository
+            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/business(/.*)?
+            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/repository(/.*)?
   exclusions:
     rules:
       # Chỉ model bị cấm import business.
       - linters: [revive]
-        text: blocklisted import.*/business"
+        text: blocklisted import.*/business[/"]
         path-except: server/internal/modules/[^/]+/model/
       # repository chỉ được import từ cmd, repository khác và test.
       - linters: [revive]
-        text: blocklisted import.*/repository"
+        text: blocklisted import.*/repository[/"]
         path: server/cmd/|server/internal/modules/[^/]+/repository/|_test\.go$
 
 formatters:

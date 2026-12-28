@@ -28,7 +28,7 @@ stub uuid "$uuid" 1
 mkdir "$tmp/stub/pgx/pgxpool"
 printf 'package pgxpool\n' >"$tmp/stub/pgx/pgxpool/pgxpool.go"
 
-for dir in apierr audit auth work order modules/{moi,khac}/{model,business,repository} transport/httpapi \
+for dir in apierr audit auth work order modules/{moi,khac}/{model,business,repository} modules/khac/{business,repository}/nho transport/httpapi \
   platform/{moi,db,config,pgwork}; do
   mkdir -p "internal/$dir"
   printf 'package %s\n' "$(basename "$dir")" >"internal/$dir/doc.go"
@@ -59,6 +59,9 @@ check sai $m/model/a "$app/work"
 check sai $m/model/a "$app/platform/config"
 check sai $m/model/a "$app/modules/khac/business"
 check sai $m/model/a "$app/modules/khac/repository"
+# Tách package con không lách được luật.
+check sai $m/model/a "$app/modules/khac/business/nho"
+check sai $m/business/a "$app/modules/khac/repository/nho"
 check đúng $m/model/a "$uuid"
 check đúng $m/model/a "$app/apierr"
 check đúng $m/model/a "$app/modules/khac/model"

@@ -22,13 +22,17 @@ type Tx interface {
 type Runner[T Tx] interface {
 	// InTx commit khi fn trả nil, và bỏ mọi thay đổi khi fn trả lỗi hoặc panic. Mất kết nối đúng lúc commit
 	// thì chưa rõ đã ghi hay chưa: business trả nguyên lỗi lạ để transport phân biệt, không đổi nó sang mã khác.
+	//
+	// Trong fn chỉ dùng cổng nhận được. Gọi Store hay service khác tự mở transaction là chạy trên kết nối thứ hai: việc ghi
+	// ở đó không bị bỏ khi fn trả lỗi, và nhiều yêu cầu cùng lúc sẽ giữ hết kết nối rồi chờ nhau.
 	InTx(ctx context.Context, fn func(T) error) error
 }
 
 // OnceRunner chạy một việc ghi đúng một lần cho mỗi Idempotency-Key. R là kết quả, phải đổi sang JSON rồi đọc lại được.
 type OnceRunner[T Tx, R any] interface {
 	// Once chạy fn trong transaction như InTx và lưu kết quả cùng transaction đó. Khóa key được lấy trước mọi khóa của fn. Gọi
-	// lại với cùng key, operation và request thì trả kết quả cũ mà không chạy fn; khác thì trả idempotency_conflict.
+	// lại với cùng key, operation và request thì trả kết quả cũ mà không chạy fn; khác thì trả idempotency_conflict. fn theo
+	// đúng quy tắc của InTx.
 	//
 	// ctx phải có phiên đăng nhập. operation là operationId trong hợp đồng, request là mọi thứ quyết định kết quả. Mọi kiểm
 	// tra trên trạng thái có thể đã đổi từ lần đầu phải nằm trong fn, nếu không yêu cầu gửi lại sẽ bị từ chối.
