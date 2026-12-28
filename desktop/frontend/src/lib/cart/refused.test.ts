@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { failure, offline } from "@/test/server";
 import { type Cart } from ".";
-import { answer, collect, failureOf, filled, item, orders, paid, restart, sale } from "./fixtures";
+import { answer, cancelled, collect, failureOf, filled, item, orders, paid, restart, sale, transfer } from "./fixtures";
 
 afterEach(() => void vi.useRealTimers());
 
@@ -24,6 +24,13 @@ async function refusedOnce(reply: () => Response = () => answer(paid())) {
   return { app, seen, key, written };
 }
 
+/** Khóa mà lần thu với nội dung thứ `i` dùng; không gửi, và không làm quên khóa nào. */
+async function reuse(app: Awaited<ReturnType<typeof filled>>, i: number) {
+  const key = await app.run((c) => c.begin(sale(c, 50000 + i)));
+  await app.run((c) => c.settle(null));
+  return key;
+}
+
 describe("lần gửi lại bị từ chối trong khi lần đầu có thể đến sau", () => {
   test("thu lại đúng nội dung đó thì dùng khóa cũ, kể cả sau khi mở lại app", async () => {
     const { app, seen, key } = await refusedOnce();
@@ -36,7 +43,7 @@ describe("lần gửi lại bị từ chối trong khi lần đầu có thể đ
   test("bỏ và nhớ khóa trong cùng một lần ghi", async () => {
     const { written, key } = await refusedOnce();
     expect(written).toHaveLength(1);
-    expect(JSON.parse(written[0] ?? "").carts["id-lan"]).toMatchObject({ pending: null, refused: { key } });
+    expect(JSON.parse(written[0] ?? "").carts["id-lan"]).toMatchObject({ pending: null, refused: [{ key }] });
   });
 
   test("dùng lại khóa cũ thì không phải là lần gửi đầu, và bị từ chối nữa thì vẫn nhớ", async () => {
@@ -79,10 +86,42 @@ describe("lần gửi lại bị từ chối trong khi lần đầu có thể đ
     expect(await app.run((c) => c.begin(sale(c)))).toBe(key);
   });
 
+  test("nhiều nội dung bị từ chối ở lần gửi lại thì nhớ hết, tối đa 5, bỏ cái cũ nhất", async () => {
+    const { app, key } = await refusedOnce();
+    const keys = [key];
+    for (let i = 1; i <= 5; i++) {
+      orders((n) => (n === 1 ? offline() : failure(409, "shift_required")));
+      keys.push(await app.run((c) => c.begin(sale(c, 50000 + i))));
+      await app.run((c) => failureOf(c.send()));
+      await app.run((c) => failureOf(c.send()));
+      // Bị từ chối thêm lần nữa thì không chiếm thêm chỗ.
+      await app.run((c) => failureOf(collect(c, sale(c, 50000 + i))));
+    }
+    for (let i = 1; i <= 5; i++) expect(await reuse(app, i)).toBe(keys[i]);
+    expect(await reuse(app, 0)).not.toBe(key);
+  });
+
+  test("tra cứu không thấy đơn thì vẫn nhớ, vì lần gửi đầu có thể đến sau", async () => {
+    const seen = orders((n) => (n === 1 ? offline() : answer(paid())));
+    const app = await filled();
+    const key = await app.run((c) => c.begin(sale(c)));
+    await app.run((c) => failureOf(c.send()));
+    await app.run((c) => c.settle(null));
+    const again = await restart(app);
+    expect(again.cart().locked).toBeNull();
+    await again.run((c) => collect(c, sale(c)));
+    expect(seen).toMatchObject([{ key }, { key }]);
+    // Khách sau mua giống hệt là một đơn mới.
+    await again.run((c) => c.add(item()));
+    await again.run((c) => collect(c, sale(c)));
+    expect(seen[2]?.body).toBe(seen[0]?.body);
+    expect(seen[2]?.key).not.toBe(key);
+  });
+
   test.each<[string, (c: Cart) => unknown]>([
     ["thu xong", (c) => collect(c, sale(c))],
     ["thu xong với nội dung khác", (c) => collect(c, sale(c, 60000))],
-    ["thu ngân đã tra cứu", (c) => c.begin(sale(c)).then(() => c.settle(null))],
+    ["tìm thấy đơn, dù đã hủy", (c) => c.begin(transfer(c)).then(() => c.settle(cancelled()))],
     ["giỏ bị xóa", (c) => c.clear()],
     ["giỏ được cất", (c) => c.hold("")],
   ])("%s thì quên, để đơn của khách sau không nhận lại đơn cũ", async (_, work) => {

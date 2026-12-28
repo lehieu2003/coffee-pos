@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { FakeHost } from "@/test/host";
 import { hasPending, resetCart } from ".";
 import { filled, hoa, item, lan, open, restart, sale } from "./fixtures";
@@ -262,6 +262,17 @@ describe("hasPending", () => {
     resetCart();
     expect(await hasPending(server)).toBe(true);
     expect(await hasPending("https://khac.example")).toBe(false);
+  });
+
+  test("tính cả khóa bị từ chối còn hạn, vì đổi máy chủ thì không dùng lại được nó", async () => {
+    const app = await filled();
+    await app.run((c) => c.begin(sale(c)));
+    await app.run((c) => c.settle(null));
+    expect(app.cart().pending).toBeNull();
+    expect(await hasPending(server)).toBe(true);
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 7 * 24 * 60 * 60 * 1000 });
+    expect(await hasPending(server)).toBe(false);
+    vi.useRealTimers();
   });
 
   test.each(["hỏng", null])("không biết chắc thì coi như còn", async (content) => {

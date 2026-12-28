@@ -1,4 +1,4 @@
-import type { ApiError, ErrorCode } from "@/lib/api";
+import type { ApiError, ErrorCode, Schemas } from "@/lib/api";
 import { emptyCart, type FoundOrder, type OwnCart, type Pending } from "./data";
 
 /** Đơn đã trả tiền, đang chờ thu, hoặc không còn để thu vì đã hủy hay không có. */
@@ -52,8 +52,25 @@ const refusals: Record<Pending["operation"], Partial<Record<ErrorCode, Refusal>>
   },
 };
 
+const maxRefused = 5;
+
+/** Nhớ thêm một khóa, bỏ khóa cũ nhất khi quá nhiều. Khóa đã nhớ thì chuyển về cuối. */
+const remember = (refused: Pending[], pending: Pending) =>
+  [...refused.filter((p) => p.key !== pending.key), pending].slice(-maxRefused);
+
 const stateOf = (order: FoundOrder): OrderState =>
   order.payment_status === "PAID" ? "paid" : order.status === "CANCELLED" ? "none" : "waiting";
+
+/**
+ * Cho biết `order` có thể là đơn của lần gửi này không. Với `createOrder` thì phải đúng tổng đã gửi. Gửi kèm `payment` thì
+ * đơn được tạo và trả tiền trong một transaction, và đơn đã trả không bao giờ bị hủy, nên đơn đang chờ hay đã hủy là của lần
+ * bán khác. Gửi không kèm `payment` thì trạng thái nào cũng được, vì máy khác có thể đã thu hoặc hủy.
+ */
+export function canBeFrom(pending: Pending, order: FoundOrder): boolean {
+  if (pending.operation !== "createOrder") return order.id === pending.order_id;
+  const { expected_total, payment } = JSON.parse(pending.body) as Schemas["OrderInput"];
+  return order.total === expected_total && (!payment || stateOf(order) === "paid");
+}
 
 /** Giỏ sau khi biết trạng thái của đơn `id`; `id` null là đơn vừa được tạo từ giỏ này. */
 function withOrder(cart: OwnCart, id: string | null, state: OrderState, order: FoundOrder | null): OwnCart {
@@ -62,7 +79,8 @@ function withOrder(cart: OwnCart, id: string | null, state: OrderState, order: F
     if (state === "paid") return emptyCart;
     return {
       ...rest,
-      refused: null,
+      // Thấy đơn, dù đã hủy, thì phải quên: các khóa này sẽ trả lại đơn cũ. Không thấy thì yêu cầu có thể đến sau.
+      refused: order || !cart.pending ? [] : remember(cart.refused, cart.pending),
       order: order && state === "waiting" ? { id: order.id, number: order.number } : null,
     };
   }
@@ -87,5 +105,5 @@ export function afterError(cart: OwnCart, pending: Pending, err: ApiError, isFir
   if (refusal.order) return withOrder(cart, pending.order_id, refusal.order, null);
   // Chỉ `createOrder` mới cần nhớ: thu hai lần một đơn thì server tự chặn bằng trạng thái của đơn.
   const late = pending.operation === "createOrder" && !isFirst;
-  return { ...cart, pending: null, refused: late ? pending : cart.refused };
+  return { ...cart, pending: null, refused: late ? remember(cart.refused, pending) : cart.refused };
 }

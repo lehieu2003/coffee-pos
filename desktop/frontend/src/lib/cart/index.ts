@@ -37,9 +37,12 @@
  *
  * Giỏ có `order` mà đơn đó đã đổi ở máy khác, hoặc không còn trên server, thì cũng dùng `settle`.
  *
- * **Rủi ro còn lại.** Lần gửi đầu còn trên đường mà lần gửi lại bị từ chối, như chưa mở ca: gửi lại đúng nội dung đó thì
- * dùng khóa cũ nên không trùng. Nhưng nếu nội dung đã đổi (thêm món, tổng mới, tiền khách đưa khác, đổi cách trả) thì đó là
- * khóa mới, và yêu cầu đầu vẫn có thể tạo thêm một đơn khi nó đến sau lúc hết lý do bị từ chối. Cất hay xóa giỏ cũng vậy.
+ * Sau `settle(null)` của `createOrder`, thu lại đúng nội dung đó thì vẫn dùng khóa cũ, nên nhìn sót đơn hay yêu cầu đến muộn
+ * đều không thành hai đơn.
+ *
+ * **Rủi ro còn lại.** Yêu cầu còn trên đường mà thu ngân đã bán theo cách khác thì khi nó đến vẫn có thể tạo thêm một đơn:
+ * nội dung đã đổi (thêm món, tổng mới, tiền khách đưa khác, đổi cách trả), giỏ đã được cất hay xóa, hoặc đã có hơn 5 nội
+ * dung khác nhau bị từ chối.
  *
  * **Màn đổi máy chủ (Task 8)** hỏi `await hasPending(server_url)` trước khi đổi.
  */

@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { failure, offline } from "@/test/server";
-import { type Cart, type SaleRequest } from ".";
 import {
   answer,
   cancel,
@@ -14,11 +13,11 @@ import {
   pay,
   restart,
   sale,
+  transfer,
   waiting,
 } from "./fixtures";
 
 describe("settle", () => {
-  const transfer = (c: Cart): SaleRequest => ({ operation: "createOrder", body: c.input(35000) });
   const kept = { pending: null, order: null, locked: null, lines: [{ quantity: 1 }] };
   const sold = { pending: null, order: null, locked: null, lines: [] };
   const awaiting = { pending: null, order: { id: "o1", number: "042" }, locked: "order", lines: [{ quantity: 1 }] };
@@ -63,6 +62,26 @@ describe("settle", () => {
     await other.run((c) => failureOf(collect(c, pay)));
     expect(await other.run((c) => c.settle(paid("o2")))).toMatchObject({ code: "wrong_order" });
     expect(other.cart().pending).not.toBeNull();
+  });
+
+  // Đơn được tạo kèm thanh toán thì đã trả ngay, và đơn đã trả không bao giờ bị hủy.
+  test.each([
+    ["đang chờ", waiting()],
+    ["đã hủy", cancelled()],
+  ])("đã gửi kèm thanh toán thì đơn %s có cùng tổng là của khách khác", async (_, found) => {
+    orders(offline);
+    const app = await filled();
+    await app.run((c) => failureOf(collect(c, sale(c))));
+    expect(await app.run((c) => c.settle(found))).toMatchObject({ code: "wrong_order" });
+    expect(app.cart()).toMatchObject({ order: null, locked: "pending" });
+  });
+
+  test("đơn chuyển khoản đã được thu ở máy khác thì vẫn nhận", async () => {
+    orders(offline);
+    const app = await filled();
+    await app.run((c) => failureOf(collect(c, transfer(c))));
+    expect(await app.run((c) => c.settle(paid()))).toBeNull();
+    expect(app.cart()).toMatchObject(sold);
   });
 
   test("không bỏ được khóa trong lúc đang gửi", async () => {

@@ -9,7 +9,7 @@ export interface Snapshot {
 }
 
 const isEmpty = (cart: OwnCart) =>
-  cart.lines.length === 0 && !cart.note && !cart.order && !cart.pending && !cart.refused;
+  cart.lines.length === 0 && !cart.note && !cart.order && !cart.pending && cart.refused.length === 0;
 
 /**
  * Giỏ và khóa của mọi nhân viên trên máy này với một máy chủ. Tất cả nằm trong một file, vì mỗi lần `Files.save` thay

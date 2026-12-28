@@ -38,7 +38,7 @@ const cart = object<OwnCart>({
   note: text,
   order: optional(object<NonNullable<OwnCart["order"]>>({ id: text, number: text })),
   pending: optional(pending),
-  refused: optional(pending),
+  refused: list(pending),
 });
 
 const file = object<CartFile>({

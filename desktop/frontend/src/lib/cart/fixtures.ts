@@ -101,6 +101,8 @@ export const sale = (c: Cart, tendered = 50000): SaleRequest => ({
   operation: "createOrder",
   body: { ...c.input(35000), payment: { ...cash, tendered } },
 });
+/** Tạo đơn chờ chuyển khoản, chưa thu tiền. */
+export const transfer = (c: Cart): SaleRequest => ({ operation: "createOrder", body: c.input(35000) });
 export const pay: SaleRequest = { operation: "payOrder", order_id: "o1", body: { method: "transfer" } };
 export const cancel: SaleRequest = { operation: "cancelOrder", order_id: "o1", body: { reason: "Quay lại sửa" } };
 export const collect = async (c: Cart, request: SaleRequest) => {

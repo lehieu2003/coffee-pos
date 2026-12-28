@@ -51,10 +51,11 @@ export interface OwnCart {
   order: { id: string; number: string } | null;
   pending: Pending | null;
   /**
-   * `createOrder` bị từ chối ở lần gửi lại, trong khi lần gửi trước có thể còn trên đường và được ghi sau đó. Gửi lại đúng
-   * nội dung này thì phải dùng lại khóa này, để server gộp hai yêu cầu làm một.
+   * Các `createOrder` chưa thấy đơn nào, nhưng lần gửi đầu có thể còn trên đường và được ghi sau: bị từ chối ở lần gửi lại,
+   * hoặc thu ngân tra cứu không thấy. Gửi lại đúng nội dung thì phải dùng lại khóa, để server gộp hai yêu cầu làm một.
+   * Mới nhất ở cuối.
    */
-  refused: Pending | null;
+  refused: Pending[];
 }
 
 /** Những gì cần biết về một đơn trên server để cập nhật giỏ. */
@@ -69,5 +70,5 @@ export interface CartFile {
   damaged: boolean;
 }
 
-export const emptyCart: OwnCart = { lines: [], note: "", order: null, pending: null, refused: null };
+export const emptyCart: OwnCart = { lines: [], note: "", order: null, pending: null, refused: [] };
 export const emptyFile: CartFile = { version: 1, carts: {}, held: [], damaged: false };

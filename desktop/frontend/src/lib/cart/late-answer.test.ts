@@ -14,7 +14,7 @@ test("trả lời muộn của khóa cũ không bỏ khóa mới và không xóa
   act(() => void app.host.signIn(hoa));
   act(() => void app.host.signIn(lan));
   await app.run((c) => c.settle(null));
-  const key = await app.run((c) => c.begin(sale(c)));
+  const key = await app.run((c) => c.begin(sale(c, 60000)));
   answerOld({ data: paid(), response: new Response() });
   await app.run(() => old);
   expect(app.cart()).toMatchObject({ pending: { key }, lines: [{ quantity: 1 }] });

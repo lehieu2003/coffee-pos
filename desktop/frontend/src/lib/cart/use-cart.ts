@@ -5,6 +5,7 @@ import type { CartItem, CartLine, FoundOrder, HeldCart, OwnCart, Pending, SaleRe
 import { CartEditor } from "./editor";
 import type { CartError } from "./errors";
 import { orderInput } from "./lines";
+import { isExpired } from "./request";
 import { CartSale } from "./sale";
 import { CartStore } from "./store";
 
@@ -115,7 +116,8 @@ export function useCart(): Cart {
 
 /**
  * Cho biết máy này còn việc ghi chưa rõ kết quả với máy chủ `server_url`, của bất kỳ nhân viên nào. Không đọc được file, hoặc
- * file từng hỏng mà chưa ai xác nhận, thì cũng trả true vì không biết chắc.
+ * file từng hỏng mà chưa ai xác nhận, thì cũng trả true vì không biết chắc. Tính cả khóa bị từ chối còn dùng lại được:
+ * yêu cầu của nó có thể đến sau, và đổi máy chủ thì không còn khóa để gộp. Bán xong hoặc xóa giỏ thì hết.
  *
  * Hỏi trước khi đổi máy chủ: khóa nằm theo địa chỉ, nên đổi sang tên khác của cùng một máy cũng làm nó không còn thấy.
  */
@@ -123,7 +125,8 @@ export async function hasPending(server_url: string): Promise<boolean> {
   const { store } = cartOf(server_url);
   await store.open();
   const { status, file } = store.snapshot();
-  return status !== "ready" || file.damaged || Object.values(file.carts).some((cart) => cart.pending !== null);
+  const waiting = Object.values(file.carts).some((c) => c.pending || c.refused.some((p) => !isExpired(p)));
+  return status !== "ready" || file.damaged || waiting;
 }
 
 /** Chỉ dành cho test: quên mọi thứ trong bộ nhớ, như khi tắt app. */

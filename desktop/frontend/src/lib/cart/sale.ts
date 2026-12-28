@@ -3,7 +3,7 @@ import { getSession, subscribeSession } from "@/lib/session";
 import type { FoundOrder, OwnCart, Pending, SaleRequest } from "./data";
 import { CartError } from "./errors";
 import { orderInput } from "./lines";
-import { afterError, afterOrder } from "./outcome";
+import { afterError, afterOrder, canBeFrom } from "./outcome";
 import { isExpired, post } from "./request";
 import type { CartStore } from "./store";
 
@@ -40,10 +40,9 @@ export class CartSale {
       }
     }
 
-    const { refused } = cart;
-    const reused = operation === "createOrder" && refused?.body === body && !isExpired(refused) ? refused : null;
+    const reused = cart.refused.find((p) => p.operation === operation && p.body === body && !isExpired(p));
     const pending = reused ?? { key: crypto.randomUUID(), operation, order_id, body, at: new Date().toISOString() };
-    // Khóa bị từ chối vẫn được nhớ đến khi bán xong, tra cứu xong hoặc giỏ trống; xem outcome.ts và editor.ts. Nhớ lâu hơn
+    // Khóa bị từ chối vẫn được nhớ đến khi bán xong, tìm thấy đơn hoặc giỏ trống; xem outcome.ts và editor.ts. Nhớ lâu hơn
     // thì đơn của khách sau có thể nhận lại đơn của khách này.
     this.store.show(staff, { ...cart, pending });
     this.#unsent = reused ? null : pending.key;
@@ -74,8 +73,7 @@ export class CartSale {
     if (!pending && !order) return null;
     if (pending && this.#isSending(pending)) return new CartError("sending");
     const id = pending ? pending.order_id : (order?.id ?? null);
-    if (found && !(id === null ? found.total === totalOf(pending) : found.id === id))
-      return new CartError("wrong_order");
+    if (found && !(pending ? canBeFrom(pending, found) : found.id === id)) return new CartError("wrong_order");
     this.store.put(staff, afterOrder(cart, id, found));
     return null;
   }
@@ -119,6 +117,3 @@ export class CartSale {
     if (after) this.store.put(staff, after);
   }
 }
-
-/** Tổng mà thu ngân đã thấy khi gửi `createOrder`; server chỉ tạo đơn có đúng tổng này. */
-const totalOf = (pending: Pending | null): unknown => pending && JSON.parse(pending.body).expected_total;
