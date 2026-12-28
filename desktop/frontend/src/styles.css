@@ -67,6 +67,14 @@
   --spacing-card: 400px;
   --spacing-dialog: 440px;
   --spacing-message: 480px;
+  --spacing-rail: 200px;
+  --spacing-column: 160px;
+  --spacing-list: 720px;
+
+  /* Bảng hẹp hơn narrow thì bỏ cột phụ; màn hẹp hơn split thì khung chi tiết che danh sách, xem Page. */
+  --container-*: initial;
+  --container-narrow: 480px;
+  --container-split: 760px;
 
   --radius-*: initial;
   --radius-control: 6px;
@@ -181,6 +189,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+@utility z-header {
+  z-index: 1;
+}
 @utility z-dialog {
   z-index: 10;
 }

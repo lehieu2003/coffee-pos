@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { screens } from "@/screens";
+import { screens } from "@/app/screens";
 
 const css = readFileSync("src/styles.css", "utf8");
 
@@ -99,5 +99,5 @@ test("mỗi màn có tên và chỗ đứng riêng", () => {
   const unique = (values: unknown[]) => expect(new Set(values).size).toBe(values.length);
   unique(screens.map((s) => s.id));
   unique(screens.map((s) => s.order));
-  for (const s of screens) expect(readdirSync("src/screens")).toContain(s.id);
+  for (const s of screens) expect(readdirSync("src/features")).toContain(s.id);
 });

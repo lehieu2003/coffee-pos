@@ -29,7 +29,7 @@ has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 
 # Mã băm của mọi file không bị .gitignore bỏ qua.
 snapshot = git ls-files -co --exclude-standard -z | xargs -0 shasum 2>/dev/null
 
-.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check test-window e2e e2e-frontend install-frontend local-up local-down
+.PHONY: check lint test build generate generate-check test-scripts api-breaking migrations-check test-window e2e install-frontend local-up local-down
 
 check:
 	@$(MAKE) --no-print-directory generate-check
@@ -58,7 +58,7 @@ test-scripts:
 	@.github/scripts/security_test.sh
 
 lint-%:
-	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags e2e,window
+	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags window
 
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
@@ -93,17 +93,13 @@ test-deploy:
 test-%:
 	@$(call has_go,$*); cd $* && CGO_ENABLED=1 go test -race ./...
 
-# App thật với server thật trong Docker. Lưu ảnh chụp: make e2e E2E_SCREENSHOTS=/thư/mục. Chạy 10 lần: make e2e COUNT=10
-COUNT ?= 1
+# Giao diện trong Chromium và WebKit với server thật trong Docker. Trình duyệt nằm trong node_modules.
+# Lưu ảnh chụp: make e2e E2E_SCREENSHOTS=/thư/mục. Chạy một phần, 10 lần: make e2e ARGS="foundation --repeat-each 10"
 e2e: export E2E_SCREENSHOTS := $(E2E_SCREENSHOTS)
-e2e:
-	cd desktop && go test -tags e2e -count=$(COUNT) -timeout 60m -v ./internal/e2e
-
-# Giao diện React trong Chromium và WebKit với server thật trong Docker. Trình duyệt nằm trong node_modules.
-e2e-frontend: export PLAYWRIGHT_BROWSERS_PATH := 0
-e2e-frontend: build-frontend
+e2e: export PLAYWRIGHT_BROWSERS_PATH := 0
+e2e: build-frontend
 	$(PNPM) exec playwright install $(if $(CI),--with-deps) chromium webkit
-	$(PNPM) e2e
+	$(PNPM) e2e $(ARGS)
 
 build-server:
 	cd server && go build -trimpath -ldflags "-X $(VERSION_VAR)=$(VERSION)" -o bin/ ./cmd/coffee-server

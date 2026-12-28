@@ -2,6 +2,8 @@
 
 Ngày: 2026-12-27. Phạm vi: bước 1 trong [thiết kế](../superpowers/specs/2026-12-26-coffee-pos-design.md) (UC-01, UC-22, UC-24), theo [kế hoạch](../superpowers/plans/2026-12-26-buoc-1-nen-tang.md).
 
+**Cập nhật 2026-12-28:** giao diện đã chuyển sang React ở Task 13 của bước 2, và giao diện native cùng test của nó đã bị xóa. Mục 2, 3 và 7 trỏ đến test hiện có; các kết quả ghi ngày 2026-12-27 là của bản native.
+
 **Kết quả:** phần chạy được trên máy và trên CI đã đạt. Diễn tập trên GitHub cũng đạt; còn chờ staging, xem [mục 4](#4-diễn-tập-trên-github-và-staging). Những gì chưa kiểm tra được nằm ở [mục 5](#5-chưa-kiểm-tra-được).
 
 ## 1. Tự thử trong 10 phút
@@ -57,7 +59,7 @@ Các lệnh và 11 bước trên đã được chạy đúng thứ tự này ng�
 
 ## 2. App thật với server thật
 
-`make e2e` chạy `TestFoundation` ([mã](../../desktop/internal/e2e/e2e_test.go)): server là image build từ `server/Dockerfile`, chạy sau Caddy với PostgreSQL bằng các file trong `deploy/`; quản lý đầu tiên tạo bằng lệnh `create-manager`; ba cửa sổ app dùng đúng view của `main` và `backend.New`. Phần thay thế duy nhất là kho khóa của hệ điều hành.
+`make e2e` chạy [`foundation.spec.ts`](../../desktop/frontend/e2e/foundation.spec.ts), từ đây gọi là "foundation": server là image build từ `server/Dockerfile`, chạy sau Caddy với PostgreSQL bằng các file trong `deploy/`; quản lý đầu tiên tạo bằng lệnh `create-manager`; ba người dùng ba trình duyệt riêng, Chromium rồi WebKit, mở đúng giao diện đã build. Phần Go của app (`bridge`) chạy thật qua `webhost`; chỉ cửa sổ và kho khóa của hệ điều hành được thay. Cửa sổ thật có `make test-window` kiểm tra.
 
 | Phần | Kiểm tra |
 |---|---|
@@ -74,58 +76,58 @@ Các lệnh và 11 bước trên đã được chạy đúng thứ tự này ng�
 
 Kết quả ngày 2026-12-27:
 
-- Chạy 10 lần liên tiếp bằng `make e2e COUNT=10`: 10/10 đạt, mỗi lần khoảng 16 giây trên máy phát triển.
+- Bản native, chạy 10 lần liên tiếp: 10/10 đạt, mỗi lần khoảng 16 giây trên máy phát triển.
 - Trên CI: xem job `e2e` của PR nghiệm thu.
 - Cố ý làm hỏng 5 chỗ, test đều báo lỗi đúng phần: cho barista quyền sửa menu; nhật ký ghi sai giá trị trước; khóa mà không hủy phiên; app không kiểm tra lại kết nối; app không đọc lại quyền.
 - Test lỗi, hoặc bị ngắt bằng Ctrl+C và SIGTERM: không còn container, volume, mạng hay image nào sót lại. Bị `kill -9` thì không tự dọn được.
 
 ## 3. Đối chiếu yêu cầu
 
-Tên bắt đầu bằng `Test` là test tự động, chạy trong CI của mỗi PR đổi phần đó.
+Tên bắt đầu bằng `Test` là test của Go; tên file `.test.ts`, `.test.tsx` và `.spec.ts` là test của giao diện. Tất cả chạy trong CI của mỗi PR đổi phần đó.
 
 ### Đăng nhập và phân quyền (UC-01; mục 4, 9)
 
 | Yêu cầu | Bằng chứng | PR |
 |---|---|---|
-| Đăng nhập, đăng xuất | `TestFoundation`, `TestLoginSuccess`, `TestLogoutRevokesToken` | #4, #5 |
-| Server kiểm tra quyền ở mọi API | `TestEveryOperationEnforcesPermission` duyệt mọi operation với từng vai trò; `TestFoundation` | #5 |
+| Đăng nhập, đăng xuất | foundation, `TestLoginSuccess`, `TestLogoutRevokesToken` | #4, #5 |
+| Server kiểm tra quyền ở mọi API | `TestEveryOperationEnforcesPermission` duyệt mọi operation với từng vai trò; foundation | #5 |
 | Một người có nhiều vai trò, đổi có hiệu lực ngay | `TestPermissionsFor`, `TestRoleChangeAppliesToOpenSession` | #5 |
-| Khóa tài khoản làm mất phiên ngay | `TestInactiveStaffRejectedImmediately`, `TestFoundation` | #5, #7 |
-| Quản lý đầu tiên tạo bằng lệnh trên server | `TestCreateManagerCommand`, `TestFoundation` | #5 |
+| Khóa tài khoản làm mất phiên ngay | `TestInactiveStaffRejectedImmediately`, foundation | #5, #7 |
+| Quản lý đầu tiên tạo bằng lệnh trên server | `TestCreateManagerCommand`, foundation | #5 |
 | Không khóa được quản lý cuối cùng | `TestCannotRemoveLastManager`, `TestConcurrentManagerRemoval` | #7 |
 | Argon2id; token lưu dạng băm | `TestHashPassword`, `TestLoginSuccess` | #5 |
-| Token ở desktop nằm trong kho bí mật | `TestTokenKeptInSecrets`; Keychain thật: bước 11 của mục 1 | #4 |
+| Token ở desktop nằm trong kho bí mật | `TestForwardsWithToken`, `TestTokenNeverReachesPage`; Keychain thật: bước 11 của mục 1 | #4 |
 | Giới hạn số lần đăng nhập | `TestLoginThrottled`, `TestSpoofedForwardedForIgnored` | #5 |
 
 ### Nhân viên (UC-24) và menu (UC-22)
 
 | Yêu cầu | Bằng chứng | PR |
 |---|---|---|
-| Thêm, sửa, khóa, đặt lại mật khẩu | `TestCreateStaffCanLogin`, `TestResetPasswordRevokesSessions`, `TestLockAsksConfirmation` | #7, #11 |
-| Quản lý danh mục, món, size, giá, tùy chọn | `TestCreateProductWithVariants`, `TestCreateProduct`, `TestCategories`, `TestGroupSaveAndReadded` | #8, #9 |
-| Barista tắt, mở món hết hàng nhưng không đổi được giá | `TestBaristaTogglesSoldOut`, `TestBaristaSeesOnlyAvailability`, `TestFoundation` | #8, #9 |
-| Tiền là số nguyên VND | `TestParse`, `TestValidationUsesContract`, `TestFoundation` | #5, #9 |
+| Thêm, sửa, khóa, đặt lại mật khẩu | `TestCreateStaffCanLogin`, `TestResetPasswordRevokesSessions`, `create-form`, `password` và `lock.test.tsx` của nhân viên | #7, #11 |
+| Quản lý danh mục, món, size, giá, tùy chọn | `TestCreateProductWithVariants`, `product-form.test.tsx`, `group-form.test.tsx` | #8, #9 |
+| Barista tắt, mở món hết hàng nhưng không đổi được giá | `TestBaristaTogglesSoldOut`, `access.test.tsx`, foundation | #8, #9 |
+| Tiền là số nguyên VND | `money.test.ts`, `TestValidationUsesContract`, foundation | #5, #9 |
 | Chỉ ngừng dùng, không xóa | `TestRemovedVariantIsDeactivated`, `TestMenuHidesInactive`; hợp đồng API không có `DELETE` | #2, #8 |
 | Tên gõ tổ hợp và dựng sẵn là một | `TestNameKey` | #8 |
-| Hai người cùng sửa thì không ghi đè im lặng | `TestUpdateProductVersionConflict`, `TestVersionConflict` | #8, #9 |
+| Hai người cùng sửa thì không ghi đè im lặng | `TestUpdateProductVersionConflict`, `saving.test.tsx` | #8, #9 |
 
 ### Khung desktop (mục 5)
 
 | Yêu cầu | Bằng chứng | PR |
 |---|---|---|
-| Tiếng Việt, dùng được ở 1280×800, vùng bấm từ 44 | `uitest.Check` trong mọi test màn hình và `TestFoundation` | #4, #9, #11 |
-| Tương phản sáng và tối | `TestContrast` | #4 |
-| Luôn hiện trạng thái kết nối | `TestOfflineBanner`, `TestConnectionCheckedEvery10Seconds`, `TestFoundation` | #4 |
-| Hết phiên thì giữ nội dung đang nhập | `TestSessionExpiryKeepsForm` (món và nhân viên) | #9, #11 |
-| Bấm Lưu nhiều lần chỉ gửi một lần | `TestDoubleSaveSendsOnce` | #9, #11 |
-| Yêu cầu cập nhật khi app quá cũ | `TestUpdateRequired` | #4 |
+| Tiếng Việt, dùng được ở 1280×800, vùng bấm từ 44 | `inspect` trong mọi file của `frontend/e2e/`; axe trong mọi test màn hình | #4, #9, #11 |
+| Tương phản sáng và tối | `design.test.ts`, và axe trong `frontend/e2e/` | #4 |
+| Luôn hiện trạng thái kết nối | `shell.test.tsx`, `TestStartChecksAgain`, foundation | #4 |
+| Hết phiên thì giữ nội dung đang nhập | `login.test.tsx`; `saving.test.tsx` (món), `create-form.test.tsx` (nhân viên) | #9, #11 |
+| Bấm Lưu nhiều lần chỉ gửi một lần | `saving.test.tsx`, `create-form.test.tsx` | #9, #11 |
+| Yêu cầu cập nhật khi app quá cũ | `login.test.tsx`, `shell.test.tsx` | #4 |
 
 ### Dữ liệu và nhật ký (mục 6.6, 8)
 
 | Yêu cầu | Bằng chứng | PR |
 |---|---|---|
-| Ghi người, lúc, trước và sau cho giá và nhân viên | `TestStaffChangesAudited`, `TestChangesAudited`, `TestFoundation` | #7, #8 |
-| Nhật ký chỉ ghi thêm | `TestAuditIsAppendOnly`, `TestFoundation` | #3 |
+| Ghi người, lúc, trước và sau cho giá và nhân viên | `TestStaffChangesAudited`, `TestChangesAudited`, foundation | #7, #8 |
+| Nhật ký chỉ ghi thêm | `TestAuditIsAppendOnly`, foundation | #3 |
 | Migration từ database trống và từ bản trước | `TestMigrateFromEmpty`; job `migrations` chạy bản server trước trên schema mới | #3, #5 |
 | Giờ lưu UTC | `TestTimesAreUTC` | #5 |
 
@@ -165,9 +167,9 @@ Phần của spec cố ý để lại bước sau được liệt kê ở cuối
 
 | Phần | Đã có | Còn thiếu |
 |---|---|---|
-| Windows và Linux | Build được; logic và giao diện test bằng bộ test của MyGo | Chưa mở app trên máy Windows hay Linux thật |
+| Windows và Linux | Build được; cửa sổ thật được test trên máy Windows của CI | Chưa mở app trên máy Windows hay Linux thật |
 | Kho khóa | Keychain của macOS chạy thật | Credential Manager của Windows, Secret Service của Linux; hộp hỏi quyền của macOS |
-| Trình đọc màn hình | Test kiểm tra mọi vùng bấm có tên | Chưa nghe thử bằng VoiceOver, NVDA hay Orca |
+| Trình đọc màn hình | Test kiểm tra mọi vùng bấm có tên, và axe | Chưa nghe thử bằng VoiceOver, NVDA hay Orca |
 | Bộ gõ tiếng Việt | Test đưa chữ có dấu vào thẳng ô | Chưa gõ bằng Telex, VNI hay Unikey thật |
 | Chuột, bàn phím và màn cảm ứng | Sự kiện giả lập | Chưa có người bấm hết các bước ở mục 1, chưa thử màn cảm ứng |
 | VPS, tên miền, TLS | Compose và script chạy trên Docker cục bộ, chỉ HTTP | Chưa xin chứng chỉ thật, chưa triển khai qua SSH |
@@ -181,10 +183,11 @@ Phần của spec cố ý để lại bước sau được liệt kê ở cuối
 ## 7. Chạy lại
 
 ```sh
-make check                                # mọi kiểm tra của CI, trừ e2e
-make e2e                                  # app thật với server thật, cần Docker
-make e2e COUNT=10                         # 10 lần liên tiếp
-make e2e E2E_SCREENSHOTS=/thư/mục/đã/có   # lưu ảnh từng màn, sáng và tối
+make check                                                    # mọi kiểm tra của CI, trừ các lệnh dưới
+make e2e                                                      # giao diện với server thật, cần Docker
+make e2e ARGS="foundation --repeat-each 10"                   # chỉ foundation, 10 lần liên tiếp
+make e2e ARGS=foundation E2E_SCREENSHOTS=/thư/mục/đã/có        # lưu ảnh từng màn, sáng và tối
+make test-window                                              # cửa sổ thật của hệ điều hành
 ```
 
 Ảnh chụp không nằm trong repo; lệnh cuối tạo lại chúng.

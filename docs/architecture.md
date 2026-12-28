@@ -59,13 +59,19 @@ desktop/frontend/src/
 - Đang tải, trống, lỗi và có nội dung được suy ra từ truy vấn ở mỗi lần vẽ, không chép vào state.
 - Mỗi file component một component, tên file trùng tên component. File tối đa 300 dòng, component tối đa 200, một khối JSX tối đa 80. Không viết hàm `renderX()`, hãy tạo component.
 - Tính năng nhỏ thì `model` và `api` là một file thay cho thư mục.
+- Tính năng lớn được có **phần con**: thư mục nằm cạnh `screen.tsx`, làm trọn một việc riêng, như `sales/cart` và `sales/checkout`. Mỗi phần con có `index.ts` và theo cùng các lớp `model/`, `api/`, `components/`.
+  - Phần còn lại của tính năng và các phần con khác chỉ dùng nó qua `index.ts`, bằng đường tương đối: `./cart` từ `screen.tsx`, `../cart` từ `sales/components/`, `../../cart` từ `sales/checkout/components/`.
+  - Phần con không dùng `screen.tsx` hay các lớp của tính năng chứa nó. Các phần con không vòng nhau.
+  - Tính năng khác không thấy phần con; cần dùng thì `features/sales/index.ts` xuất ra.
+- `model/` chỉ lấy kiểu từ `platform`, `shared/hooks`, phần con và tính năng khác, vì `index.ts` của chúng kéo theo React và API.
+- File không thuộc `app`, `features/<tên>`, `platform` hay `shared` thì không import được gì của app.
 
 ## Giữ quy tắc
 
-Linter chặn import sai chiều: `depguard` cho Go, `no-restricted-imports` cho React. Linter được bật cùng lần chuyển đổi đầu tiên của mỗi phần.
+Linter chặn import sai chiều: `depguard` cho Go, `no-restricted-imports` cho React, khai báo trong `desktop/frontend/oxlint.config.ts`. Linter được bật cùng lần chuyển đổi đầu tiên của mỗi phần.
 
 Không làm: lớp trung gian chỉ gọi tiếp, interface không phải cổng mà chỉ có một bản viết, ba kiểu dữ liệu giống hệt nhau cho ba lớp, thư mục trống để dành, hay container tiêm phụ thuộc.
 
 ## Đang chuyển đổi
 
-Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR; giao diện chuyển cùng lúc viết lại Menu và Nhân viên. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
+Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR. Giao diện đã chuyển xong cùng lúc viết lại Menu và Nhân viên, trừ `sales/cart`: phần này có `index.ts` nhưng chưa chia lớp. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
