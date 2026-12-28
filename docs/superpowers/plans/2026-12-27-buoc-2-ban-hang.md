@@ -87,7 +87,7 @@ Phần React theo `docs/architecture.md`: mỗi thư mục trong `features/` có
 | 4 | 6, 8, 11 | 6 cần 4 và 14; 8 cần 3; 11 cần 10 |
 | 5 | 7 | Cần 6 |
 | 6 | 9 | Cần 7 và 8 |
-| 7 | 15 | Cần 4, 6 và 13 |
+| 7 | 15 | Phần 1 cần 4 và 13; phần 2 cần 6 |
 | 8 | 12 | Kiểm tra toàn bộ |
 
 Tối đa 3 worker. Mỗi PR được một worker khác review. Task 5 đến 9, 11, 13 và 15 bắt buộc dùng skill `ui-ux-pro-max`.
@@ -334,6 +334,8 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 - [ ] **Step 5: Commit** `feat(desktop): add cart`
 
 ### Task 15: Ảnh minh họa cho món
+
+Hai PR: phần 1 là server, bridge và form Menu (Step 1 đến 3), chỉ cần Task 4 và 13; phần 2 là ô món (Step 4), làm sau Task 6.
 
 **Files:**
 - Create: `server/internal/db/migrations/00005_product_images.sql`, `server/internal/menu/image*.go`, `server/internal/httpapi/menu_image.go`, `desktop/internal/bridge/images.go`
