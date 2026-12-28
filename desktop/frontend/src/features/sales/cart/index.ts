@@ -49,4 +49,5 @@
 export type { CartItem, CartLine, FoundOrder, HeldCart, Pending, SaleRequest } from "./data";
 export { CartError } from "./errors";
 export { isExpired } from "./request";
+export { type UndoCart, useUndoCart } from "./use-undo";
 export { hasPending, resetCart, useCart, type Cart } from "./use-cart";

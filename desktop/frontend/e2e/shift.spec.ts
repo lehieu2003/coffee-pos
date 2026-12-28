@@ -103,8 +103,10 @@ test("một ca từ lúc mở đến lúc chốt, mất trả lời khi chốt r
     await signIn(page, "lan");
     await signedIn(page);
 
-    await test.step("mở ca", async () => {
-      await button(page, "Ca và két tiền").click();
+    await test.step("mở ca, đi từ màn bán hàng đang có món", async () => {
+      await page.getByRole("button", { name: /^Bạc xỉu/ }).click();
+      await expect(page.getByRole("status", { name: "Lý do chưa thu được tiền" })).toHaveText("Chưa mở ca");
+      await button(page, "Đến màn Ca").click();
       await expect(page.getByText("Chưa mở ca")).toBeVisible();
       await look(page, "chua-mo");
       await box(page, "Tiền đầu ca").fill("500.000");
@@ -113,6 +115,12 @@ test("một ca từ lúc mở đến lúc chốt, mất trả lời khi chốt r
       // Màn của quản lý tự theo kịp.
       await button(owner, "Ca và két tiền").click();
       await expect(owner.getByText("Đang bán")).toBeVisible();
+      // Quay lại bán: đơn còn nguyên và không còn bị khóa vì chưa mở ca.
+      await button(page, "Bán hàng").click();
+      await expect(page.getByRole("status", { name: "Tổng tiền" })).toHaveText("60.000đ");
+      await expect(button(page, "Đến màn Ca")).toHaveCount(0);
+      await expect(page.getByRole("status", { name: "Lý do chưa thu được tiền" })).not.toHaveText("Chưa mở ca");
+      await button(page, "Ca và két tiền").click();
     });
 
     await test.step("thu, chi khác", async () => {

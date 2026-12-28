@@ -1,12 +1,15 @@
-import { emptyCart, type CartItem, type CartLine } from "./data";
+import { emptyCart, type CartItem, type CartLine, type OwnCart } from "./data";
 import { CartError } from "./errors";
-import { isQuantity, place, type Lines } from "./lines";
+import { isQuantity, place, putBack, type Lines } from "./lines";
 import type { CartStore } from "./store";
 
 const maxHeld = 20;
 
 /** Sửa giỏ và lưu chờ. Việc bị từ chối trả về lỗi và không đổi gì. */
 export class CartEditor {
+  /** Giỏ của mỗi người trước khi dòng cuối bị bỏ, vì giỏ trống không giữ ghi chú và các khóa bị từ chối. */
+  readonly #emptied = new Map<string, OwnCart>();
+
   constructor(readonly store: CartStore) {}
 
   /** Đổi món trong giỏ. */
@@ -16,6 +19,7 @@ export class CartEditor {
     const cart = this.store.cart(staff);
     const lines = change(cart.lines);
     if (lines instanceof CartError) return lines;
+    if (lines.length === 0) this.#emptied.set(staff, cart);
     this.store.put(staff, lines.length > 0 ? { ...cart, lines } : emptyCart);
     return null;
   }
@@ -26,6 +30,18 @@ export class CartEditor {
 
   replace(staff: string, id: string, item: CartItem): CartError | null {
     return this.edit(staff, (lines) => place(lines, item, id));
+  }
+
+  /** Đưa một dòng vừa bỏ về chỗ cũ. Giỏ đang trống thì có lại cả ghi chú và các khóa bị từ chối. */
+  restore(staff: string, line: CartLine, at: number): CartError | null {
+    const refused = this.#refuse(staff);
+    if (refused) return refused;
+    const cart = this.store.cart(staff);
+    const lines = putBack(cart.lines, line, at);
+    if (lines instanceof CartError) return lines;
+    const base = cart.lines.length === 0 ? (this.#emptied.get(staff) ?? cart) : cart;
+    this.store.put(staff, { ...base, lines });
+    return null;
   }
 
   setQuantity(staff: string, id: string, quantity: number): CartError | null {

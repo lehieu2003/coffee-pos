@@ -70,11 +70,17 @@
   --spacing-rail: 200px;
   --spacing-column: 160px;
   --spacing-list: 720px;
+  --spacing-order: 320px;
+  --spacing-tile: 140px;
 
-  /* Bảng hẹp hơn narrow thì bỏ cột phụ; màn hẹp hơn split thì khung chi tiết che danh sách, xem Page. */
+  /*
+   * Bảng hẹp hơn narrow thì bỏ cột phụ; màn hẹp hơn split thì khung chi tiết che danh sách, xem Page. Màn bán hàng rộng từ
+   * wide thì cột đơn rộng bằng khung chi tiết.
+   */
   --container-*: initial;
   --container-narrow: 480px;
   --container-split: 760px;
+  --container-wide: 1000px;
 
   --radius-*: initial;
   --radius-control: 6px;
@@ -171,6 +177,12 @@
     outline-offset: 1px;
   }
 
+  /* Nội dung chính nhận focus khi hộp thoại đóng hay phần đang mở biến mất. Viền quanh cả màn chỉ cần cho người đang đi lại
+     bằng bàn phím; xem shared/ui/keyboard.ts. */
+  :root:not([data-keyboard]) main:focus-visible {
+    outline: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,
@@ -187,6 +199,12 @@
 @utility digits {
   font-family: system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
+}
+
+/* Lưới ô món: nhiều cột nhất có thể mà ô không hẹp hơn tile. */
+@utility tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(var(--spacing-tile), 1fr));
 }
 
 @utility z-header {

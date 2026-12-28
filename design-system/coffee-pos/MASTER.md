@@ -41,6 +41,8 @@ Biến `--color-*` trong `styles.css`, dùng qua lớp như `bg-accent`, `text-m
 
 Viền focus là màu nhấn đặc, vì bản mờ không đủ tương phản. `src/design.test.ts` đo mọi cặp màu; thêm màu thì thêm cặp vào đó. Chữ có độ mờ thì đo trên màu đã trộn với nền. Chữ thường cần tương phản ít nhất 4.5:1; chữ lớn, biểu tượng và viền của ô nhập ít nhất 3:1, đo ở cả hai chế độ.
 
+Nội dung chính (`main`) chỉ có viền focus khi người dùng đang đi lại bằng bàn phím, do `shared/ui/keyboard.ts` theo dõi: focus về đó sau khi đăng nhập hay đóng hộp thoại mà vẽ viền quanh cả màn thì trông như lỗi. Mọi phần khác giữ viền mặc định.
+
 ## 3. Chữ
 
 Font Be Vietnam Pro 400, 500, 600 và 700, nhúng trong app. Lớp: `text-title`, `text-heading`, `text-body`, `text-small`, `text-total`.
@@ -79,12 +81,21 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
   | Cài đặt | `settings` | 60 |
 - Đầu màn hình: tiêu đề bên trái, nút chính bên phải. Tìm kiếm và bộ lọc ở hàng dưới.
 - Màn quản lý (nhân viên, menu, khách hàng, kho) theo mẫu App Shell của skill: thanh bên → tìm kiếm và bộ lọc → bảng → khung chi tiết bên phải để xem và sửa mà vẫn thấy danh sách. Viền mảnh, nền trung tính, nhãn trạng thái rõ. Chỉ hiện dải số liệu khi con số giúp ra quyết định.
-- Màn thu ngân: món bên trái, đơn bên phải, nút thu tiền cố định ở cuối đơn. Màn pha chế: thẻ đơn xếp theo thứ tự chờ.
+- Màn thu ngân (`features/sales`): món bên trái, đơn bên phải, tổng và nút thu tiền cố định ở cuối đơn. Màn này không có hàng tiêu đề, chỉ có `h1` cho trình đọc màn hình, để dành chỗ cho món; lề là 16. Cột đơn rộng 320 (`w-order`), từ 1000 trở lên thì bằng khung chi tiết. Khung chọn món và đơn lưu chờ che đúng cột đó, nên ô món không đổi chỗ. Màn pha chế: thẻ đơn xếp theo thứ tự chờ.
 - Mỗi vùng nội dung chỉ cuộn dọc. Không cuộn ngang ở 1280×800 và 1024×720. Nút lưu của form dài luôn nhìn thấy.
 - Biểu tượng: một bộ SVG nét đều (Phosphor, Regular, 20). Không dùng emoji. Nút chỉ có biểu tượng phải có nhãn cho trình đọc màn hình.
 
 ## 6. Thành phần
 
+- **Ô món:** chạm một lần là vào đơn. Chỉ món có nhiều size hoặc có nhóm bắt buộc mới mở khung chọn; tùy chọn không bắt buộc thì thêm sau, bằng cách bấm vào dòng của đơn. Số lượng trong đơn nằm ở góc, ngoài dòng chữ, để ô không đổi cỡ dưới ngón tay. Món hết hàng vẫn hiện nhưng khóa. Cả lưới là một điểm dừng Tab; mũi tên, Home và End đi giữa các món còn bán. Nút trong lưới nằm trong một ô `flex` riêng: WebKit không tính lại chiều cao của nút nằm thẳng trong lưới khi cột đổi bề rộng, nên chữ bị cắt, và chỉ cửa sổ thật mới cho thấy lỗi này.
+- **Danh mục và tùy chọn:** hàng nút xuống dòng, không cuộn ngang. Nút đang chọn có nền `accent-tint`, viền nhấn và `aria-pressed`.
+- **Khung chọn món:** đóng thì không hỏi về nội dung chưa lưu, vì chỉ mất vài lần chạm. Thiếu phần bắt buộc thì nói tên phần đó và đưa focus đến; chọn quá số vừa bị giảm thì nói "Chỉ chọn tối đa …". Đang sửa một dòng mà chạm thêm chính món đó thì số lượng trong khung tăng theo.
+- **Đơn:** món vừa hết hàng hay ngừng bán được báo ngay trên dòng của nó, không bao giờ tự bị bỏ. Tổng chỉ lấy từ `quoteOrder`: đơn đổi thì tổng cũ biến mất ngay, và chỗ của nó giữ nguyên để các dòng không nhảy. Món không bán được hay giá vừa đổi còn được nêu tên ngay trên tổng, vì dòng của nó có thể bị cuộn khuất; bấm thì đến dòng đó.
+- **Bấm dồn và hoàn tác:** nút "−" bấm liên tiếp dừng ở 1; bỏ món cần một lần bấm riêng, sau khi ngừng tay nửa giây. Dòng vừa bỏ để lại chỗ của nó với nút "Hoàn tác", nên dòng kế không trượt vào dưới ngón tay; chỗ đó tự hết sau 8 giây, trừ khi đang giữ focus. Khung vừa đóng để lộ nút khác thì lần bấm trong nửa giây đầu bị bỏ qua (`useRepeatGuard`).
+- **Nút khóa:** nút chính bị khóa vì điều người dùng không tự thấy thì lý do nằm ngay trên nút, mỗi lúc một lý do. Lý do tự hết sau giây lát dùng màu chữ phụ, không dùng màu cảnh báo.
+- **Phím tắt:** `/` vào ô tìm món, `F9` thu tiền; ghi ngay trên ô và nút. `/` chọn sẵn chữ cũ. Mã tắt nhận cả chữ mà bộ gõ Telex đã đổi (`cpdd` thành `cpđ`). Không chạy khi hộp thoại đang mở.
+- **Lối sang màn khác:** `useOpenScreen` của `platform/`. Nút chỉ hiện khi app có màn đó và người dùng có quyền.
+- **Giờ:** `formatTime`, dạng `09:05`; khác hôm nay thì thêm ngày, `23:59 27/12`.
 - **Bảng:** hàng cao tối thiểu 48, cả hàng bấm được khi có thao tác chính, tiêu đề cột cố định. Dưới 1024 thì bỏ cột phụ, không thu nhỏ chữ. Dùng `Table`: cả bảng là một điểm dừng Tab, mũi tên đổi hàng, Enter vào khung chi tiết. Bảng chỉ để xem thì hàng không nhận focus.
 - **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên. Sửa ô thì xóa lỗi của ô đó. Lỗi không thuộc ô nào nằm trong `failure` của `FormFrame`, ngay trên hàng nút, để luôn thấy. Nút cuối form là "Hủy" bên trái, "Lưu" bên phải. Lưu xong thì đóng form. Enter trong ô một dòng là "Lưu". Không sửa gì thì "Lưu" chỉ đóng form, không gửi. Ô nhận focus thì nhãn của nó cũng phải nhìn thấy; `Field` tự cuộn. Khung hẹp hoặc chữ rất to thì cả khung cuộn, kể cả hàng nút.
 - **Khung chi tiết:** `Detail`; có form thì `FormFrame`, đã có sẵn "Hủy", "Lưu", chỗ báo lỗi và khóa khi đang gửi. Esc là "Đóng", hỏi trước khi có nội dung chưa lưu. Danh sách chọn hoặc hộp thoại đang mở thì Esc chỉ đóng thứ đó.

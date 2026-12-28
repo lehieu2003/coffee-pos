@@ -28,6 +28,12 @@ export function orderInput(lines: Lines, expected_total: number): Schemas["Order
   };
 }
 
+/** Đưa một dòng vừa bỏ về chỗ `at`. Món đó đã được thêm lại thì cộng vào dòng mới, thay vì thành hai dòng giống nhau. */
+export function putBack(lines: Lines, line: CartLine, at: number): CartLine[] | CartError {
+  if (lines.some((l) => contentOf(l) === contentOf(line))) return place(lines, line);
+  return lines.length >= maxLines ? new CartError("too_many_lines") : lines.toSpliced(at, 0, line);
+}
+
 /** Đặt `item` vào dòng `id`, hoặc thành dòng mới ở cuối khi không nêu `id`; giống một dòng khác thì gộp vào dòng ấy. */
 export function place(lines: Lines, item: CartItem, id?: string): CartLine[] | CartError {
   if (id !== undefined && !lines.some((l) => l.id === id)) return new CartError("line_gone");

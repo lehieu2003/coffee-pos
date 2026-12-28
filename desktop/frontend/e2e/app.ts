@@ -39,6 +39,20 @@ export async function tokenOf(page: Page): Promise<string> {
   return token;
 }
 
+/** Tạo dữ liệu bằng API, với quyền của quản lý đang mở app. */
+export async function creator(page: Page) {
+  const token = await tokenOf(page);
+  return async <T>(path: string, body: unknown): Promise<T> => {
+    const response = await fetch(sharedServer().url + path, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    expect(response.status, `${path}: ${await response.clone().text()}`).toBe(201);
+    return (await response.json()) as T;
+  };
+}
+
 /** Gấp đôi cỡ chữ của app, như khi hệ điều hành đặt chữ to. */
 export const doubleText = (page: Page) =>
   page.evaluate(() => {

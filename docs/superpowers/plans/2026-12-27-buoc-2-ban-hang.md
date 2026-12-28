@@ -233,6 +233,9 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 
 **Interfaces:**
 - Produces: `<Checkout order? quote onDone />`. Có `order` thì thu tiếp đơn đang chờ thanh toán.
+- `CheckoutProps` do `sales/checkout` khai báo và `screen.tsx` import, thay cho kiểu tạm đang nằm trong `screen.tsx`. `order` tùy chọn, và `quote` không bắt buộc: thu tiếp một đơn hay xử lý việc chưa rõ thì không có báo giá.
+- Màn bán hàng cần lối vào phần thu tiền khi giỏ đang có `pending` hoặc `order`. Hiện nút thu tiền khóa trong hai trường hợp đó, nên không có lối này thì giỏ bị khóa mãi.
+- Bấm đúp "Thu tiền" ở màn bán hàng không được rơi vào nút xác nhận thu tiền ở cùng chỗ. Dùng `useRepeatGuard` hoặc đặt nút ở chỗ khác, và có test.
 
 - [ ] **Step 1: Test tiền mặt:** xem lại được đủ món và tổng ngay trên màn thu tiền, có câu "Thu rồi thì không hủy hay sửa được"; giữ Enter từ màn trước không thu tiền; gợi ý "đúng số tiền" và các mệnh giá lớn hơn gần nhất; tiền thừa hiện ngay khi gõ; chưa đủ thì nút khóa; bấm hai lần chỉ gửi một lần; xong thì hiện mã đơn lớn và tiền thừa cho đến khi thu ngân bấm "Đơn mới".
 - [ ] **Step 2: Test chuyển khoản demo:** chữ "DEMO – chưa nhận tiền thật" luôn thấy cạnh QR; có số tiền và mã đơn; bấm xác nhận thì đơn đã trả; "Quay lại sửa" hủy đơn và giữ giỏ; `transfer_mode` là `off` thì không có nút chuyển khoản.
