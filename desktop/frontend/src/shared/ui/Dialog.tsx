@@ -1,5 +1,6 @@
 import * as Base from "@radix-ui/react-dialog";
 import { type ReactNode, type RefObject, useEffect, useRef } from "react";
+import { useTypingPause } from "@/shared/hooks/useTypingPause";
 
 interface DialogProps {
   open: boolean;
@@ -12,7 +13,10 @@ interface DialogProps {
   first?: RefObject<HTMLElement | null>;
   /** Hộp hỏi lại trước một việc, thay vì hộp thoại thường. */
   alert?: boolean;
-  /** Nằm trên mọi hộp thoại khác. Chỉ dành cho hộp đăng nhập lại. */
+  /**
+   * Nằm trên mọi hộp thoại khác, và tự hiện nên chờ người dùng ngừng gõ rồi mới đưa focus vào `first`. Chỉ dành cho hộp
+   * đăng nhập lại.
+   */
   above?: boolean;
   children: ReactNode;
 }
@@ -35,6 +39,7 @@ export function Dialog({ open, title, message, onClose, first, alert, above, chi
       window.removeEventListener("focusout", listen, true);
     };
   }, []);
+  const hold = useTypingPause();
   const layer = above ? "z-relogin" : "z-dialog";
   return (
     <Base.Root open={open} onOpenChange={(next) => !next && onClose?.()}>
@@ -47,10 +52,10 @@ export function Dialog({ open, title, message, onClose, first, alert, above, chi
             aria-modal
             {...(message ? {} : { "aria-describedby": undefined })}
             onOpenAutoFocus={(event) => {
-              if (first?.current) {
-                event.preventDefault();
-                first.current.focus();
-              }
+              const next = first?.current ?? null;
+              const held = above && event.currentTarget instanceof HTMLElement && hold(event.currentTarget, next);
+              if (held || next) event.preventDefault();
+              if (!held) next?.focus();
             }}
             onCloseAutoFocus={(event) => {
               event.preventDefault();

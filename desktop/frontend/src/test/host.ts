@@ -63,6 +63,11 @@ export class FakeHost {
     return this.state;
   }
 
+  /** Server báo các nhóm dữ liệu vừa đổi, như khi máy khác vừa ghi. Mặc định là cho lượt đang dùng. */
+  change(topics: string[], visit = this.state.visit): void {
+    this.emit("changed", { topics, visit });
+  }
+
   signIn(person: Staff): State {
     this.live = true;
     const visit = this.state.staff?.id === person.id ? this.state.visit : this.state.visit + 1;

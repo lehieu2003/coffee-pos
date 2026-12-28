@@ -139,6 +139,8 @@ func TestServeStopsGracefully(t *testing.T) {
 		t.Errorf("header 32 KB: trạng thái %d, cần 431", res.StatusCode)
 	}
 
+	stream := openStream(t, url, address)
+
 	// Yêu cầu đang gửi dở lúc server nhận tín hiệu dừng vẫn được trả lời.
 	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", address)
 	if err != nil {
@@ -151,6 +153,7 @@ func TestServeStopsGracefully(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(200 * time.Millisecond)
+	stopped := time.Now()
 	stop()
 	time.Sleep(200 * time.Millisecond)
 	if _, err := io.WriteString(conn, body[10:]); err != nil {
@@ -160,14 +163,50 @@ func TestServeStopsGracefully(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(answer), "HTTP/1.1 401") {
 		t.Errorf("phản hồi = %q, %v", answer, err)
 	}
+	// Luồng sự kiện đang mở không giữ server lại, và đóng gọn chứ không bị cắt ngang.
+	if _, err := io.ReadAll(stream); err != nil {
+		t.Errorf("luồng sự kiện: %v", err)
+	}
 	select {
 	case code := <-done:
 		if code != 0 {
 			t.Errorf("mã thoát %d", code)
 		}
+		if took := time.Since(stopped); took > 5*time.Second {
+			t.Errorf("server dừng sau %v", took)
+		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("server không dừng")
 	}
+}
+
+// openStream mở luồng sự kiện bằng một phiên tạo thẳng trong database.
+func openStream(t *testing.T, url, address string) io.Reader {
+	t.Helper()
+	pool, err := db.Open(t.Context(), url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pool.Close()
+	_, err = pool.Exec(t.Context(), `WITH u AS (INSERT INTO users (username, display_name, password_hash) VALUES ('lan', 'Lan', 'x') RETURNING id)
+		INSERT INTO sessions (user_id, token_hash, expires_at) SELECT id, sha256('phien-thu'), now() + interval '1 hour' FROM u`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+address+"/v1/events", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer phien-thu")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = res.Body.Close() })
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("mở luồng: %d", res.StatusCode)
+	}
+	return res.Body
 }
 
 func TestCleanupRemovesOldIdempotencyKeys(t *testing.T) {
