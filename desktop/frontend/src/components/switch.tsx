@@ -6,10 +6,12 @@ interface SwitchProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   disabled?: boolean;
+  /** Công tắc trong hàng của `Table` nhận giá trị mà bảng đưa. */
+  tabIndex?: number;
 }
 
 /** Công tắc có tác dụng ngay khi bấm. Lựa chọn chờ bấm "Lưu" thì dùng ô đánh dấu. */
-export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
+export function Switch({ label, checked, onChange, disabled, tabIndex }: SwitchProps) {
   return (
     <button
       type="button"
@@ -17,6 +19,7 @@ export function Switch({ label, checked, onChange, disabled }: SwitchProps) {
       aria-checked={checked}
       aria-label={label}
       disabled={disabled}
+      tabIndex={tabIndex}
       onKeyDown={ignoreHeld}
       onClick={(event) => {
         takeFocus(event);

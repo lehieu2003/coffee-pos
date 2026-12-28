@@ -4,6 +4,8 @@ import type { KeyboardEvent, MouseEvent, Ref } from "react";
 export interface ButtonProps {
   /** Việc nút này làm. */
   label: string;
+  /** Tên đầy đủ cho trình đọc màn hình khi nhiều nút cùng chữ, như "Bỏ size 2". Phải chứa `label`. */
+  name?: string;
   /** Biểu tượng đứng trước chữ. */
   icon?: Icon;
   /** Đang gửi: nút bị khóa, đổi chữ thành `busyLabel`, giữ nguyên bề rộng và focus. */
@@ -50,11 +52,12 @@ export function Glyph({ icon: Shape }: { icon: Icon }) {
 }
 
 function Button({ look, ...props }: ButtonProps & { look: keyof typeof looks }) {
-  const { label, icon, busy = false, busyLabel = label, disabled, submit, wide, large, onClick, ref } = props;
+  const { label, name, icon, busy = false, busyLabel = label, disabled, submit, wide, large, onClick, ref } = props;
   return (
     <button
       ref={ref}
       type={submit ? "submit" : "button"}
+      aria-label={name}
       disabled={disabled}
       // Nút đang gửi vẫn giữ focus, nên khóa bằng aria-disabled thay vì disabled.
       aria-disabled={busy || undefined}
@@ -92,19 +95,29 @@ export const DangerOutline = (props: ButtonProps) => <Button look="dangerOutline
 /** Nút nền đặc màu nguy hiểm. Chỉ `Confirm` được dùng. */
 export const Danger = (props: ButtonProps) => <Button look="danger" {...props} />;
 
+interface IconButtonProps {
+  label: string;
+  icon: Icon;
+  onClick: () => void;
+  disabled?: boolean;
+  ref?: Ref<HTMLButtonElement>;
+}
+
 /** Nút chỉ có biểu tượng; `label` dành cho trình đọc màn hình và chú thích khi rê chuột. */
-export function IconButton({ label, icon, onClick }: { label: string; icon: Icon; onClick: () => void }) {
+export function IconButton({ label, icon, onClick, disabled, ref }: IconButtonProps) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-label={label}
       title={label}
+      disabled={disabled}
       onKeyDown={ignoreHeld}
       onClick={(event) => {
         takeFocus(event);
         onClick();
       }}
-      className="flex size-44 shrink-0 items-center justify-center rounded-control transition-colors hover:bg-surface-hover active:bg-surface-pressed"
+      className="flex size-44 shrink-0 items-center justify-center rounded-control transition-colors hover:bg-surface-hover active:bg-surface-pressed disabled:opacity-50"
     >
       <Glyph icon={icon} />
     </button>

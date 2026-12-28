@@ -1,6 +1,7 @@
 import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import * as Base from "@radix-ui/react-select";
+import type { Ref } from "react";
 import { Glyph, ignoreHeld } from "./button";
 import { controlLook, Field } from "./field";
 
@@ -18,11 +19,12 @@ interface SelectProps<T> {
   /** Chữ hiện khi chưa chọn gì, như "Chọn danh mục". */
   placeholder?: string;
   disabled?: boolean;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** Ô chọn một trong nhiều giá trị, có nhãn ở trên và lỗi ngay dưới. */
 export function Select<T>(props: SelectProps<T>) {
-  const { label, error, value, onChange, options, name, same = Object.is, placeholder, disabled } = props;
+  const { label, error, value, onChange, options, name, same = Object.is, placeholder, disabled, ref } = props;
   const chosen = value === null ? -1 : options.findIndex((option) => same(option, value));
   return (
     <Field label={label} error={error}>
@@ -37,6 +39,7 @@ export function Select<T>(props: SelectProps<T>) {
         >
           <Base.Trigger
             {...control}
+            ref={ref}
             onKeyDown={ignoreHeld}
             className={`${controlLook} flex items-center justify-between gap-8 text-left`}
           >

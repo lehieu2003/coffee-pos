@@ -8,8 +8,8 @@ interface Toast {
 }
 
 const shortTime = 4000;
-/** Lỗi của việc không có form, như công tắc "Hết hàng", cần đủ thời gian để đọc. */
-const errorTime = 8000;
+/** Lỗi của việc không có form, như công tắc "Hết hàng", và lời báo có thêm một câu cần đủ thời gian để đọc. */
+const longTime = 8000;
 
 let toasts: Toast[] = [];
 let last = 0;
@@ -31,7 +31,7 @@ export function toast(title: string, options: { description?: string; error?: bo
       timers.delete(timer);
       replace(toasts.filter((t) => t.id !== id));
     },
-    error ? errorTime : shortTime,
+    error || description ? longTime : shortTime,
   );
   timers.add(timer);
 }

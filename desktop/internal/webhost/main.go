@@ -13,6 +13,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -144,6 +145,11 @@ func newHost(server, dir string, dist fs.FS) http.Handler {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 		}
 	})
+	// Token phiên trong kho bí mật, để test tìm nó trong log của server và gọi thẳng API như người bỏ qua giao diện. Trang
+	// không bao giờ gọi lối này.
+	mux.HandleFunc("GET /webhost/token", h.with(func(a *app, w http.ResponseWriter, _ *http.Request) {
+		a.secrets.values.Range(func(_, token any) bool { _, _ = io.WriteString(w, token.(string)); return false })
+	}))
 	// Lối thay cho scheme pos.
 	mux.Handle("/pos/", h.with(func(a *app, w http.ResponseWriter, r *http.Request) {
 		http.StripPrefix("/pos", a.bridge.API()).ServeHTTP(w, r)

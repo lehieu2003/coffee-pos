@@ -19,17 +19,10 @@ import { Confirm } from "@/components/confirm";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Notice } from "@/components/feedback";
 import { Toasts } from "@/components/toast";
-import type { Schemas } from "@/lib/api";
+import { roleNames } from "@/lib/roles";
 import type { Screen } from "@/lib/screen";
 import { logout, setRefused, useSession } from "@/lib/session";
 import { answer, askUnsaved, useAsking } from "@/lib/unsaved";
-
-const roleNames: Record<Schemas["Role"], string> = {
-  cashier: "Thu ngân",
-  barista: "Pha chế",
-  server: "Giao đồ",
-  manager: "Quản lý",
-};
 
 const Screens = createContext<Screen[]>([]);
 
@@ -174,12 +167,7 @@ function Account({ closed, onRead }: { closed: string; onRead: () => void }) {
         <p title={staff?.display_name} className="line-clamp-2 font-semibold wrap-break-word">
           {staff?.display_name}
         </p>
-        <p className="text-small text-muted">
-          {staff?.roles
-            .map((role) => roleNames[role as Schemas["Role"]])
-            .filter(Boolean)
-            .join(", ")}
-        </p>
+        <p className="text-small text-muted">{roleNames(staff?.roles ?? [])}</p>
       </div>
       <Secondary label="Đăng xuất" icon={SignOutIcon} onClick={() => askUnsaved(() => void logout())} />
     </section>

@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
-import { DangerOutline, Primary, Secondary } from "./button";
+import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
+import { DangerOutline, IconButton, Primary, Secondary } from "./button";
 import { Confirm } from "./confirm";
 import { Detail } from "./detail";
 import { Empty, Loading, LoadError, Notice, Stale, Status } from "./feedback";
@@ -39,6 +40,18 @@ describe("nút", () => {
     expect(fireEvent.keyDown(button, { key: "Enter" })).toBe(true);
     expect(fireEvent.keyDown(button, { key: "Tab", repeat: true })).toBe(true);
   });
+});
+
+test("nhiều nút cùng chữ thì có tên đầy đủ riêng", () => {
+  render(<Secondary label="Bỏ" name="Bỏ size 2" onClick={() => {}} />);
+  expect(screen.getByRole("button", { name: "Bỏ size 2" })).toHaveTextContent("Bỏ");
+});
+
+test("nút biểu tượng khóa được", async () => {
+  const click = vi.fn<() => void>();
+  render(<IconButton label="Sửa nhóm Đá" icon={PencilSimpleIcon} onClick={click} disabled />);
+  await userEvent.click(screen.getByRole("button", { name: "Sửa nhóm Đá" }));
+  expect(click).not.toHaveBeenCalled();
 });
 
 describe("ô nhập", () => {
@@ -178,6 +191,37 @@ describe("hộp xác nhận", () => {
     expect(screen.getByRole("button", { name: "Hủy" })).toHaveFocus();
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.getByRole("button", { name: "Khóa" })).toHaveFocus());
+  });
+
+  test("đóng hộp mà việc vừa xong đã đưa focus đi chỗ khác thì không lấy lại", async () => {
+    const user = userEvent.setup();
+    function Moving() {
+      const [open, setOpen] = useState(false);
+      const [form, setForm] = useState(false);
+      return (
+        <>
+          <Secondary label="Thêm món" onClick={() => setOpen(true)} />
+          {/* oxlint-disable-next-line jsx-a11y/no-autofocus */}
+          {form && <input aria-label="Tên món" autoFocus />}
+          <Confirm
+            open={open}
+            title="Bỏ thay đổi?"
+            action="Bỏ thay đổi"
+            onCancel={() => setOpen(false)}
+            onConfirm={() => {
+              setOpen(false);
+              setForm(true);
+            }}
+          />
+        </>
+      );
+    }
+    render(<Moving />);
+    await user.click(screen.getByRole("button", { name: "Thêm món" }));
+    await user.click(screen.getByRole("button", { name: "Bỏ thay đổi" }));
+    // Hộp trả focus sau khi đóng.
+    await act(async () => void (await new Promise((next) => setTimeout(next, 30))));
+    expect(screen.getByLabelText("Tên món")).toHaveFocus();
   });
 
   test("không nguy hiểm thì focus nằm ở nút hành động", async () => {

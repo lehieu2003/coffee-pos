@@ -1,9 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// Chạy giao diện đã build với server thật trong Docker, qua desktop/internal/webhost. Dùng: make e2e-frontend
+// Chạy giao diện đã build với server thật trong Docker, qua desktop/internal/webhost. Dùng: make e2e
 export default defineConfig({
   testDir: "e2e",
-  globalSetup: "./e2e/stack.ts",
+  globalSetup: "./e2e/setup.ts",
   fullyParallel: true,
   // Server chỉ xử lý hai lần đăng nhập cùng lúc từ một IP.
   workers: 2,

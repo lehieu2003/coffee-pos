@@ -1,27 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import axe from "axe-core";
-import { createManager, password, sql } from "./stack";
+import { doubleText, inspect, newManager, signedIn, signIn } from "./app";
+import { password, sharedServer } from "./server";
 
-const sizes = [
-  { width: 1280, height: 800 },
-  { width: 1024, height: 720 },
-];
-
-/** Tạo một quản lý riêng cho test này, vì các test chạy song song. */
-async function newManager(name = "Lan"): Promise<string> {
-  const username = `u${randomUUID().slice(0, 8)}`;
-  await createManager(username, name);
-  return username;
-}
-
-async function signIn(page: Page, username: string, secret = password): Promise<void> {
-  await page.getByLabel("Tên đăng nhập").fill(username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(secret);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-}
-
-const signedIn = (page: Page) => expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
+const sql = (query: string) => sharedServer().sql(query);
 
 const expireSessions = (username: string) =>
   sql(`DELETE FROM sessions USING users WHERE sessions.user_id = users.id AND users.username = '${username}'`);
@@ -35,42 +16,6 @@ const request = (page: Page, path: string) =>
     const response = await fetch(`pos://localhost${target}`, { headers: { "X-Pos-Visit": String(state.visit) } });
     return { status: response.status, headers: [...response.headers], body: await response.text() };
   }, path);
-
-/** Những gì sai về trợ năng và bố cục ở mọi cỡ cửa sổ, sáng và tối. */
-async function inspect(page: Page): Promise<void> {
-  await page.evaluate(axe.source);
-  for (const colorScheme of ["light", "dark"] as const) {
-    for (const size of sizes) {
-      await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
-      await page.setViewportSize(size);
-      const found = await page.evaluate(async () => {
-        // Đổi sáng tối cũng chuyển màu dần, nên chờ màu cuối cùng rồi mới đo.
-        await new Promise((next) => requestAnimationFrame(() => requestAnimationFrame(next)));
-        await Promise.allSettled(document.getAnimations().map((a) => a.finished));
-        const { violations } = await (window as unknown as { axe: typeof axe }).axe.run(document);
-        const visible = [...document.querySelectorAll<HTMLElement>("button, input, [role=combobox]")].filter(
-          (e) => e.offsetParent !== null,
-        );
-        const outside = (e: HTMLElement) => {
-          const r = e.getBoundingClientRect();
-          return r.left < 0 || r.right > innerWidth;
-        };
-        return {
-          axe: violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.html).join(" | ")}`),
-          low: visible.filter((e) => e.getBoundingClientRect().height < 44).map((e) => e.outerHTML),
-          outside: visible.filter(outside).map((e) => e.outerHTML),
-          sideways: document.documentElement.scrollWidth > innerWidth,
-        };
-      });
-      expect(found, `${colorScheme}, ${size.width}×${size.height}`).toEqual({
-        axe: [],
-        low: [],
-        outside: [],
-        sideways: false,
-      });
-    }
-  }
-}
 
 test("đăng nhập chỉ bằng bàn phím, và trang không bao giờ thấy token", async ({ page }) => {
   const problems: string[] = [];
@@ -228,17 +173,9 @@ test("chữ gấp đôi hoặc phóng to 200%: cuộn chuột tới được m�
   await signIn(page, username);
   await signedIn(page);
   const sidebar = page.getByRole("region", { name: "Tài khoản và kết nối" }).locator("..");
+  await expect(sidebar.getByRole("button")).toHaveText(["Menu", "Nhân viên", "Đăng xuất"]);
   for (const doubled of [false, true]) {
-    if (doubled) {
-      await page.evaluate(() => {
-        const root = document.documentElement;
-        const names = ["small", "body", "heading", "title"].flatMap((n) => [`--text-${n}`, `--text-${n}--line-height`]);
-        const doubledSizes = names.map(
-          (n) => [n, Number.parseFloat(getComputedStyle(root).getPropertyValue(n))] as const,
-        );
-        for (const [name, size] of doubledSizes) root.style.setProperty(name, `${size * 2}px`);
-      });
-    }
+    if (doubled) await doubleText(page);
     for (const size of [
       { width: 1024, height: 720 },
       { width: 512, height: 360 },

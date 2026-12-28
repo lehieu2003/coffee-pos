@@ -11,6 +11,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 - API dưới `/v1`; lỗi có mã ổn định và thông báo tiếng Việt.
 - Server kiểm tra quyền ở mọi API. Bí mật không vào Git và không vào log.
 - **Repo công khai:** không ghi IP, tên miền thật, email cá nhân hay đường dẫn máy cá nhân vào file, commit hoặc PR.
+- Ở server, mã 503 `unavailable` nghĩa là chắc chắn chưa ghi (trừ đăng xuất, gửi lại vô hại). Mọi transaction có ghi đi qua `db.InTx`: lỗi lúc commit mà chưa rõ kết quả thành `db.ErrCommitUnclear` và ra 500 `internal`. Không bắt lỗi này rồi đổi sang mã khác.
 - Món và nhân viên chỉ ngừng dùng, không xóa. Nhật ký chỉ ghi thêm.
 - Giao diện tiếng Việt, dùng được ở 1280×800 và 1024×720, sáng và tối, vùng bấm cao tối thiểu 44.
 - Task đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md` trước khi viết code, và đi hết mục 8 của file đó trước khi mở PR. Màu, cỡ chữ, khoảng cách và thành phần lấy từ `desktop/frontend/src/styles.css` và `src/components/`.
@@ -49,21 +50,6 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 - `desktop/internal/webhost` chạy giao diện trong trình duyệt để test. App không được import nó.
 - Gói npm khóa đúng phiên bản, càng ít càng tốt. Không gói nào được chạy script lúc cài. `mygo-runtime` phải cùng bản với MyGo.
 
-## Giao diện native cũ
-
-Chỉ áp dụng cho code có sẵn trong `desktop/internal/{app,backend,screens,look,unsaved,uitest,icon}`. App không còn mở giao diện này; code được giữ đến Task 13 của bước 2 để chuyển sang React. Không thêm màn mới ở đây.
-
-- Màu, cỡ chữ, khoảng cách và thành phần lấy từ package `look`.
-- Màn hình desktop gọi API bằng `backend.Run`, và chỉ mở hộp thoại từ handler hoặc từ `done` của `Run`. Trong lúc phiên hết hạn, `Run` giữ mọi kết quả, nên `ErrUnauthenticated` không đến màn hình và không hộp thoại nào nằm trên hộp đăng nhập lại. Mở hộp thoại từ timer, `ui.Watch` hoặc goroutine riêng thì phá quy tắc này. `backend.RunContext` chỉ dành cho màn đăng nhập.
-- `call` của `Run` chỉ chạy một lần và phải truyền `ctx` nó nhận được cho mọi yêu cầu. Yêu cầu nào nhận 401 `unauthenticated` thì tự chờ đăng nhập lại rồi gửi lại chính nó với đúng nội dung cũ, một lần cho mỗi lần đăng nhập; yêu cầu đã xong không bị gửi lại. Quá giờ, đứt mạng và mọi lỗi khác không tự gửi lại, vì server có thể đã ghi. Người khác đăng nhập, đăng xuất hoặc đóng màn thì `done` không chạy dù server có thể đã ghi, nên màn hình phải tải lại từ server mỗi khi mở.
-- Sau một việc ghi bị lỗi, hỏi `backend.Unclear(err)`: true là server có thể đã ghi (mất trả lời, 502, 504, mã `internal`), nên màn hình nói "chưa rõ" và đọc lại từ server.
-- Ở server, mã 503 `unavailable` nghĩa là chắc chắn chưa ghi (trừ đăng xuất, gửi lại vô hại). Mọi transaction có ghi đi qua `db.InTx`: lỗi lúc commit mà chưa rõ kết quả thành `db.ErrCommitUnclear` và ra 500 `internal`. Không bắt lỗi này rồi đổi sang mã khác.
-- Yêu cầu nào nhận 403 `forbidden` thì `Session` tự đọc lại quyền, và `shell` đóng màn không còn được dùng rồi báo người dùng. Màn hình không tự xử lý, và không hẹn tải lại khi `backend.Forbidden(err)`.
-- Trường được gửi cả danh sách mà không có `version`, như vai trò, thì đọc lại trong cùng `call` rồi chỉ áp phần người dùng đã đổi. Đọc lỗi thì không ghi.
-- Việc hẹn giờ phải chờ `done` của lần trước rồi mới hẹn lần sau, và phải hủy trong `ui.OnCleanup`. Hẹn theo nhịp cố định thì các lần gọi lúc hết phiên dồn lại và cùng gửi đi sau khi đăng nhập.
-- Màn hình có nội dung chưa lưu thì gọi `unsaved.Declare` một lần khi dựng view, và gọi `unsaved.Ask` trước khi tự bỏ nội dung đó. `shell` hỏi khi đổi màn và đăng xuất, `main` hỏi khi đóng cửa sổ và thoát app. Hết phiên hoặc đổi người dùng thì không hỏi. Test có hộp hỏi thì dựng màn trong `shell.View`.
-- Mọi test màn hình gọi `uitest.Check`. Hàng hoặc thẻ có `OnClick` phải gọi thêm `Focusable()`.
-
 ## Lệnh
 
 | Lệnh | Việc |
@@ -72,9 +58,8 @@ Chỉ áp dụng cho code có sẵn trong `desktop/internal/{app,backend,screens
 | `make lint` | golangci-lint, gồm cả định dạng `gofumpt`; `tsc`, oxlint và prettier |
 | `make test` | Test `api`, `server` với `-race`; test `desktop` và `mygo vet`; Vitest |
 | `make build` | Build ra `server/bin/` và `desktop/build/` |
-| `make e2e` | Test nghiệm thu của giao diện native cũ với server thật trong Docker; không nằm trong `make check` |
-| `make e2e-frontend` | Playwright: giao diện React với server thật trong Docker; không nằm trong `make check` |
-| `make test-window` | Giao diện React trong cửa sổ thật của hệ điều hành; không nằm trong `make check` |
+| `make e2e` | Playwright: giao diện trong Chromium và WebKit với server thật trong Docker; không nằm trong `make check`. Chạy một phần: `make e2e ARGS="foundation --project webkit"` |
+| `make test-window` | Giao diện trong cửa sổ thật của hệ điều hành; không nằm trong `make check` |
 | `make check` | Cả bốn và test bộ lọc của CI; báo lỗi nếu `generate` làm thay đổi file |
 
 Cần Node 22.22.2 trở lên và pnpm. Sửa giao diện và xem ngay: `make install-frontend` một lần, rồi `go tool mygo dev` trong `desktop/`.

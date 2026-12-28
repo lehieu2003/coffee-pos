@@ -1,5 +1,5 @@
 import * as Base from "@radix-ui/react-dialog";
-import { type ReactNode, type RefObject, useRef } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
 interface DialogProps {
   open: boolean;
@@ -20,6 +20,21 @@ interface DialogProps {
 /** Hộp thoại giữ focus bên trong, và trả focus về chỗ cũ khi đóng. */
 export function Dialog({ open, title, message, onClose, first, alert, above, children }: DialogProps) {
   const before = useRef<Element | null>(null);
+  useEffect(() => {
+    // Hộp giữ focus đến khi đóng hẳn. Phần dưới hộp xin focus trong lúc đó, như ô đầu tiên của form vừa mở vì câu trả
+    // lời trong hộp, thì đóng xong focus về đấy.
+    const listen = (event: FocusEvent) => {
+      const target = event.type === "focusout" ? event.relatedTarget : event.target;
+      if (target instanceof Element && !target.closest("[data-dialog]")) before.current = target;
+    };
+    // Ở giai đoạn capture của window, trước khi Radix kéo focus về hộp.
+    window.addEventListener("focusin", listen, true);
+    window.addEventListener("focusout", listen, true);
+    return () => {
+      window.removeEventListener("focusin", listen, true);
+      window.removeEventListener("focusout", listen, true);
+    };
+  }, []);
   const layer = above ? "z-relogin" : "z-dialog";
   return (
     <Base.Root open={open} onOpenChange={(next) => !next && onClose?.()}>
@@ -27,11 +42,11 @@ export function Dialog({ open, title, message, onClose, first, alert, above, chi
         <Base.Overlay className={`appear fixed inset-0 bg-scrim ${layer}`} />
         <div className={`pointer-events-none fixed inset-0 flex items-center justify-center p-24 ${layer}`}>
           <Base.Content
+            data-dialog
             role={alert ? "alertdialog" : "dialog"}
             aria-modal
             {...(message ? {} : { "aria-describedby": undefined })}
             onOpenAutoFocus={(event) => {
-              before.current = document.activeElement;
               if (first?.current) {
                 event.preventDefault();
                 first.current.focus();

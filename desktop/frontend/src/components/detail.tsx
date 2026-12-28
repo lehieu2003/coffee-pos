@@ -12,6 +12,28 @@ export function Header({ title, action }: { title: string; action?: ReactNode })
   );
 }
 
+/**
+ * Màn có danh sách bên trái và khung chi tiết bên phải. Cửa sổ hẹp hoặc chữ to thì khung che danh sách, và danh sách cuộn
+ * cả trang thay vì cuộn riêng bảng, để phần nào cũng tới được.
+ */
+export function Page({ detail, children }: { detail?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="@container flex h-full w-full">
+      <div
+        className={`flex min-w-0 grow basis-0 flex-col gap-16 p-24 @max-split:overflow-y-auto ${detail ? "@max-split:hidden" : ""}`}
+      >
+        {children}
+      </div>
+      {detail}
+    </div>
+  );
+}
+
+/** Đưa focus vào ô đầu tiên của khung chi tiết đang mở. */
+export function enterDetail(): void {
+  document.querySelector<HTMLElement>("[data-detail] input")?.focus();
+}
+
 interface DetailProps {
   title: string;
   onClose: () => void;
@@ -39,7 +61,7 @@ export function Detail({ title, onClose, footer, children }: DetailProps) {
     <section
       data-detail
       aria-labelledby={id}
-      className="flex h-full w-detail shrink-0 flex-col border-l border-line bg-page"
+      className="flex h-full w-detail max-w-full shrink-0 flex-col border-l border-line bg-page @max-split:w-full @max-split:overflow-y-auto"
     >
       <div className="flex shrink-0 items-center gap-8 py-12 pr-12 pl-24">
         <h2 id={id} className="min-w-0 grow text-heading font-semibold wrap-break-word">
@@ -47,7 +69,10 @@ export function Detail({ title, onClose, footer, children }: DetailProps) {
         </h2>
         <IconButton icon={XIcon} label="Đóng" onClick={onClose} />
       </div>
-      <div className="flex min-h-0 grow flex-col gap-16 overflow-y-auto px-24 pt-4 pb-24">{children}</div>
+      {/* Khung hẹp thì cả khung cuộn: chữ to làm tiêu đề và hàng nút chiếm gần hết cửa sổ thấp. */}
+      <div className="flex min-h-0 grow flex-col gap-16 overflow-y-auto px-24 pt-4 pb-24 @max-split:shrink-0 @max-split:overflow-visible">
+        {children}
+      </div>
       {footer && (
         <div className="flex shrink-0 flex-col items-end gap-12 border-t border-line px-24 py-16">{footer}</div>
       )}
@@ -57,5 +82,5 @@ export function Detail({ title, onClose, footer, children }: DetailProps) {
 
 /** Hàng nút cuối khung chi tiết: nút hủy bên trái, nút chính bên phải. */
 export function Buttons({ children }: { children: ReactNode }) {
-  return <div className="flex w-full justify-end gap-12">{children}</div>;
+  return <div className="flex w-full flex-wrap justify-end gap-12">{children}</div>;
 }
