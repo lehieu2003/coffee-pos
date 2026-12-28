@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
-import { createManager, password, sql } from "./stack";
+import { openApp, signedIn, signIn } from "./app";
+import { sharedServer } from "./server";
 
 interface Host {
   mygo: {
@@ -10,27 +11,19 @@ interface Host {
   changes: { topics: string[]; visit: number }[];
 }
 
-/** Mở app, ghi lại mọi sự kiện `changed`, rồi đăng nhập bằng một quản lý mới. */
+/** Mở app bằng một quản lý mới, và ghi lại mọi sự kiện `changed` từ trước khi đăng nhập. */
 async function open(page: Page): Promise<string> {
-  const username = `u${randomUUID().slice(0, 8)}`;
-  await createManager(username, "Lan");
-  await page.goto("/");
-  await page.evaluate(() => {
-    const host = window as unknown as Host;
-    host.changes = [];
-    host.mygo.on("changed", (change) => host.changes.push(change));
+  await page.addInitScript(() => {
+    addEventListener("DOMContentLoaded", () => {
+      const host = window as unknown as Host;
+      host.changes = [];
+      host.mygo.on("changed", (change) => host.changes.push(change));
+    });
   });
-  await signIn(page, username);
+  const username = await openApp(page);
   // Luồng vừa nối thì mọi nhóm được báo.
   await expect.poll(() => topics(page)).toEqual(["menu", "orders", "settings", "shifts"]);
   return username;
-}
-
-async function signIn(page: Page, username: string): Promise<void> {
-  await page.getByLabel("Tên đăng nhập").fill(username);
-  await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Đăng nhập" }).click();
-  await expect(page.getByRole("button", { name: "Đăng xuất" })).toBeVisible();
 }
 
 /** Các nhóm đã được báo, không lặp. */
@@ -42,7 +35,7 @@ const forget = (page: Page) =>
     (window as unknown as Host).changes = [];
   });
 
-/** Thêm một danh mục từ trang, đúng đường mà lib/api.ts dùng. */
+/** Thêm một danh mục từ trang, đúng đường mà platform/api.ts dùng. */
 const addCategory = (page: Page) =>
   page.evaluate(async (name) => {
     const { visit } = await (window as unknown as Host).mygo.call("Session.State");
@@ -82,12 +75,15 @@ test("đăng xuất thì ngừng nghe, đăng nhập lại thì nghe tiếp", as
   expect(await topics(page)).toEqual([]);
 
   await signIn(page, username);
+  await signedIn(page);
   await expect.poll(() => topics(page)).toEqual(["menu", "orders", "settings", "shifts"]);
   await context.close();
 });
 
 test("phiên bị thu hồi khi app đang để yên thì hộp đăng nhập lại tự hiện", async ({ page }) => {
   const username = await open(page);
-  await sql(`DELETE FROM sessions USING users WHERE sessions.user_id = users.id AND users.username = '${username}'`);
+  await sharedServer().sql(
+    `DELETE FROM sessions USING users WHERE sessions.user_id = users.id AND users.username = '${username}'`,
+  );
   await expect(page.getByRole("dialog", { name: "Phiên đăng nhập đã hết hạn" })).toBeVisible({ timeout: 20_000 });
 });

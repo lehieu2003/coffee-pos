@@ -187,7 +187,7 @@ func origin() string {
 	return "pos://localhost"
 }
 
-// send gửi một việc ghi từ trang, đúng cách mà lib/api.ts gửi: qua Request rồi đọc lại thân.
+// send gửi một việc ghi từ trang, đúng cách mà platform/api.ts gửi: qua Request rồi đọc lại thân.
 func send(visit string) string {
 	return `const request = new Request("http://pos.localhost/v1/categories?ngày=1", {method: "POST", headers: {"Content-Type": "application/json", "Idempotency-Key": "k-1"}, body: JSON.stringify({name: "Cà phê"})});
 		const headers = new Headers(request.headers); headers.set("X-Pos-Visit", ` + visit + `);

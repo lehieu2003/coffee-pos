@@ -1,10 +1,10 @@
 import { render } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App } from "@/app";
-import type { Permission } from "@/lib/api";
-import type { Screen } from "@/lib/screen";
-import { startSession } from "@/lib/session";
-import { watchClosing } from "@/lib/unsaved";
+import { App } from "@/app/App";
+import type { Permission } from "@/platform/api";
+import type { Screen } from "@/platform/screen";
+import { startSession } from "@/platform/session";
+import { watchClosing } from "@/platform/unsaved";
 import { checkAccessibility } from "./axe";
 import { FakeHost, staff } from "./host";
 

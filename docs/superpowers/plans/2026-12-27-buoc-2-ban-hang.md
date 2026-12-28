@@ -66,11 +66,14 @@ server/internal/events/             LISTEN/NOTIFY và SSE
 desktop/internal/bridge/            scheme `pos`, phiên đăng nhập, file trên máy, SSE
 desktop/internal/receipt/           vẽ hóa đơn thành ảnh
 desktop/internal/printer/           ESC/POS qua TCP
-desktop/frontend/src/lib/           api, session, cart, money, search
-desktop/frontend/src/components/    thành phần dùng chung
-desktop/frontend/src/screens/{login,sell,orders,shift,menu,staff,settings}/
+desktop/frontend/src/app/           khung app, danh sách màn
+desktop/frontend/src/features/      auth, sales (có cart và checkout), orders, shift, menu, staff, settings
+desktop/frontend/src/platform/      gọi API, phiên, sự kiện, file
+desktop/frontend/src/shared/        ui, format, hooks
 desktop/frontend/e2e/               Playwright
 ```
+
+Phần React theo `docs/architecture.md`: mỗi thư mục trong `features/` có `screen.tsx`, `model/`, `api/`, `components/`.
 
 ## Chia việc cho worker Orca
 
@@ -207,12 +210,12 @@ Bảng: `orders`, `order_items`, `order_item_modifiers`, `payments` (có `shift_
 ### Task 6: Màn hình bán hàng
 
 **Files:**
-- Create: `desktop/frontend/src/screens/sell/`
-- Test: `desktop/frontend/src/screens/sell/*.test.tsx`
+- Create: `desktop/frontend/src/features/sales/`
+- Test: `desktop/frontend/src/features/sales/*.test.tsx`
 
 **Interfaces:**
 - Consumes: `useCart()` của Task 14, `api`, `useChanges()`.
-- Produces: `<SellScreen />`; nút thu tiền mở `<Checkout />` của Task 7, trước đó bị khóa.
+- Produces: `<SalesScreen />`, id `sales`; nút thu tiền mở `<Checkout />` của Task 7, trước đó bị khóa.
 
 Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lưới món; bên phải là đơn đang nhập, luôn thấy tổng và nút thu tiền. Thu ngân vào app là thấy màn này đầu tiên.
 
@@ -220,13 +223,13 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 - [ ] **Step 2: Test tiền:** tổng lấy từ `quoteOrder`; trong lúc chờ báo giá thì nút thu tiền khóa; báo giá cũ về muộn bị bỏ; `item_unavailable` và `total_changed` chỉ đúng dòng, giữ nguyên giỏ.
 - [ ] **Step 3: Test lưu chờ, ca và mất mạng:** nút "Lưu chờ" khóa khi giỏ trống; danh sách hiện giờ, số món, ghi chú; xóa phải hỏi lại. Chưa mở ca thì nút thu tiền khóa, kèm nút đến màn Ca. Mất mạng vẫn sửa giỏ được, nút thu tiền khóa kèm lý do, có mạng lại thì tự báo giá.
 - [ ] **Step 4: Viết code cho đến khi PASS.** 200 món cuộn không giật.
-- [ ] **Step 5: Commit** `feat(desktop): add sell screen`
+- [ ] **Step 5: Commit** `feat(desktop): add sales screen`
 
 ### Task 7: Thu tiền
 
 **Files:**
-- Create: `desktop/frontend/src/screens/sell/checkout/`
-- Test: `desktop/frontend/src/screens/sell/checkout/*.test.tsx`
+- Create: `desktop/frontend/src/features/sales/checkout/`
+- Test: `desktop/frontend/src/features/sales/checkout/*.test.tsx`
 
 **Interfaces:**
 - Produces: `<Checkout order? quote onDone />`. Có `order` thì thu tiếp đơn đang chờ thanh toán.
@@ -240,7 +243,7 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 ### Task 8: Hóa đơn, máy in và cài đặt
 
 **Files:**
-- Create: `desktop/internal/receipt/`, `desktop/internal/printer/`, `desktop/frontend/src/screens/settings/`
+- Create: `desktop/internal/receipt/`, `desktop/internal/printer/`, `desktop/frontend/src/features/settings/`
 - Modify: `desktop/internal/bridge/`
 - Test: test cùng tên
 
@@ -256,11 +259,11 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 ### Task 9: Tra cứu đơn
 
 **Files:**
-- Create: `desktop/frontend/src/screens/orders/`
-- Test: `desktop/frontend/src/screens/orders/*.test.tsx`
+- Create: `desktop/frontend/src/features/orders/`
+- Test: `desktop/frontend/src/features/orders/*.test.tsx`
 
 **Interfaces:**
-- Consumes: `Printer`, `<Checkout />`, `useChanges()`.
+- Consumes: `Printer`, `<Checkout />` qua `features/sales/index.ts`, `useChanges()`.
 - Produces: `<OrdersScreen />`.
 
 - [ ] **Step 1: Test tra cứu:** mặc định là hôm nay theo giờ Việt Nam; lọc ngày, mã (`42` tìm ra `042`), trạng thái; tải thêm trang; đơn mới từ máy khác tự hiện mà không mất chỗ đang xem.
@@ -285,8 +288,8 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 ### Task 11: Màn hình ca làm việc
 
 **Files:**
-- Create: `desktop/frontend/src/screens/shift/`
-- Test: `desktop/frontend/src/screens/shift/*.test.tsx`
+- Create: `desktop/frontend/src/features/shift/`
+- Test: `desktop/frontend/src/features/shift/*.test.tsx`
 
 **Interfaces:**
 - Produces: `<ShiftScreen />`; quản lý thấy thêm lịch sử ca.
@@ -298,7 +301,7 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 ### Task 13: Menu và Nhân viên bằng React
 
 **Files:**
-- Create: `desktop/frontend/src/screens/{menu,staff}/`, `desktop/frontend/e2e/foundation.spec.ts`
+- Create: `desktop/frontend/src/features/{menu,staff}/`, `desktop/frontend/e2e/foundation.spec.ts`
 - Delete: `desktop/internal/{app,backend,e2e,icon,look,money,screens,search,uitest,unsaved}/` sau khi màn mới đạt; phần còn dùng thì đã nằm trong `bridge`
 - Modify: `docs/acceptance/buoc-1.md`, `AGENTS.md`
 
@@ -314,8 +317,8 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 ### Task 14: Giỏ hàng và khóa chống trùng
 
 **Files:**
-- Create: `desktop/frontend/src/lib/cart/`
-- Test: `desktop/frontend/src/lib/cart/*.test.ts`
+- Create: `desktop/frontend/src/features/sales/cart/`
+- Test: `desktop/frontend/src/features/sales/cart/*.test.ts`
 
 **Interfaces:**
 - Consumes: `Files` của Task 5.
