@@ -17,9 +17,9 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/config"
-	"github.com/lehieu2003/coffee-pos/server/internal/events"
-	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/idempotency"
 )
 
 // Trạng thái đơn, trạng thái thanh toán và phương thức thanh toán trong hợp đồng.

@@ -19,11 +19,11 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/config"
-	"github.com/lehieu2003/coffee-pos/server/internal/db"
-	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/menu"
 	"github.com/lehieu2003/coffee-pos/server/internal/order"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
 )
 
 // price là giá món duy nhất của quán trong test.

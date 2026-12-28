@@ -14,8 +14,8 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
-	"github.com/lehieu2003/coffee-pos/server/internal/db"
-	"github.com/lehieu2003/coffee-pos/server/internal/events"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
 )
 
 // Settings là thông tin quán. Thẻ json dùng cho nhật ký.

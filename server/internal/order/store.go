@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
-	"github.com/lehieu2003/coffee-pos/server/internal/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
 )
 
 const pageSize = 50
