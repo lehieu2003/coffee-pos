@@ -1,6 +1,6 @@
 import { http, HttpResponse, type JsonBodyType } from "msw";
 import { setupServer } from "msw/node";
-import type { ErrorCode } from "@/lib/api";
+import type { ErrorCode } from "@/platform/api";
 import { FakeHost } from "./host";
 
 /** Địa chỉ bridge mà trang gọi trên Windows; test dùng nó vì fetch của Node không nhận scheme riêng. */

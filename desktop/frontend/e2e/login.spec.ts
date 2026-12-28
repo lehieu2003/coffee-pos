@@ -7,7 +7,7 @@ const sql = (query: string) => sharedServer().sql(query);
 const expireSessions = (username: string) =>
   sql(`DELETE FROM sessions USING users WHERE sessions.user_id = users.id AND users.username = '${username}'`);
 
-/** Gọi API từ trang, đúng đường mà lib/api.ts dùng. */
+/** Gọi API từ trang, đúng đường mà platform/api.ts dùng. */
 const request = (page: Page, path: string) =>
   page.evaluate(async (target) => {
     const state = await (window as unknown as { mygo: { call(name: string): Promise<{ visit: number }> } }).mygo.call(

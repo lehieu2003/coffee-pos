@@ -1,5 +1,5 @@
 import { http, HttpResponse } from "msw";
-import type { Permission, Schemas } from "@/lib/api";
+import type { Permission, Schemas } from "@/platform/api";
 import { FakeHost } from "./host";
 import { at, failure, handle } from "./server";
 import { MenuStore } from "./shop-menu";

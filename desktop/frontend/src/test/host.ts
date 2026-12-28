@@ -1,6 +1,6 @@
 import type { Runtime } from "mygo-runtime";
 import type { Result, Staff, State } from "@/generated/mygo";
-import type { Permission } from "@/lib/api";
+import type { Permission } from "@/platform/api";
 
 /** Một nhân viên thử có các quyền `permissions`. */
 export function staff(username: string, permissions: Permission[] = ["menu.read"], display_name = username): Staff {

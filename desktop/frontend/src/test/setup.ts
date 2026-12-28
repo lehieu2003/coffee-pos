@@ -1,9 +1,9 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup } from "@testing-library/react";
 import { afterAll, afterEach, beforeAll, beforeEach } from "vitest";
-import { resetToasts } from "@/components/toast";
-import { resetSession } from "@/lib/session";
-import { resetUnsaved } from "@/lib/unsaved";
+import { resetToasts } from "@/shared/ui/Toasts";
+import { resetSession } from "@/platform/session";
+import { resetUnsaved } from "@/platform/unsaved";
 import { checkAccessibility } from "./axe";
 import { FakeHost } from "./host";
 import { server } from "./server";

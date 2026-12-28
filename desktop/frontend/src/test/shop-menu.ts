@@ -1,4 +1,4 @@
-import type { Schemas } from "@/lib/api";
+import type { Schemas } from "@/platform/api";
 import { type Answer, key, put, refuse } from "./shop-rules";
 
 type Menu = Schemas["Menu"];
