@@ -1,7 +1,7 @@
-import type { Schemas } from "./api";
+import type { components } from "@/generated/api";
 
 /** Mã lỗi của hợp đồng API, và hai mã do phần Go tạo: không có câu trả lời, và người dùng đã đổi. */
-export type ErrorCode = Schemas["ErrorCode"] | "offline" | "session_changed";
+export type ErrorCode = components["schemas"]["ErrorCode"] | "offline" | "session_changed";
 
 /** Lỗi của một yêu cầu. `message` là tiếng Việt, hiện được cho người dùng. */
 export class ApiError extends Error {

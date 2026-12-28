@@ -1,8 +1,10 @@
 import { useMemo, useSyncExternalStore } from "react";
 import { events, Session, type Problem, type State } from "@/generated/mygo";
-import type { Permission } from "./api";
+import type { components } from "@/generated/api";
 
 export type { Problem };
+
+type Permission = components["schemas"]["Permission"];
 
 export interface SessionState extends State {
   /** Một việc ghi vừa bị từ chối vì người dùng không còn quyền, và người dùng chưa đọc lời báo. */

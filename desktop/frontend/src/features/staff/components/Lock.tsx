@@ -50,7 +50,10 @@ export function Lock({ person, self, busy, onSaved, onLocked, ...rest }: LockPro
   /** Trạng thái mà hộp đang hỏi, null khi hộp đóng. Hộp giữ câu hỏi của nó dù người này vừa bị người khác đổi. */
   const [asking, setAsking] = useState<boolean | null>(null);
   const [failure, setFailure] = useState("");
-  /** Lần gửi không rõ kết quả: đã xong hay chưa thì danh sách được đọc sau lần tải `after` mới cho biết. */
+  /**
+   * Lần gửi không rõ kết quả: đã xong hay chưa thì danh sách được đọc sau lần tải `after` mới cho biết. Server có thể làm
+   * xong muộn, nên chưa thấy xong thì lần tải sau vẫn được xét, đến khi hộp đóng hoặc gửi lại.
+   */
   const [lost, setLost] = useState<{ active: boolean; after: number } | null>(null);
 
   const ask = () => {
@@ -89,7 +92,7 @@ export function Lock({ person, self, busy, onSaved, onLocked, ...rest }: LockPro
       finish(person);
       return;
     }
-    setLost(null);
+    setLost({ active, after: data.step });
     setFailure(`Máy chủ chưa ${verb(active)} tài khoản này. Hãy bấm lại.`);
   });
   useEffect(() => {
@@ -113,7 +116,10 @@ export function Lock({ person, self, busy, onSaved, onLocked, ...rest }: LockPro
         dangerous={asking === false}
         failure={failure}
         onConfirm={() => asking !== null && send(asking)}
-        onCancel={() => setAsking(null)}
+        onCancel={() => {
+          setLost(null);
+          setAsking(null);
+        }}
       />
     </>
   );

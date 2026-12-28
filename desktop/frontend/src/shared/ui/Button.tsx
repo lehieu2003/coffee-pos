@@ -17,7 +17,7 @@ export interface ButtonProps {
   disabled?: boolean;
   /** Nút gửi form; mặc định là nút thường. */
   submit?: boolean;
-  /** Chiếm hết bề ngang. */
+  /** Chiếm hết bề ngang của chỗ chứa. Chữ to không vừa thì xuống dòng. */
   wide?: boolean;
   /** Cao 56, cho nút thu tiền và nút của màn pha chế. */
   large?: boolean;
@@ -48,10 +48,10 @@ function Button({ look, ...props }: ButtonProps & { look: keyof typeof looks }) 
         if (busy) event.preventDefault();
         else onClick?.();
       }}
-      className={`flex shrink-0 items-center justify-center gap-8 rounded-control border px-16 font-semibold whitespace-nowrap transition-colors disabled:opacity-50 aria-disabled:cursor-progress ${large ? "min-h-56" : "min-h-44"} ${wide ? "w-full" : ""} ${looks[look]}`}
+      className={`flex shrink-0 items-center justify-center gap-8 rounded-control border px-16 font-semibold transition-colors disabled:opacity-50 aria-disabled:cursor-progress ${large ? "min-h-56" : "min-h-44"} ${wide ? "w-full py-8" : "whitespace-nowrap"} ${looks[look]}`}
     >
       {icon && <Glyph icon={icon} />}
-      <span className="grid justify-items-center">
+      <span className="grid min-w-0 justify-items-center text-center wrap-anywhere">
         {/* Giữ chỗ cho câu còn lại, để đổi chữ không làm nút đổi bề rộng. */}
         {busyLabel !== label && (
           <span aria-hidden className="invisible col-start-1 row-start-1">

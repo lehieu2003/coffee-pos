@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { missing, fakeClock } from "@/test/list";
+import { calls, fakeClock, missing, reconnect } from "@/test/list";
 import { field, open } from "./testing";
 
 fakeClock();
@@ -43,6 +43,23 @@ describe("nội dung chưa lưu", () => {
     await fill("Tên nhóm", "X");
     await click("Đóng");
     expect(screen.getByRole("alertdialog", { name: "Bỏ nhóm đang nhập?" })).toBeInTheDocument();
+  });
+
+  test.each([
+    ["món", "Tên món"],
+    ["nhóm", "Tên nhóm"],
+  ])("%s kia vừa được người khác đổi trong lúc hỏi thì mở bản mới nhất", async (kind, name) => {
+    const { shop, click, edit, editGroup, fill } = await open();
+    await (kind === "món" ? edit("Bạc xỉu") : editGroup("Đường"));
+    await fill(name, "Đang sửa");
+    await click(kind === "món" ? "Đen đá" : "Sửa nhóm Topping", kind === "món" ? "row" : "button");
+    const other = kind === "món" ? shop.menu.products[1] : shop.menu.modifier_groups[2];
+    Object.assign(other ?? {}, { name: "Tên mới", version: 9 });
+    // Có mạng lại thì danh sách tải lại, dù hộp hỏi đang mở.
+    reconnect();
+    await calls(shop, "getMenu", 2);
+    await click("Bỏ thay đổi");
+    await waitFor(() => expect(field(name)).toHaveValue("Tên mới"));
   });
 
   test("không sửa gì thì đổi món và đóng ngay", async () => {

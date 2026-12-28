@@ -9,16 +9,18 @@ import { TabPanel } from "@/shared/ui/TabPanel";
 import { Tabs } from "@/shared/ui/Tabs";
 import { usePanel } from "@/platform/usePanel";
 import { useReturnFocus } from "@/shared/hooks/useReturnFocus";
+import { useRescueFocus } from "@/shared/hooks/useRescueFocus";
 import type { Screen } from "@/platform/screen";
 import { matches } from "@/shared/format/search";
 import { useSession } from "@/platform/session";
 import { AddButton, type AddKind } from "./components/AddButton";
-import { FormPanel, type Subject } from "./components/FormPanel";
+import { FormPanel } from "./components/FormPanel";
 import { type Product, visibleItems } from "./model/menu";
 import { ListFooter } from "./components/ListFooter";
 import { MenuContent } from "./components/MenuContent";
 import type { ProductFilter } from "./components/ProductList";
 import { useMenu } from "./api/useMenu";
+import { type Subject, subjectOf } from "./model/subject";
 
 const tabs = [
   { id: "products", label: "Món" },
@@ -36,6 +38,7 @@ export function MenuScreen() {
   const { panel: form, saving, isSaving, open, guard, close } = usePanel<Subject>();
   // Vừa mất quyền sửa. Có lại quyền thì form cũ cũng không mở lại.
   if (form && !manage) close();
+  useRescueFocus(!manage);
 
   const table = useRef<TableHandle>(null);
   const add = useRef<HTMLButtonElement>(null);
@@ -57,11 +60,12 @@ export function MenuScreen() {
   const adding = manage
     ? { main: !form, onAdd: (kind: AddKind) => guard(() => open({ kind, item: null })), ref: add }
     : undefined;
-  /** Mở form sửa món theo danh sách mới nhất: danh sách có thể đã mới hơn trong lúc hỏi. */
-  const editProduct = ({ id }: Product) =>
+  /** Mở form sửa theo danh sách mới nhất: danh sách có thể đã mới hơn trong lúc hỏi. */
+  const edit = (kind: Subject["kind"], id: string) =>
     guard(() => {
-      const item = data.peek()?.products.find((p) => p.id === id);
-      if (item) open({ kind: "product", item });
+      const latest = data.peek();
+      const subject = latest && subjectOf(latest, kind, id);
+      if (subject) open(subject);
     });
 
   /** Bỏ bộ lọc đang che món vừa lưu. */
@@ -122,10 +126,11 @@ export function MenuScreen() {
               onFilter={setFilter}
               editing={form !== null}
               selected={form?.item?.id ?? null}
-              onSelect={manage ? editProduct : undefined}
-              onEditCategory={manage ? (item) => guard(() => open({ kind: "category", item })) : undefined}
+              onSelect={manage ? ({ id }) => edit("product", id) : undefined}
+              onAddCategory={adding && (() => adding.onAdd("category"))}
+              onEditCategory={manage ? ({ id }) => edit("category", id) : undefined}
               table={table}
-              onEditGroup={manage ? (item) => guard(() => open({ kind: "group", item })) : undefined}
+              onEditGroup={manage ? ({ id }) => edit("group", id) : undefined}
               groupControl={(id) => (element) => {
                 if (element) pencils.current.set(id, element);
                 else pencils.current.delete(id);

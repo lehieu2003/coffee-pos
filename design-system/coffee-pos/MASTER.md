@@ -60,6 +60,7 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 - Trong lớp Tailwind, số là pixel: `p-12` là 12px, `min-h-44` là 44px. Chỉ dùng được bậc có trong `styles.css`, không viết `p-[13px]`.
 - Bậc: 4, 8, 12, 16, 24, 32. Lề màn hình 24, khoảng giữa các nhóm 24, trong nhóm 12.
 - Vùng bấm cao tối thiểu 44, cách nhau ít nhất 8. Nút thu tiền, ô món và nút của màn pha chế cao tối thiểu 56.
+- Chữ 200% không được tràn khỏi nút: nút `wide` xuống dòng, nút khác giữ một dòng.
 - Bo góc: 6 cho nút và ô nhập, 12 cho thẻ và hộp thoại. Không đổ bóng, trừ lớp nổi.
 - Không lồng thẻ trong thẻ. Phân nhóm bằng khoảng trắng hoặc một đường kẻ.
 
@@ -70,7 +71,7 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 
   | Màn | Thư mục | `order` |
   |---|---|---|
-  | Bán hàng | `sell` | 10 |
+  | Bán hàng | `sales` | 10 |
   | Đơn hàng | `orders` | 20 |
   | Ca và két tiền | `shift` | 30 |
   | Menu | `menu` | 40 |
@@ -106,7 +107,7 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 
 Thành phần có sẵn trong `src/shared/ui/`, mỗi thành phần một file: `Page`, `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Input` (`numeric` cho tiền và số), `TextArea`, `Password`, `Search`, `Select`, `Checkbox`, `Switch`, `Tabs`, `Table`, `Dialog`, `Confirm`, `Status`, `Notice`, `Empty`, `LoadError`, `Stale`, `Loading`, `Header`, `Detail`, `FormFrame`, `Buttons`, `toast`, `ErrorBoundary`. `Danger` chỉ dành cho `Confirm`. Biểu tượng lấy từ `@phosphor-icons/react`, từng cái một, như `dist/csr/Users`.
 
-Phần dùng chung của màn quản lý: trong `src/platform/` có `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần); trong `src/shared/hooks/` có `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung).
+Phần dùng chung của màn quản lý: trong `src/platform/` có `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần); trong `src/shared/hooks/` có `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung), `useRescueFocus` (đưa focus về nội dung chính khi phần đang giữ nó biến mất).
 
 ## 7. Trạng thái và chuyển động
 
@@ -120,7 +121,7 @@ Mỗi màn phải có đủ: đang tải, trống, lỗi, mất mạng, bình th
 - Thành công: thông báo ngắn 3–5 giây, không lấy focus. Lỗi của việc không có form, như công tắc "Hết hàng", hiện 8 giây; lời báo có dòng phụ cũng vậy, vì dài hơn.
 - Danh sách có thể đã cũ: `Stale` ngay dưới danh sách ("Chưa tải lại được danh sách. Thông tin có thể đã cũ." kèm "Thử lại"), và tự tải lại. Tự tải lại không được khóa nút hay làm mất focus.
 - Chưa rõ đã ghi hay chưa: nói đúng như vậy và nói cách làm tiếp, không nói "không lưu được". Lần tải lại cho thấy đã xong thì báo đã xong.
-- Mất quyền khi màn đang mở: màn tự đóng và nói vì sao.
+- Mất quyền khi màn đang mở: màn tự đóng và nói vì sao. Chỉ mất quyền sửa thì form đóng, màn còn lại, và focus về nội dung chính.
 - Chuyển động 120–200 ms, chỉ để cho biết cái gì vừa đổi. Tôn trọng cài đặt giảm chuyển động. Không bao giờ chặn thao tác để chờ hiệu ứng.
 
 ## 8. Kiểm tra trước khi mở PR

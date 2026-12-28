@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { offline } from "@/test/server";
-import { calls, fakeClock, missing, settle } from "@/test/list";
+import { calls, fakeClock, missing, reconnect, settle } from "@/test/list";
 import { field, open, row, sample } from "./testing";
 
 fakeClock();
@@ -87,6 +87,37 @@ describe("khóa và mở khóa", () => {
     await click("Khóa tài khoản");
     await screen.findByText("Đã khóa tài khoản Lan Anh");
     expect(await calls(shop, "updateStaff", 2)).toHaveLength(2);
+  });
+
+  test("server khóa xong muộn, sau lần đọc lại đầu tiên: hộp vẫn tự đóng và báo đã xong", async () => {
+    const { shop, click, openRow } = await open();
+    await openRow("Lan Anh");
+    await click("Khóa tài khoản");
+    shop.fail("updateStaff", offline);
+    await click("Khóa tài khoản");
+    await screen.findByText("Máy chủ chưa khóa tài khoản này. Hãy bấm lại.");
+    shop.setActive("lan", false);
+    reconnect();
+    await screen.findByText("Đã khóa tài khoản Lan Anh");
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(row(locked)).toHaveFocus());
+    await calls(shop, "updateStaff", 1);
+  });
+
+  test("đã hủy hộp thì lần đọc lại sau không báo gì và không lấy focus", async () => {
+    const { shop, user, click, openRow } = await open();
+    await openRow("Lan Anh");
+    await click("Khóa tài khoản");
+    shop.fail("updateStaff", offline);
+    await click("Khóa tài khoản");
+    await screen.findByText("Máy chủ chưa khóa tài khoản này. Hãy bấm lại.");
+    await click("Hủy");
+    await user.click(field("Tên hiển thị"));
+    shop.setActive("lan", false);
+    reconnect();
+    await screen.findByRole("row", { name: locked });
+    missing("Đã khóa tài khoản Lan Anh");
+    expect(field("Tên hiển thị")).toHaveFocus();
   });
 
   test.each(["hai lần", "giữ"])("Enter %s ở hộp khóa thì chỉ khóa, không mở khóa lại", async (how) => {

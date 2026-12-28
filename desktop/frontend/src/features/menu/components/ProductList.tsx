@@ -23,9 +23,10 @@ interface ProductListProps {
   /** Khung chi tiết đang mở cần chỗ, nên danh mục chuyển thành ô chọn. */
   editing: boolean;
   selected: string | null;
-  /** Không nêu hai hàm này khi người dùng không được sửa menu. */
+  /** Không nêu ba hàm này khi người dùng không được sửa menu. */
   onSelect?: (product: Product) => void;
-  onEditCategory?: (category: Category | null) => void;
+  onAddCategory?: () => void;
+  onEditCategory?: (category: Category) => void;
   /** Hiện thay cho ô tìm và bảng khi menu chưa có món nào. */
   empty: ReactNode;
   table: RefObject<TableHandle | null>;
@@ -46,6 +47,7 @@ export function ProductList(props: ProductListProps) {
           categories={menu.categories}
           value={filter.category}
           onChange={(category) => onFilter({ ...filter, category })}
+          onAdd={props.onAddCategory}
           onEdit={onEditCategory}
         />
       )}

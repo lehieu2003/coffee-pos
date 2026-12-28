@@ -48,7 +48,7 @@ export function Account({ closed, onRead }: { closed: string; onRead: () => void
         </p>
         <p className="text-small text-muted">{roleNames(staff?.roles ?? [])}</p>
       </div>
-      <Secondary label="Đăng xuất" icon={SignOutIcon} onClick={() => askUnsaved(() => void logout())} />
+      <Secondary label="Đăng xuất" icon={SignOutIcon} wide onClick={() => askUnsaved(() => void logout())} />
     </section>
   );
 }

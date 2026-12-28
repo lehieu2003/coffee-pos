@@ -200,6 +200,25 @@ for (const size of sizes) {
   });
 }
 
+test("chữ gấp đôi ở 1024×720: chữ của mọi nút nằm gọn trong nút", async ({ page }) => {
+  const tag = await openMenu(page, 2);
+  await doubleText(page);
+  await page.setViewportSize(sizes[1]);
+  const spilled = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll("button")]
+        .filter((e) => e.offsetParent !== null && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight))
+        .map((e) => e.textContent),
+    );
+  await expect(button(page, "Sửa danh mục")).toBeVisible();
+  expect(await spilled()).toEqual([]);
+  await page.getByRole("row", { name: `Món 001 ${tag}` }).click();
+  expect(await spilled()).toEqual([]);
+  await button(page, "Nhân viên").click();
+  await button(page, "Thêm nhân viên").click();
+  expect(await spilled()).toEqual([]);
+});
+
 test("chữ gấp đôi ở 512×360: cuộn chuột tới được mọi nút của hai màn", async ({ page }) => {
   test.setTimeout(90_000);
   const tag = await openMenu(page, 2);

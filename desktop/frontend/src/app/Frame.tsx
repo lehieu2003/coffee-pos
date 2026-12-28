@@ -1,8 +1,9 @@
 import { Outlet, useBlocker, useRouter, useRouterState } from "@tanstack/react-router";
-import { use, useEffect, useMemo, useRef, useState } from "react";
+import { use, useEffect, useMemo, useState } from "react";
 import { ErrorBoundary } from "@/shared/ui/ErrorBoundary";
 import { useSession } from "@/platform/session";
 import { askUnsaved } from "@/platform/unsaved";
+import { useRescueFocus } from "@/shared/hooks/useRescueFocus";
 import { ignoreHeld, takeFocus } from "@/shared/ui/press";
 import { Glyph } from "@/shared/ui/Glyph";
 import { Toasts } from "@/shared/ui/Toasts";
@@ -23,12 +24,7 @@ export function Frame() {
   const lost = open ? undefined : screens.find((screen) => screen.id === id);
   if (lost && closed !== lost.title) setClosed(lost.title);
   const first = allowed[0]?.id ?? "";
-  const main = useRef<HTMLElement>(null);
-  const isLost = lost !== undefined;
-  useEffect(() => {
-    // Màn hoặc mục đang có focus vừa biến mất. Phần còn lại, như hộp đăng nhập lại, thì giữ focus của nó.
-    if (isLost && document.activeElement === document.body) main.current?.focus();
-  }, [isLost]);
+  useRescueFocus(lost !== undefined);
   useEffect(() => {
     // Màn đã đóng thì không còn gì để hỏi.
     if (!open && id !== first) void router.navigate({ to: `/${first}`, replace: true, ignoreBlocker: true });
@@ -70,7 +66,7 @@ export function Frame() {
         </nav>
         <Account closed={closed} onRead={() => setClosed("")} />
       </div>
-      <main ref={main} tabIndex={-1} className="-outline-offset-2 flex h-full min-w-0 grow flex-col">
+      <main tabIndex={-1} className="-outline-offset-2 flex h-full min-w-0 grow flex-col">
         {open ? (
           <ErrorBoundary key={open.id} message="Màn hình này gặp lỗi. Các màn khác vẫn dùng được.">
             <Outlet />

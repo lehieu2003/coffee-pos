@@ -24,7 +24,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 Dự án theo **clean architecture**: đọc `docs/architecture.md` trước khi viết code. Phụ thuộc chỉ đi từ ngoài vào trong, và không dồn code vào một file.
 
 - Chia theo trách nhiệm: mỗi file một việc, tên file nói được việc đó. File code quá khoảng 300 dòng hoặc làm hai việc thì tách. File test chia theo hành vi, quá khoảng 500 dòng thì tách.
-- React: `features/<tính năng>/` có `screen.tsx` để ghép, `model` cho quy tắc thuần, `api` cho truy vấn và việc ghi, `components` cho thành phần. Phần dùng chung nằm ở `platform/` và `shared/`.
+- React: `features/<tính năng>/`, hoặc một phần con như `features/sales/checkout/`, có `screen.tsx` để ghép, `model` cho quy tắc thuần, `api` cho truy vấn và việc ghi, `components` cho thành phần. Phần dùng chung nằm ở `platform/` và `shared/`.
 - Go: `modules/<tính năng>/` có `model`, `business`, `repository`. `business` không import `pgx` hay `net/http`; `transport` chỉ đổi HTTP sang use case.
 - Không lặp code giữa các package. Cũng không tạo lớp trừu tượng hay thư mục chưa ai dùng.
 
@@ -46,7 +46,7 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 - Mỗi máy chỉ chạy một bản app, vì hai bản sẽ ghi đè file của nhau.
 - `<button>` tự viết thì gọi `ignoreHeld` và `takeFocus` như `Button`; WebKit không tự đưa focus vào nút được bấm.
 - Không dùng script, font hay ảnh từ Internet, và không dùng `dangerouslySetInnerHTML`. Không nới CSP trong `vite.config.ts`.
-- `src/architecture.test.ts` chạy linter trên các file cố ý viết sai để chứng minh từng luật import và độ dài. Đổi luật trong `.oxlintrc.json` thì thêm ca vào đó.
+- `src/architecture.test.ts` chạy linter trên các file cố ý viết sai để chứng minh từng luật import và độ dài. Đổi luật trong `oxlint.config.ts` thì thêm ca vào đó.
 - Test màn hình dựng bằng `renderScreen()`, vốn tự chạy axe, và trả lời API bằng MSW. jsdom không đo được màu và bố cục, nên `frontend/e2e/` kiểm tra chúng trong Chromium và WebKit với server thật.
 - `desktop/internal/webhost` chạy giao diện trong trình duyệt để test. App không được import nó.
 - Gói npm khóa đúng phiên bản, càng ít càng tốt. Không gói nào được chạy script lúc cài. `mygo-runtime` phải cùng bản với MyGo.

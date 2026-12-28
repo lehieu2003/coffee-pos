@@ -1,15 +1,10 @@
 import type { MutationKey } from "@tanstack/react-query";
 import { CategoryForm } from "./CategoryForm";
 import { GroupForm } from "./GroupForm";
-import type { Category, Group, Menu, Product } from "../model/menu";
+import type { Menu, Product } from "../model/menu";
+import type { Subject } from "../model/subject";
 import { ProductForm } from "./ProductForm";
 import type { MenuData } from "../api/useMenu";
-
-/** Mục mà khung chi tiết mở; `item` null là thêm mới. */
-export type Subject =
-  | { kind: "product"; item: Product | null }
-  | { kind: "group"; item: Group | null }
-  | { kind: "category"; item: Category | null };
 
 interface FormPanelProps {
   form: Subject & { key: number };

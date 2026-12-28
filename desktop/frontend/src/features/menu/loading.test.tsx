@@ -89,6 +89,24 @@ describe("tải danh sách", () => {
     expect(retry).toHaveFocus();
   });
 
+  test("lần tải bị lần mới hơn thay thì không báo là danh sách đã cũ", async () => {
+    const { shop, user, saveOther } = await open();
+    const first = shop.hold("getMenu");
+    await saveOther();
+    await calls(shop, "getMenu", 2);
+    const second = shop.hold("getMenu");
+    shop.fail("setProductAvailability", broken);
+    await user.click(soldOut("Đen đá"));
+    await calls(shop, "getMenu", 3);
+    expect(screen.queryByText(staleText)).not.toBeInTheDocument();
+    first();
+    await settle();
+    expect(screen.queryByText(staleText)).not.toBeInTheDocument();
+    second();
+    await settle();
+    expect(screen.queryByText(staleText)).not.toBeInTheDocument();
+  });
+
   test("chỉ lần tải mới nhất được hiện, kể cả khi lần cũ trả lời sau", async () => {
     const { shop, click, edit, fill, save, saveOther } = await open();
     Object.assign(shop.menu.products[2] ?? {}, { name: "Bản cũ" });

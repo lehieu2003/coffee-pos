@@ -10,12 +10,13 @@ interface CategoryRailProps {
   /** Danh mục đang chọn, null là tất cả. */
   value: string | null;
   onChange: (id: string | null) => void;
-  /** Mở form thêm (null) hoặc sửa danh mục; không nêu khi người dùng không được sửa. */
-  onEdit?: (category: Category | null) => void;
+  /** Mở form thêm và form sửa danh mục; không nêu khi người dùng không được sửa. */
+  onAdd?: () => void;
+  onEdit?: (category: Category) => void;
 }
 
 /** Các danh mục bên trái bảng món. */
-export function CategoryRail({ categories, value, onChange, onEdit }: CategoryRailProps) {
+export function CategoryRail({ categories, value, onChange, onAdd, onEdit }: CategoryRailProps) {
   const picked = categories.find((c) => c.id === value);
   return (
     <div className="flex h-full w-rail shrink-0 flex-col gap-12 @max-split:h-auto @max-split:w-full">
@@ -37,12 +38,10 @@ export function CategoryRail({ categories, value, onChange, onEdit }: CategoryRa
           </button>
         ))}
       </div>
-      {onEdit && (
-        <>
-          {picked && <Secondary label="Sửa danh mục" icon={PencilSimpleIcon} wide onClick={() => onEdit(picked)} />}
-          <Secondary label="Thêm danh mục" icon={PlusIcon} wide onClick={() => onEdit(null)} />
-        </>
+      {onEdit && picked && (
+        <Secondary label="Sửa danh mục" icon={PencilSimpleIcon} wide onClick={() => onEdit(picked)} />
       )}
+      {onAdd && <Secondary label="Thêm danh mục" icon={PlusIcon} wide onClick={onAdd} />}
     </div>
   );
 }

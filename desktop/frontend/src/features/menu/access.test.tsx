@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { refreshSession } from "@/platform/session";
 import { failure, offline } from "@/test/server";
 import { calls, missing, settle, fakeClock } from "@/test/list";
-import { open, sample, soldOut } from "./testing";
+import { field, open, sample, soldOut } from "./testing";
 
 fakeClock();
 
@@ -41,6 +41,38 @@ describe("quyền", () => {
     missing("Sửa món", "Thêm món");
     await waitFor(() => missing("Trà đào"));
     expect(soldOut("Bạc xỉu")).toBeInTheDocument();
+    // Đọc lại từ server, không chỉ giấu mục mà người này không được thấy.
+    await calls(shop, "getMenu", 2);
+  });
+
+  test("được cấp quyền quản lý khi đang mở: đọc lại menu và hiện mục ngừng dùng", async () => {
+    const { shop } = await open(["barista"]);
+    missing("Trà đào", "Thêm món");
+    shop.setRoles("lan", ["manager"]);
+    await act(refreshSession);
+    await screen.findByRole("row", { name: "Trà đào" });
+    expect(screen.getByRole("button", { name: "Thêm món" })).toBeInTheDocument();
+    await calls(shop, "getMenu", 2);
+  });
+
+  test("mất quyền làm form đóng thì bàn phím về nội dung màn, không về đầu trang", async () => {
+    const { shop, user, edit } = await open();
+    await edit("Bạc xỉu");
+    await user.click(field("Tên món"));
+    shop.setRoles("lan", ["barista"]);
+    await act(refreshSession);
+    missing("Sửa món");
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
+
+  test("mất quyền khi bàn phím đang ở chỗ còn lại thì để yên", async () => {
+    const { shop, user, edit } = await open();
+    await edit("Bạc xỉu");
+    await user.click(field("Tìm món"));
+    shop.setRoles("lan", ["barista"]);
+    await act(refreshSession);
+    missing("Sửa món");
+    expect(field("Tìm món")).toHaveFocus();
   });
 
   test("mất quyền lúc hộp hỏi đang mở thì hộp đóng, không mở form cho pha chế", async () => {
