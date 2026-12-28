@@ -90,6 +90,7 @@ test("phiên bị thu hồi khi app đang để yên thì hộp đăng nhập l�
 
 test("máy khác thêm danh mục thì màn Menu đang mở tự có", async ({ page, browser }) => {
   await open(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   const context = await browser.newContext();
   const other = await context.newPage();
   await open(other);
@@ -101,6 +102,7 @@ test("máy khác thêm danh mục thì màn Menu đang mở tự có", async ({ 
 
 test("hộp đăng nhập lại tự hiện lúc đang gõ thì ô mật khẩu vẫn trống", async ({ page }) => {
   const username = await open(page);
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
   await page.getByRole("button", { name: "Thêm danh mục" }).first().click();
   const input = page.getByRole("textbox", { name: "Tên danh mục" });
   await input.click();

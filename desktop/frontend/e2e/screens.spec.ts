@@ -55,6 +55,7 @@ async function openMenu(page: Page, count: number): Promise<string> {
     await Promise.all(names.map((n) => product(`Món ${n} ${category.slice(-8)}`, 35_000)));
   }
   await page.reload();
+  await button(page, "Menu").click();
   await button(page, category).click();
   await expect(page.getByText(`${count + 1} món`)).toBeVisible();
   return category.slice(-8);
