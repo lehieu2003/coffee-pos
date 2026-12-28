@@ -20,11 +20,11 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 
 ## Tổ chức code
 
-Dự án phải bảo trì và mở rộng được lâu dài, nên không dồn code vào một file.
+Dự án theo **clean architecture**: đọc `docs/architecture.md` trước khi viết code. Phụ thuộc chỉ đi từ ngoài vào trong, và không dồn code vào một file.
 
 - Chia theo trách nhiệm: mỗi file một việc, tên file nói được việc đó. File code quá khoảng 300 dòng hoặc làm hai việc thì tách. File test chia theo hành vi, quá khoảng 500 dòng thì tách.
-- React: `screens/<id>/screen.tsx` chỉ ghép các phần. Truy vấn và việc ghi, form, danh sách, hộp thoại và phép tính thuần nằm ở file riêng trong thư mục của màn đó. Từ hai màn dùng trở lên thì đưa vào `src/components/` hoặc `src/lib/`.
-- Go: handler trong `httpapi` chỉ đổi HTTP sang service, quy tắc nghiệp vụ ở service, SQL ở store. Phụ thuộc đi một chiều.
+- React: `features/<tính năng>/` có `screen.tsx` để ghép, `model` cho quy tắc thuần, `api` cho truy vấn và việc ghi, `components` cho thành phần. Phần dùng chung nằm ở `platform/` và `shared/`.
+- Go: `modules/<tính năng>/` có `model`, `business`, `repository`. `business` không import `pgx` hay `net/http`; `transport` chỉ đổi HTTP sang use case.
 - Không lặp code giữa các package. Cũng không tạo lớp trừu tượng hay thư mục chưa ai dùng.
 
 ## Giao diện React
