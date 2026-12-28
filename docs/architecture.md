@@ -1,32 +1,38 @@
 # Kiến trúc
 
-Dự án theo clean architecture. Quy tắc duy nhất không có ngoại lệ: **phụ thuộc chỉ đi từ ngoài vào trong**. Quy tắc bán hàng không biết đến HTTP, PostgreSQL, React hay MyGo, nên đổi những thứ đó không phải sửa quy tắc bán hàng, và ngược lại.
+Dự án theo clean architecture. Quy tắc duy nhất không có ngoại lệ: **phụ thuộc chỉ đi từ ngoài vào trong**. Quy tắc bán hàng không biết đến HTTP, PostgreSQL, React hay MyGo.
 
-Chia theo tính năng trước, theo lớp sau. Mọi thứ về đơn hàng nằm cạnh nhau, không rải ra các thư mục `models/`, `services/`, `repositories/` chung.
+Chia theo tính năng trước, theo lớp sau. Mọi thứ về đơn hàng nằm cạnh nhau.
 
 ## Server (Go)
 
 ```
 server/
-  cmd/coffee-server/     ghép các phần lại với nhau
+  cmd/coffee-server/        đọc cấu hình, tạo từng phần và nối chúng
   internal/
-    order/               nghiệp vụ: thực thể, quy tắc, use case, cổng
-    order/orderpg/       cổng được viết bằng PostgreSQL
-    shift/ shift/shiftpg/  menu/ menu/menupg/  ...
-    httpapi/             đổi HTTP thành lời gọi use case và ngược lại
+    modules/
+      order/
+        model/              thực thể, kiểu dữ liệu vào ra, quy tắc thuần như tính tiền
+        business/           use case và cổng mà use case cần
+        repository/         cổng được viết bằng PostgreSQL
+      shift/  menu/  staff/  settings/  auth/  receipt/  audit/
+    transport/httpapi/      đổi HTTP thành lời gọi use case và ngược lại
+    platform/               kỹ thuật dùng chung: database, cấu hình, sự kiện, chống trùng
 ```
 
-| Lớp | Ở đâu | Làm gì | Không được import |
-|---|---|---|---|
-| Nghiệp vụ | `internal/<tính năng>/` | Thực thể, tính tiền, trạng thái hợp lệ, thứ tự các bước, mã lỗi | `pgx`, `net/http`, `httpapi`, package `*pg` |
-| Lưu trữ | `internal/<tính năng>/<tính năng>pg/` | SQL, khóa dòng, đổi dòng thành thực thể | `net/http`, `httpapi` |
-| Giao tiếp | `internal/httpapi/` | Đọc yêu cầu, gọi use case, đổi kết quả và mã lỗi thành HTTP | `pgx`, package `*pg` |
-| Ghép | `cmd/coffee-server/` | Tạo từng phần và nối chúng | |
+| Lớp | Được import | Không được import |
+|---|---|---|
+| `model` | thư viện chuẩn, `model` của module khác, `apierr` | `business`, `repository`, `pgx`, `net/http` |
+| `business` | `model`, cổng của chính nó, `business` của module khác qua interface | `repository`, `pgx`, `net/http`, `transport` |
+| `repository` | `model`, `platform`, `pgx` | `transport`, `net/http` |
+| `transport` | `model`, `business` | `repository`, `pgx` |
+| `cmd` | tất cả | |
 
-- **Cổng** là interface do lớp nghiệp vụ khai báo, chỉ có những việc use case cần, đặt tên theo nghiệp vụ (`LockOpenShift`, không phải `SelectShiftForShare`). Yêu cầu về khóa và thứ tự khóa ghi trong chú thích của cổng.
-- **Transaction** thuộc về use case, vì chỉ use case biết những bước nào phải cùng xong. Lớp nghiệp vụ nhận một cổng chạy hàm trong transaction và không thấy `pgx.Tx`. Chống trùng, nhật ký và sự kiện chạy trong cùng transaction đó.
-- **Lỗi nghiệp vụ** có mã, thông báo và trường. Mã HTTP được chọn ở `httpapi`.
-- **Test:** quy tắc thuần test không cần database. Mọi thứ liên quan đến transaction, khóa và đồng thời vẫn test với PostgreSQL thật; không thay bằng bản giả.
+- **Cổng** là interface do `business` khai báo, chỉ có những việc use case cần, đặt tên theo nghiệp vụ (`LockOpenShift`, không phải `SelectShiftForShare`). Yêu cầu về khóa và thứ tự khóa ghi trong chú thích của cổng.
+- **Transaction** thuộc về `business`, vì chỉ use case biết những bước nào phải cùng xong. `business` gọi một cổng chạy hàm trong transaction và không thấy `pgx.Tx`. Chống trùng, nhật ký và sự kiện chạy trong cùng transaction đó.
+- **Lỗi nghiệp vụ** có mã, thông báo và trường. Mã HTTP được chọn ở `transport`.
+- **Test:** quy tắc thuần test không cần database. Mọi thứ liên quan đến transaction, khóa và đồng thời test với PostgreSQL thật, không thay bằng bản giả.
+- Import hai package trùng tên thì đặt tên theo module: `ordermodel`, `orderbiz`, `orderrepo`.
 
 ## App máy bán (Go)
 
@@ -36,26 +42,30 @@ server/
 
 ```
 desktop/frontend/src/
-  screens/<id>/
-    screen.tsx     ghép các phần của màn
-    model/         quy tắc và phép tính thuần
-    data/          truy vấn và việc ghi, đổi dữ liệu API sang kiểu của màn
-    ui/            thành phần chỉ của màn này
-  lib/             dùng chung, không có JSX: giỏ hàng, phiên, gọi API, định dạng
-  components/      thành phần dùng chung, không biết nghiệp vụ
+  app/                      khởi động, khung app, danh sách màn
+  features/<tính năng>/
+    screen.tsx              đọc truy vấn, chọn trạng thái, ghép các phần
+    model/                  quy tắc và phép tính thuần
+    api/                    khóa truy vấn, truy vấn, việc ghi, đổi dữ liệu API sang kiểu của tính năng
+    components/             thành phần của tính năng này
+    index.ts                chỉ khi tính năng khác cần dùng
+  platform/                 gọi API, phiên, sự kiện, file, TanStack Query
+  shared/                   ui, format, hooks dùng ở nhiều tính năng, không biết nghiệp vụ
 ```
 
-- `model/` không import React, `lib/api` hay `ui/`; chỉ được import kiểu (`import type`). `data/` không import `ui/`. `ui/` nhận dữ liệu qua props, không gọi API.
-- `components/` không import `screens/` và không gọi API.
-- Màn này không import màn khác. Dùng chung thì đưa vào `lib/` hoặc `components/`.
-- Màn nhỏ thì mỗi phần là một file (`model.ts`, `data.ts`) thay cho thư mục.
+- `app` import được `features`, `platform`, `shared`. `features` import được `platform`, `shared`, và tính năng khác **chỉ qua `index.ts`** của nó, không vòng. `platform` và `shared` không import `features` hay `app`; `shared` không import `platform`.
+- `model/` không import React, `api/`, `components/`; kiểu từ API thì `import type`. `components/` nhận dữ liệu qua props, không gọi API.
+- Khóa truy vấn khai báo một chỗ trong `api/queryKeys.ts` của tính năng, đi từ rộng đến hẹp. Không viết mảng khóa trong component.
+- Đang tải, trống, lỗi và có nội dung được suy ra từ truy vấn ở mỗi lần vẽ, không chép vào state.
+- Mỗi file component một component, tên file trùng tên component. File tối đa 300 dòng, component tối đa 200, một khối JSX tối đa 80. Không viết hàm `renderX()`, hãy tạo component.
+- Tính năng nhỏ thì `model` và `api` là một file thay cho thư mục.
 
 ## Giữ quy tắc
 
 Linter chặn import sai chiều: `depguard` cho Go, `no-restricted-imports` cho React. Linter được bật cùng lần chuyển đổi đầu tiên của mỗi phần.
 
-Không làm: lớp trung gian chỉ gọi tiếp, interface không phải cổng mà chỉ có một bản viết, ba kiểu dữ liệu giống hệt nhau cho ba lớp, hay container tiêm phụ thuộc. Ghép bằng code thường trong `main.go`.
+Không làm: lớp trung gian chỉ gọi tiếp, interface không phải cổng mà chỉ có một bản viết, ba kiểu dữ liệu giống hệt nhau cho ba lớp, thư mục trống để dành, hay container tiêm phụ thuộc.
 
 ## Đang chuyển đổi
 
-Package trên server hiện để SQL và nghiệp vụ chung một chỗ. Chuyển từng tính năng, mỗi lần một PR, không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
+Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR; giao diện chuyển cùng lúc viết lại Menu và Nhân viên. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
