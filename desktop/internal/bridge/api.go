@@ -76,6 +76,11 @@ func (b *Bridge) API() http.Handler {
 			writeProblem(w, http.StatusNotFound, &Problem{"not_found", "Không tìm thấy."})
 			return
 		}
+		// Trang chỉ nhận câu trả lời khi nó kết thúc, mà luồng sự kiện thì không kết thúc. Go giữ luồng, xem stream.go.
+		if path == eventsPath {
+			writeProblem(w, http.StatusNotFound, &Problem{"not_found", "Thay đổi được báo qua sự kiện changed, không qua đường dẫn này."})
+			return
+		}
 		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestSize))
 		if err != nil {
 			writeProblem(w, http.StatusRequestEntityTooLarge, &Problem{"payload_too_large", "Nội dung gửi đi quá lớn."})

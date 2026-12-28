@@ -59,7 +59,7 @@ const modelRules = [
 ];
 const componentRules = [
   ban("^\\.\\./api(/|$)", viaProps, true),
-  ban("^@/platform/(api|files|query|screen|session|useList|useOpenScreen|usePanel)$", viaProps, true),
+  ban("^@/platform/(api|changes|files|query|screen|session|useList|useOpenScreen|usePanel)$", viaProps, true),
   fromFeature,
 ];
 
