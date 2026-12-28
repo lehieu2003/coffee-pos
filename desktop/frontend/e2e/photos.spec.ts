@@ -66,6 +66,9 @@ test("thêm, đổi và bỏ ảnh của món, qua Caddy và server thật", asy
     await expect(field(page)).toBeVisible();
   };
   await page.reload();
+  // Test khác có thể đang thêm hàng trăm món vào cùng server, và inspect chậm theo số hàng.
+  await page.getByRole("searchbox", { name: "Tìm món" }).fill(product.name);
+  await expect(page.getByRole("switch")).toHaveCount(1);
   await edit();
   await field(page).scrollIntoViewIfNeeded();
   await inspect(page);
