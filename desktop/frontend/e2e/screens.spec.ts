@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import type { components } from "../src/generated/api";
-import { doubleText, inspect, openApp, reachByWheel, sizes, tokenOf } from "./app";
-import { password, sharedServer } from "./server";
+import { creator, doubleText, inspect, openApp, reachByWheel, sizes } from "./app";
+import { password } from "./server";
 
 type Schemas = components["schemas"];
 
@@ -11,20 +11,6 @@ const long = "Nguyễn Thị Phương ".repeat(6).slice(0, 99).trim();
 const unbroken = "Ươ".repeat(50);
 
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
-
-/** Tạo dữ liệu bằng API, với quyền của quản lý đang mở app. */
-async function creator(page: Page) {
-  const token = await tokenOf(page);
-  return async <T>(path: string, body: unknown): Promise<T> => {
-    const response = await fetch(sharedServer().url + path, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    expect(response.status, `${path}: ${await response.clone().text()}`).toBe(201);
-    return (await response.json()) as T;
-  };
-}
 
 /** Danh mục riêng của một test, có một món tên dài và `count` món khác, rồi mở lại màn Menu ở danh mục đó. */
 async function openMenu(page: Page, count: number): Promise<string> {
@@ -55,6 +41,7 @@ async function openMenu(page: Page, count: number): Promise<string> {
     await Promise.all(names.map((n) => product(`Món ${n} ${category.slice(-8)}`, 35_000)));
   }
   await page.reload();
+  await button(page, "Menu").click();
   await button(page, category).click();
   await expect(page.getByText(`${count + 1} món`)).toBeVisible();
   return category.slice(-8);

@@ -79,12 +79,20 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
   | Cài đặt | `settings` | 60 |
 - Đầu màn hình: tiêu đề bên trái, nút chính bên phải. Tìm kiếm và bộ lọc ở hàng dưới.
 - Màn quản lý (nhân viên, menu, khách hàng, kho) theo mẫu App Shell của skill: thanh bên → tìm kiếm và bộ lọc → bảng → khung chi tiết bên phải để xem và sửa mà vẫn thấy danh sách. Viền mảnh, nền trung tính, nhãn trạng thái rõ. Chỉ hiện dải số liệu khi con số giúp ra quyết định.
-- Màn thu ngân: món bên trái, đơn bên phải, nút thu tiền cố định ở cuối đơn. Màn pha chế: thẻ đơn xếp theo thứ tự chờ.
+- Màn thu ngân (`features/sales`): món bên trái, đơn bên phải, tổng và nút thu tiền cố định ở cuối đơn. Màn này không có hàng tiêu đề, chỉ có `h1` cho trình đọc màn hình, để dành chỗ cho món; lề là 16. Cột đơn rộng 320 (`w-order`), từ 1000 trở lên thì bằng khung chi tiết. Khung chọn món và đơn lưu chờ che đúng cột đó, nên ô món không đổi chỗ. Màn pha chế: thẻ đơn xếp theo thứ tự chờ.
 - Mỗi vùng nội dung chỉ cuộn dọc. Không cuộn ngang ở 1280×800 và 1024×720. Nút lưu của form dài luôn nhìn thấy.
 - Biểu tượng: một bộ SVG nét đều (Phosphor, Regular, 20). Không dùng emoji. Nút chỉ có biểu tượng phải có nhãn cho trình đọc màn hình.
 
 ## 6. Thành phần
 
+- **Ô món:** chạm một lần là vào đơn. Chỉ món có nhiều size hoặc có nhóm bắt buộc mới mở khung chọn; tùy chọn không bắt buộc thì thêm sau, bằng cách bấm vào dòng của đơn. Số lượng trong đơn nằm ở góc, ngoài dòng chữ, để ô không đổi cỡ dưới ngón tay. Món hết hàng vẫn hiện nhưng khóa.
+- **Danh mục và tùy chọn:** hàng nút xuống dòng, không cuộn ngang. Nút đang chọn có nền `accent-tint`, viền nhấn và `aria-pressed`.
+- **Khung chọn món:** đóng thì không hỏi về nội dung chưa lưu, vì chỉ mất vài lần chạm. Thiếu phần bắt buộc thì nói tên phần đó và đưa focus đến.
+- **Đơn:** món vừa hết hàng hay ngừng bán được báo ngay trên dòng của nó, không bao giờ tự bị bỏ. Tổng chỉ lấy từ `quoteOrder`: đơn đổi thì tổng cũ biến mất ngay, và chỗ của nó giữ nguyên để các dòng không nhảy.
+- **Nút khóa:** nút chính bị khóa vì điều người dùng không tự thấy thì lý do nằm ngay trên nút, mỗi lúc một lý do. Lý do tự hết sau giây lát dùng màu chữ phụ, không dùng màu cảnh báo.
+- **Phím tắt:** `/` vào ô tìm món, `F9` thu tiền; ghi ngay trên ô và nút. Không chạy khi hộp thoại đang mở.
+- **Lối sang màn khác:** `useOpenScreen` của `platform/`. Nút chỉ hiện khi app có màn đó và người dùng có quyền.
+- **Giờ:** `formatTime`, dạng `09:05`; khác hôm nay thì thêm ngày, `23:59 27/12`.
 - **Bảng:** hàng cao tối thiểu 48, cả hàng bấm được khi có thao tác chính, tiêu đề cột cố định. Dưới 1024 thì bỏ cột phụ, không thu nhỏ chữ. Dùng `Table`: cả bảng là một điểm dừng Tab, mũi tên đổi hàng, Enter vào khung chi tiết. Bảng chỉ để xem thì hàng không nhận focus.
 - **Form:** nhãn luôn nằm trên ô. Kiểm tra khi rời ô hoặc khi lưu, không báo lỗi lúc đang gõ. Lỗi nằm ngay dưới ô và nói cách sửa. Lưu bị lỗi thì đưa focus đến ô sai đầu tiên. Sửa ô thì xóa lỗi của ô đó. Lỗi không thuộc ô nào nằm trong `failure` của `FormFrame`, ngay trên hàng nút, để luôn thấy. Nút cuối form là "Hủy" bên trái, "Lưu" bên phải. Lưu xong thì đóng form. Enter trong ô một dòng là "Lưu". Không sửa gì thì "Lưu" chỉ đóng form, không gửi. Ô nhận focus thì nhãn của nó cũng phải nhìn thấy; `Field` tự cuộn. Khung hẹp hoặc chữ rất to thì cả khung cuộn, kể cả hàng nút.
 - **Khung chi tiết:** `Detail`; có form thì `FormFrame`, đã có sẵn "Hủy", "Lưu", chỗ báo lỗi và khóa khi đang gửi. Esc là "Đóng", hỏi trước khi có nội dung chưa lưu. Danh sách chọn hoặc hộp thoại đang mở thì Esc chỉ đóng thứ đó.

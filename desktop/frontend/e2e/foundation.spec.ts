@@ -66,9 +66,12 @@ async function foundation(browser: Browser, server: Server, url: string): Promis
     await expect(owner.getByRole("alert")).toHaveText("Tên đăng nhập hoặc mật khẩu không đúng");
     await secret(owner, "Mật khẩu").fill(owners);
     await button(owner, "Đăng nhập").click();
-    for (const text of ["Chủ Quán", "Quản lý", "Đã kết nối", "Chưa có danh mục"]) {
+    // Màn đầu tiên là Bán hàng, khi quán chưa có món nào.
+    for (const text of ["Chủ Quán", "Quản lý", "Đã kết nối", "Menu chưa có món nào"]) {
       await expect(owner.getByText(text, { exact: true })).toBeVisible();
     }
+    await button(owner, "Menu").click();
+    await expect(owner.getByText("Chưa có danh mục", { exact: true })).toBeVisible();
   });
 
   await test.step("quản lý tạo món", async () => {
@@ -149,6 +152,7 @@ async function foundation(browser: Browser, server: Server, url: string): Promis
     await owner.request.post("/webhost/restart");
     await owner.reload();
     await signedIn(owner);
+    await button(owner, "Menu").click();
     await expect(soldOut(owner)).toBeChecked();
     await soldOut(barista).click();
     await expect.poll(() => savedSoldOut(server)).toBe(false);
@@ -173,6 +177,8 @@ async function foundation(browser: Browser, server: Server, url: string): Promis
     );
     await expect(button(deputy, "Nhân viên")).toHaveCount(0);
     await expect(box(deputy, "Tên hiển thị")).toHaveCount(0);
+    // Giờ là thu ngân: về màn Bán hàng, và chỉ xem được menu.
+    await button(deputy, "Menu").click();
     await expect(row(deputy, product)).toBeVisible();
     await expect(button(deputy, "Thêm món")).toHaveCount(0);
     await look(deputy, "mat-quyen");

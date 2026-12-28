@@ -3,6 +3,7 @@ import type { Permission, Schemas } from "@/platform/api";
 import { FakeHost } from "./host";
 import { at, failure, handle } from "./server";
 import { MenuStore } from "./shop-menu";
+import { openShift, quoteOf } from "./shop-orders";
 import { key, put, refuse } from "./shop-rules";
 
 type Role = Schemas["Role"];
@@ -15,8 +16,10 @@ export interface Call {
 }
 
 const permissionsOf = (roles: readonly Role[]): Permission[] => {
-  if (roles.includes("manager")) return ["staff.manage", "menu.manage", "menu.availability", "menu.read"];
-  return roles.includes("barista") ? ["menu.availability", "menu.read"] : ["menu.read"];
+  const cashier: Permission[] = ["orders.sell", "orders.read", "shifts.operate"];
+  if (roles.includes("manager")) return ["staff.manage", "menu.manage", "menu.availability", "menu.read", ...cashier];
+  const extra: Permission[] = roles.includes("barista") ? ["menu.availability"] : [];
+  return [...extra, "menu.read", ...(roles.includes("cashier") ? cashier : [])];
 };
 
 const permissionOf: Record<string, Permission> = {
@@ -33,16 +36,19 @@ const permissionOf: Record<string, Permission> = {
   createStaff: "staff.manage",
   updateStaff: "staff.manage",
   resetStaffPassword: "staff.manage",
+  quoteOrder: "orders.sell",
+  getCurrentShift: "shifts.operate",
 };
 
 /**
- * Server giả trong bộ nhớ cho test màn Menu và Nhân viên. Nó giữ dữ liệu và theo các quy tắc của api/openapi.yaml mà hai
- * màn dựa vào: quyền, trùng tên, phiên bản, size và tùy chọn đã bỏ, quản lý cuối cùng. Phần còn lại, như giới hạn độ dài,
- * được thử với server thật ở e2e/.
+ * Server giả trong bộ nhớ cho test các màn. Nó giữ dữ liệu và theo các quy tắc của api/openapi.yaml mà màn hình dựa vào:
+ * quyền, trùng tên, phiên bản, size và tùy chọn đã bỏ, quản lý cuối cùng, báo giá. Phần còn lại, như giới hạn độ dài, được
+ * thử với server thật ở e2e/.
  */
 export class Shop {
   menu = new MenuStore();
   staff: Schemas["Staff"][] = [];
+  shift: Schemas["Shift"] | null = openShift();
   calls: Call[] = [];
   private failures = new Map<string, () => Response>();
   private lost = new Map<string, () => Response>();
@@ -114,22 +120,33 @@ export class Shop {
   /** Đưa server này vào MSW. */
   install(): this {
     type Method = "get" | "post" | "put" | "patch";
-    const on = <B>(method: Method, path: string, op: string, reply: (body: B, id: string) => unknown) =>
+    const on = <B>(
+      method: Method,
+      path: string,
+      op: string,
+      reply: (body: B, id: string, query: URLSearchParams) => unknown,
+    ) =>
       http[method](at(path), async ({ request, params }) => {
         const body = (method === "get" ? undefined : await request.json()) as B;
         const id = String(params.id ?? "");
         this.calls.push({ op, id, body });
+        const run = () => reply(body, id, new URL(request.url).searchParams);
         const lost = this.lost.get(op);
         // Đọc dữ liệu trước khi chờ, để một lần tải bị giữ lại mang dữ liệu cũ như khi mạng chậm.
-        const before = method === "get" ? this.answer(op, () => reply(body, id)) : null;
+        const before = method === "get" ? this.answer(op, run) : null;
         await this.holds.get(op);
-        const answer = before ?? this.answer(op, () => reply(body, id));
+        const answer = before ?? this.answer(op, run);
         if (!lost) return answer;
         this.lost.delete(op);
         return lost();
       });
     handle(
-      on("get", "/v1/menu", "getMenu", () => this.menu.shown(this.me()?.permissions.includes("menu.manage") ?? true)),
+      on("get", "/v1/menu", "getMenu", (_, __, query) => {
+        const manages = this.me()?.permissions.includes("menu.manage") ?? true;
+        return this.menu.shown(manages && query.get("include_inactive") === "true");
+      }),
+      on<Schemas["QuoteInput"]>("post", "/v1/orders/quote", "quoteOrder", ({ lines }) => quoteOf(this.menu, lines)),
+      on("get", "/v1/shifts/current", "getCurrentShift", () => (this.shift ? { shift: this.shift } : {})),
       on<Schemas["CategoryUpdate"]>("post", "/v1/categories", "createCategory", (b) => this.menu.saveCategory(b, "")),
       on<Schemas["CategoryUpdate"]>("put", "/v1/categories/:id", "updateCategory", (b, id) =>
         this.menu.saveCategory(b, id),
