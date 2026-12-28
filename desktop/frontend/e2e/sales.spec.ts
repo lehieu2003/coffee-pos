@@ -160,7 +160,7 @@ test("chọn món, sửa, báo giá, lưu chờ, lấy lại, và mở lại app
   await expect(lines(page)).toHaveCount(2);
   await expect(total(page)).toHaveText("164.000đ");
 
-  // Quản lý khác đổi giá và báo hết hàng trong lúc đơn đang mở.
+  // Máy khác đổi giá và báo hết hàng: đơn đang mở thấy ngay mà không ai bấm gì.
   const [coffee, tea] = made;
   if (!coffee || !tea) throw new Error("thiếu món");
   const headers = { Authorization: `Bearer ${await tokenOf(page)}`, "Content-Type": "application/json" };
@@ -169,17 +169,10 @@ test("chọn món, sửa, báo giá, lưu chờ, lấy lại, và mở lại app
   const { id: coffeeId, sold_out: _, ...rest } = coffee;
   const variants = rest.variants.map((v) => ({ ...v, price: 32_000 }));
   expect(await send("PUT", `/v1/products/${coffeeId}`, { ...rest, variants })).toBe(200);
-  await lines(page)
-    .nth(0)
-    .getByRole("button", { name: /^Thêm một/ })
-    .click();
-  await expect(total(page)).toHaveText("199.000đ");
+  await expect(total(page)).toHaveText("167.000đ");
+  await expect(lines(page).nth(0)).toContainText("Giá vừa đổi, trước là 29.000đ");
   expect(await send("PATCH", `/v1/products/${tea.id}/availability`, { sold_out: true })).toBe(200);
-  await lines(page)
-    .nth(0)
-    .getByRole("button", { name: /^Bớt một/ })
-    .click();
-  await expect(lines(page).nth(1)).toContainText("hết hàng");
+  await expect(lines(page).nth(1)).toContainText(/hết hàng/i);
   await expect(reason(page)).toHaveText("Có món không bán được");
   await expect(lines(page)).toHaveCount(2);
 });
