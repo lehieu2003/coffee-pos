@@ -174,7 +174,13 @@ test("chữ gấp đôi hoặc phóng to 200%: cuộn chuột tới được m�
   await signIn(page, username);
   await signedIn(page);
   const sidebar = page.getByRole("region", { name: "Tài khoản và kết nối" }).locator("..");
-  await expect(sidebar.getByRole("button")).toHaveText(["Bán hàng", "Menu", "Nhân viên", "Đăng xuất"]);
+  await expect(sidebar.getByRole("button")).toHaveText([
+    "Bán hàng",
+    "Ca và két tiền",
+    "Menu",
+    "Nhân viên",
+    "Đăng xuất",
+  ]);
   for (const doubled of [false, true]) {
     if (doubled) await doubleText(page);
     for (const size of [

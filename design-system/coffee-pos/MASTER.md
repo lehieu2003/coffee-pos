@@ -115,6 +115,10 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 - **Quy tắc của ô:** `hint` của `Field` khi người dùng cần biết trước khi gõ, như độ dài mật khẩu. Nó luôn hiện, và lỗi nằm dưới nó.
 - **Tab trong màn:** `Tabs` và `TabPanel`. Mũi tên đi giữa các tab, Enter mới mở.
 - **Nhiều nút cùng chữ:** truyền `name` là tên đầy đủ, như "Bỏ size M", để trình đọc màn hình phân biệt được.
+- **Chênh lệch tiền:** luôn bằng chữ, "Thiếu 20.000đ", "Thừa 5.000đ" hoặc "Khớp"; màu chỉ đi kèm. Trước khi ghi lần đếm, không chỗ nào nói hoặc cộng ra số đáng có, kể cả khi đếm lại.
+- **Lần gửi chưa rõ kết quả:** một `Notice` nói đúng việc và số tiền đã gửi, "Gửi lại" là nút chính duy nhất, và các việc ghi khác của màn đó ẩn đi đến khi biết kết quả. Lối bỏ lần gửi chỉ hiện khi gửi lại không giúp được nữa.
+- **Lời báo đã xong:** việc làm cả màn đổi, như mở ca hay chốt ca, thì không cần `toast()`.
+- **Vùng cuộn chỉ để đọc:** nhận focus (`tabIndex={0}`, có nhãn) để cuộn được bằng bàn phím.
 
 Thành phần có sẵn trong `src/shared/ui/`, mỗi thành phần một file: `Page`, `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Input` (`numeric` cho tiền và số), `TextArea`, `Password`, `Search`, `Select`, `Checkbox`, `Switch`, `Tabs`, `Table`, `Dialog`, `Confirm`, `Status`, `Notice`, `Empty`, `LoadError`, `Stale`, `Loading`, `Header`, `Detail`, `FormFrame`, `Buttons`, `toast`, `ErrorBoundary`. `Danger` chỉ dành cho `Confirm`. Biểu tượng lấy từ `@phosphor-icons/react`, từng cái một, như `dist/csr/Users`.
 
