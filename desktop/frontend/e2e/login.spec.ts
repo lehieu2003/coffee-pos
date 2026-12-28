@@ -41,16 +41,17 @@ test("đăng nhập chỉ bằng bàn phím, và trang không bao giờ thấy t
   await inspect(page);
 
   // Server chỉ giữ mã băm của token, nên so mã băm của mọi chuỗi giống token mà trang đã nhận.
-  const menu = await request(page, "/v1/menu");
-  expect(menu.status).toBe(200);
-  expect(menu.headers.map(([name]) => name).sort()).toEqual([
+  // Đọc /v1/me vì test khác không làm nó dài ra: câu trả lời dài hơn 2 KB được gửi từng phần, với header khác.
+  const me = await request(page, "/v1/me");
+  expect(me.status).toBe(200);
+  expect(me.headers.map(([name]) => name).sort()).toEqual([
     "cache-control",
     "content-length",
     "content-type",
     "date",
     "x-content-type-options",
   ]);
-  const seen = [menu.body, ...(await Promise.all(answers)), await page.content()].join("\n");
+  const seen = [me.body, ...(await Promise.all(answers)), await page.content()].join("\n");
   const hashes = await sql("SELECT encode(token_hash, 'hex') FROM sessions");
   const words = [...new Set(seen.match(/[A-Za-z0-9_-]{20,}/g))];
   const hashed = await page.evaluate(async (list) => {
