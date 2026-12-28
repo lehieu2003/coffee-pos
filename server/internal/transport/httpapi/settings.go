@@ -3,19 +3,14 @@ package httpapi
 import (
 	"context"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
+	settingsbiz "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/business"
+	settingsmodel "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/model"
 	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
-	"github.com/lehieu2003/coffee-pos/server/internal/settings"
 )
 
 type settingsHandlers struct {
-	service      *settings.Service
+	service      *settingsbiz.Service
 	transferMode config.TransferMode
-}
-
-func newSettingsHandlers(pool *pgxpool.Pool, transferMode config.TransferMode) settingsHandlers {
-	return settingsHandlers{settings.NewService(pool), transferMode}
 }
 
 func (h settingsHandlers) GetSettings(ctx context.Context, _ GetSettingsRequestObject) (GetSettingsResponseObject, error) {
@@ -27,7 +22,7 @@ func (h settingsHandlers) GetSettings(ctx context.Context, _ GetSettingsRequestO
 }
 
 func (h settingsHandlers) UpdateSettings(ctx context.Context, r UpdateSettingsRequestObject) (UpdateSettingsResponseObject, error) {
-	s, err := h.service.Update(ctx, r.Body.Version, settings.Input{
+	s, err := h.service.Update(ctx, r.Body.Version, settingsmodel.Input{
 		ShopName: r.Body.ShopName, Address: r.Body.Address, Phone: r.Body.Phone,
 		ReceiptFooter: r.Body.ReceiptFooter, PublicURL: r.Body.PublicUrl,
 	})
@@ -37,7 +32,7 @@ func (h settingsHandlers) UpdateSettings(ctx context.Context, r UpdateSettingsRe
 	return UpdateSettings200JSONResponse(h.json(s)), nil
 }
 
-func (h settingsHandlers) json(s settings.Settings) Settings {
+func (h settingsHandlers) json(s settingsmodel.Settings) Settings {
 	return Settings{
 		ShopName: s.ShopName, Address: s.Address, Phone: s.Phone, ReceiptFooter: s.ReceiptFooter,
 		PublicUrl: s.PublicURL, Version: s.Version, TransferMode: TransferMode(h.transferMode),

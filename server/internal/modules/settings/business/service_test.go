@@ -1,4 +1,4 @@
-package settings_test
+package business_test
 
 import (
 	"context"
@@ -12,8 +12,10 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
+	settingsbiz "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/business"
+	settingsmodel "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/model"
+	settingsrepo "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/repository"
 	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
-	"github.com/lehieu2003/coffee-pos/server/internal/settings"
 )
 
 // asManager trả về ctx của một quản lý có trong database, vì nhật ký trỏ đến người thực hiện.
@@ -28,7 +30,7 @@ func asManager(t *testing.T, pool *pgxpool.Pool) (context.Context, uuid.UUID) {
 	return auth.WithSession(t.Context(), auth.Session{Principal: auth.Principal{StaffID: id, Roles: []string{"manager"}}}), id
 }
 
-var input = settings.Input{
+var input = settingsmodel.Input{
 	ShopName: "Quán Mây", Address: "1 Đường A", Phone: "028 1234 5678", ReceiptFooter: "Cảm ơn\nHẹn gặp lại",
 	PublicURL: "https://hoadon.example.com",
 }
@@ -37,7 +39,7 @@ func TestUpdateIsAudited(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	ctx, manager := asManager(t, pool)
-	s := settings.NewService(pool)
+	s := settingsbiz.NewService(settingsrepo.New(pool))
 
 	before, err := s.Get(ctx)
 	if err != nil {
@@ -50,7 +52,7 @@ func TestUpdateIsAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := settings.Settings{
+	want := settingsmodel.Settings{
 		ID: before.ID, ShopName: input.ShopName, Address: input.Address, Phone: input.Phone,
 		ReceiptFooter: input.ReceiptFooter, PublicURL: input.PublicURL, Version: 2,
 	}
@@ -76,7 +78,7 @@ func TestStaleVersionChangesNothing(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	ctx, _ := asManager(t, pool)
-	s := settings.NewService(pool)
+	s := settingsbiz.NewService(settingsrepo.New(pool))
 	if _, err := s.Update(ctx, 1, input); err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +103,7 @@ func TestConcurrentUpdatesOneWins(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	ctx, _ := asManager(t, pool)
-	s := settings.NewService(pool)
+	s := settingsbiz.NewService(settingsrepo.New(pool))
 
 	errs := make([]error, 10)
 	var wg sync.WaitGroup
@@ -129,7 +131,7 @@ func TestPublicURLNeedsDomain(t *testing.T) {
 	t.Parallel()
 	pool := dbtest.New(t)
 	ctx, _ := asManager(t, pool)
-	s := settings.NewService(pool)
+	s := settingsbiz.NewService(settingsrepo.New(pool))
 	label := strings.Repeat("a", 63)
 	for _, url := range []string{
 		"https://.", "https://-", "https://a..b", "https://.a.vn", "https://a.vn.", "https://-a.vn", "https://a-.vn",

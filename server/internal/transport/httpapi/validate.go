@@ -19,7 +19,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/settings"
+	settingsmodel "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/model"
 )
 
 // nameFields là tên hiện cho người dùng, được chuẩn hóa bằng cleanName.
@@ -109,7 +109,7 @@ func validateBody(r *http.Request, schema *openapi3.Schema) error {
 		if errors.As(err, &schemaErr) {
 			field, message := fieldName(schemaErr.JSONPointer()), schemaMessage(schemaErr.SchemaField)
 			if field == "public_url" && schemaErr.SchemaField == "pattern" {
-				message = settings.PublicURLMessage
+				message = settingsmodel.PublicURLMessage
 			}
 			return invalidRequest(message, field)
 		}

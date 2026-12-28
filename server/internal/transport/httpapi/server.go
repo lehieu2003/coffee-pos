@@ -15,12 +15,18 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
+	settingsbiz "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/business"
 	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
 	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/receipt"
 )
 
-// handlers ghép các nhóm operation. Mỗi nhóm nằm ở một file riêng và tự tạo service từ pool.
+// Services là các use case mà API gọi, do cmd tạo. Module chưa chuyển sang modules/ thì handler còn tự tạo service từ pool.
+type Services struct {
+	Settings *settingsbiz.Service
+}
+
+// handlers ghép các nhóm operation. Mỗi nhóm nằm ở một file riêng.
 type handlers struct {
 	metaHandlers
 	authHandlers
@@ -35,11 +41,13 @@ type handlers struct {
 var _ StrictServerInterface = handlers{}
 
 // New tạo handler cho toàn bộ API, cùng /healthz và /readyz. Người gọi chạy hub.Run; hub dừng thì mọi luồng sự kiện đóng. Nó panic khi hợp đồng có operation chưa rõ quyền.
-func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hub *events.Hub) http.Handler {
-	return newHandler(pool, cfg, logger, auth.DefaultHasher(), hub)
+func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hub *events.Hub, services Services) http.Handler {
+	return newHandler(pool, cfg, logger, auth.DefaultHasher(), hub, services)
 }
 
-func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hasher *auth.Hasher, hub *events.Hub) http.Handler {
+func newHandler(
+	pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hasher *auth.Hasher, hub *events.Hub, services Services,
+) http.Handler {
 	spec, err := GetSpec()
 	if err != nil {
 		panic(fmt.Sprintf("hợp đồng nhúng trong server bị hỏng: %v", err))
@@ -54,7 +62,7 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hash
 		staffHandlers:    newStaffHandlers(pool, hasher),
 		menuHandlers:     newMenuHandlers(pool),
 		orderHandlers:    newOrderHandlers(pool, cfg.TransferMode),
-		settingsHandlers: newSettingsHandlers(pool, cfg.TransferMode),
+		settingsHandlers: settingsHandlers{services.Settings, cfg.TransferMode},
 		shiftHandlers:    newShiftHandlers(pool),
 		eventHandlers:    eventHandlers{hub, service, logger},
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
