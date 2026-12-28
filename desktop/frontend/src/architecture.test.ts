@@ -175,7 +175,7 @@ const wrong: [what: string, file: string, code: string, rule: string][] = [
 ];
 
 /** Phần của platform mà thành phần được dùng. File mới trong platform mà linter chưa chặn thì test này báo. */
-const forComponents = ["errors.ts", "unsaved.ts"];
+const forComponents = ["errors.ts", "unsaved.ts", "ProductImage.tsx"];
 for (const file of readdirSync("src/platform").filter((f) => !f.includes(".test.") && !forComponents.includes(f))) {
   const name = file.replace(/\.tsx?$/, "");
   const code = `export { x } from "@/platform/${name}";`;

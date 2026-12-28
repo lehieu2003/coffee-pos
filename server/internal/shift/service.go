@@ -16,6 +16,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
 )
 
@@ -260,7 +261,7 @@ func (s *Service) Close(ctx context.Context, key, id uuid.UUID, in CloseInput) (
 	})
 }
 
-// write chạy một việc ghi đúng một lần cho mỗi khóa rồi trả ca mà fn đã đổi. fn khóa ca trước khi đụng đến đơn: xem THỨ TỰ KHÓA
+// write chạy một việc ghi đúng một lần cho mỗi khóa, báo cho các máy khác rồi trả ca mà fn đã đổi. fn khóa ca trước khi đụng đến đơn: xem THỨ TỰ KHÓA
 // trong 00004_orders.sql.
 func (s *Service) write(
 	ctx context.Context, key uuid.UUID, operation string, request any, fn func(tx pgx.Tx, staff uuid.UUID) (uuid.UUID, error),
@@ -272,6 +273,9 @@ func (s *Service) write(
 		}
 		id, err := fn(tx, principal.StaffID)
 		if err != nil {
+			return Shift{}, err
+		}
+		if err := events.Notify(ctx, tx, events.Shifts); err != nil {
 			return Shift{}, err
 		}
 		return readShift(ctx, tx, id)

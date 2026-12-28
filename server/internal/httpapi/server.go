@@ -16,6 +16,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/receipt"
 )
 
@@ -33,12 +34,12 @@ type handlers struct {
 
 var _ StrictServerInterface = handlers{}
 
-// New tạo handler cho toàn bộ API, cùng /healthz và /readyz. Nó panic khi hợp đồng có operation chưa rõ quyền.
-func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger) http.Handler {
-	return newHandler(pool, cfg, logger, auth.DefaultHasher())
+// New tạo handler cho toàn bộ API, cùng /healthz và /readyz. Người gọi chạy hub.Run; hub dừng thì mọi luồng sự kiện đóng. Nó panic khi hợp đồng có operation chưa rõ quyền.
+func New(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hub *events.Hub) http.Handler {
+	return newHandler(pool, cfg, logger, auth.DefaultHasher(), hub)
 }
 
-func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hasher *auth.Hasher) http.Handler {
+func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hasher *auth.Hasher, hub *events.Hub) http.Handler {
 	spec, err := GetSpec()
 	if err != nil {
 		panic(fmt.Sprintf("hợp đồng nhúng trong server bị hỏng: %v", err))
@@ -55,6 +56,7 @@ func newHandler(pool *pgxpool.Pool, cfg config.Config, logger *slog.Logger, hash
 		orderHandlers:    newOrderHandlers(pool, cfg.TransferMode),
 		settingsHandlers: newSettingsHandlers(pool, cfg.TransferMode),
 		shiftHandlers:    newShiftHandlers(pool),
+		eventHandlers:    eventHandlers{hub, service, logger},
 	}, nil, StrictHTTPServerOptions{RequestErrorHandlerFunc: fail.requestError, ResponseErrorHandlerFunc: fail.write})
 	HandlerWithOptions(api, StdHTTPServerOptions{BaseRouter: routes, ErrorHandlerFunc: fail.requestError})
 

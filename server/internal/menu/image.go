@@ -55,7 +55,7 @@ func (s *Service) changeImage(ctx context.Context, id uuid.UUID, version int64, 
 		if _, err := tx.Exec(ctx, "UPDATE products SET version = $2 WHERE id = $1", id, p.Version); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		return record(ctx, tx, audit.Entry{
 			Action: "product.image", EntityType: "product", EntityID: id,
 			Before: map[string]*uuid.UUID{"image_id": before}, After: map[string]*uuid.UUID{"image_id": p.ImageID},
 		})

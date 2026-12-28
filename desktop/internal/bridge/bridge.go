@@ -44,6 +44,8 @@ type Options struct {
 	// OnState nhận trạng thái mới mỗi khi nó đổi, có thể từ nhiều goroutine và không đúng thứ tự: State.Seq lớn hơn là
 	// mới hơn.
 	OnState func(State)
+	// OnChange nhận những nhóm dữ liệu vừa đổi trên server, để trang tải lại.
+	OnChange func(Change)
 	// OnClosing báo trang hỏi người dùng vì cửa sổ sắp đóng mà còn nội dung chưa lưu.
 	OnClosing func()
 }
@@ -102,9 +104,13 @@ type Bridge struct {
 	http       *http.Client
 	onState    func(State)
 	onClosing  func()
+	onChange   func(Change)
 	every      time.Duration
+	pace       pace
 	// recheck đánh thức vòng kiểm tra kết nối.
 	recheck chan struct{}
+	// renewed báo cho follow rằng token hoặc máy chủ vừa đổi.
+	renewed chan struct{}
 	// wait đếm các việc chạy nền mà không ai chờ.
 	wait sync.WaitGroup
 
@@ -120,6 +126,8 @@ type Bridge struct {
 	stopRestore      context.CancelFunc
 	// stopCheck hủy lần kiểm tra kết nối đang chạy.
 	stopCheck context.CancelFunc
+	// stopStream ngắt luồng sự kiện đang mở.
+	stopStream context.CancelFunc
 
 	// saving để các lần ghi kho bí mật không chồng nhau. Kho có thể chờ người dùng rất lâu, nên không giữ mu khi gọi kho.
 	saving sync.Mutex
@@ -132,8 +140,11 @@ func New(o Options) (*Bridge, error) {
 		secrets:    o.Secrets,
 		onState:    o.OnState,
 		onClosing:  o.OnClosing,
+		onChange:   o.OnChange,
 		every:      checkEvery,
+		pace:       defaultPace,
 		recheck:    make(chan struct{}, 1),
+		renewed:    make(chan struct{}, 1),
 	}
 	address, err := normalizeURL(readConfig(b.configPath).ServerURL)
 	if err != nil {
@@ -143,7 +154,8 @@ func New(o Options) (*Bridge, error) {
 	}
 	b.state = State{ServerURL: address, Version: o.Version, Starting: true, Online: true}
 	b.http = &http.Client{
-		Timeout: requestTimeout,
+		Transport: newTransport(),
+		Timeout:   requestTimeout,
 		// Đi theo chuyển hướng có thể gửi mật khẩu hoặc token đến nơi khác.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
@@ -152,8 +164,10 @@ func New(o Options) (*Bridge, error) {
 	return b, nil
 }
 
-// Start kiểm tra kết nối ngay rồi lặp lại đến khi ctx bị hủy. Lần đầu liên lạc được thì mở lại phiên đã lưu.
+// Start kiểm tra kết nối ngay rồi lặp lại đến khi ctx bị hủy. Lần đầu liên lạc được thì mở lại phiên đã lưu. Trong lúc có
+// phiên, nó cũng giữ luồng sự kiện của server.
 func (b *Bridge) Start(ctx context.Context) {
+	b.wait.Go(func() { b.follow(ctx) })
 	b.wait.Go(func() {
 		for {
 			b.check(ctx)
@@ -215,7 +229,7 @@ func (b *Bridge) setTokenLocked(token string, staff *Staff) {
 		b.state.Visit++
 	}
 	b.token, b.restored = token, true
-	b.changes++
+	b.sessionChangedLocked()
 	b.state.Staff, b.state.NeedsLogin, b.state.Starting = staff, false, false
 }
 
@@ -226,7 +240,7 @@ func (b *Bridge) expire(token string) {
 			return false
 		}
 		b.token = ""
-		b.changes++
+		b.sessionChangedLocked()
 		b.state.NeedsLogin = true
 		return true
 	}); ok {

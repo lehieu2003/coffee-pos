@@ -23,6 +23,8 @@ const Scheme = "pos"
 var (
 	// sessionChanged báo trạng thái đăng nhập và kết nối vừa đổi.
 	sessionChanged = mygo.NewEvent[bridge.State]("session")
+	// changed báo những nhóm dữ liệu vừa đổi trên server. Màn hình nghe bằng useChanges.
+	changed = mygo.NewEvent[bridge.Change]("changed")
 	// closing báo cửa sổ sắp đóng mà còn nội dung chưa lưu; trang hỏi người dùng rồi gọi Window.Leave.
 	closing = mygo.NewEvent[bool]("closing")
 )
@@ -39,6 +41,11 @@ func New(o bridge.Options) (*App, error) {
 	o.OnState = func(s bridge.State) {
 		if w := a.window.Load(); w != nil {
 			_ = sessionChanged.Emit(w, s) // Cửa sổ đã đóng thì không còn ai nghe.
+		}
+	}
+	o.OnChange = func(c bridge.Change) {
+		if w := a.window.Load(); w != nil {
+			_ = changed.Emit(w, c)
 		}
 	}
 	o.OnClosing = func() {

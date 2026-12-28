@@ -81,6 +81,11 @@ func (b *Bridge) API() http.Handler {
 			writeProblem(w, http.StatusNotFound, &Problem{"not_found", "Không tìm thấy."})
 			return
 		}
+		// Trang chỉ nhận câu trả lời khi nó kết thúc, mà luồng sự kiện thì không kết thúc. Go giữ luồng, xem stream.go.
+		if path == eventsPath {
+			writeProblem(w, http.StatusNotFound, &Problem{"not_found", "Thay đổi được báo qua sự kiện changed, không qua đường dẫn này."})
+			return
+		}
 		maxSize, tooLarge, timeout := int64(maxRequestSize), "Nội dung gửi đi quá lớn.", time.Duration(0)
 		if isUpload(r.Method, path) {
 			maxSize, tooLarge, timeout = maxUploadSize, "Ảnh lớn hơn 10 MB. Hãy thu nhỏ hoặc chọn ảnh khác.", uploadTimeout

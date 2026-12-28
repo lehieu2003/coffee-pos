@@ -11,6 +11,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 )
 
 // Category là một danh mục. Thẻ json của các kiểu trong package này dùng cho nhật ký.
@@ -117,7 +118,9 @@ type Service struct {
 }
 
 // NewService tạo Service dùng pool.
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, converting: make(chan struct{}, 1)} }
+func NewService(pool *pgxpool.Pool) *Service {
+	return &Service{pool: pool, converting: make(chan struct{}, 1)}
+}
 
 func canManage(ctx context.Context) bool {
 	p, ok := auth.PrincipalFrom(ctx)
@@ -144,6 +147,14 @@ func (s *Service) Menu(ctx context.Context, includeInactive bool) (Menu, error) 
 	return menu, err
 }
 
+// record ghi nhật ký của một thay đổi và báo cho các máy bán. Mọi việc ghi menu phải kết thúc bằng hàm này.
+func record(ctx context.Context, tx pgx.Tx, entry audit.Entry) error {
+	if err := audit.Record(ctx, tx, entry); err != nil {
+		return err
+	}
+	return events.Notify(ctx, tx, events.Menu)
+}
+
 const categoryNameQuery = "SELECT active FROM categories WHERE name_key = $1"
 
 // CreateCategory thêm danh mục.
@@ -156,7 +167,7 @@ func (s *Service) CreateCategory(ctx context.Context, in CategoryInput) (Categor
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{Action: "category.create", EntityType: "category", EntityID: c.ID, After: c})
+		return record(ctx, tx, audit.Entry{Action: "category.create", EntityType: "category", EntityID: c.ID, After: c})
 	})
 	return c, s.explain(ctx, err, "Danh mục", categoryNameQuery, NameKey(in.Name))
 }
@@ -181,7 +192,7 @@ func (s *Service) UpdateCategory(ctx context.Context, id uuid.UUID, version int6
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		return record(ctx, tx, audit.Entry{
 			Action: "category.update", EntityType: "category", EntityID: id, Before: before, After: c,
 		})
 	})
@@ -227,7 +238,7 @@ func (s *Service) CreateProduct(ctx context.Context, in ProductInput) (Product, 
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{Action: "product.create", EntityType: "product", EntityID: id, After: p})
+		return record(ctx, tx, audit.Entry{Action: "product.create", EntityType: "product", EntityID: id, After: p})
 	})
 	return p, s.explain(ctx, err, "Món", productNameQuery, in.CategoryID, NameKey(in.Name))
 }
@@ -263,7 +274,7 @@ func (s *Service) UpdateProduct(ctx context.Context, id uuid.UUID, version int64
 		if err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		return record(ctx, tx, audit.Entry{
 			Action: "product.update", EntityType: "product", EntityID: id, Before: before, After: p,
 		})
 	})
@@ -309,7 +320,7 @@ func setSoldOut(ctx context.Context, tx pgx.Tx, query, entity string, id uuid.UU
 	if _, err := tx.Exec(ctx, query, id, soldOut); err != nil {
 		return err
 	}
-	return audit.Record(ctx, tx, audit.Entry{
+	return record(ctx, tx, audit.Entry{
 		Action: entity + ".availability", EntityType: entity, EntityID: id,
 		Before: map[string]bool{"sold_out": !soldOut}, After: map[string]bool{"sold_out": soldOut},
 	})
@@ -352,7 +363,7 @@ func (s *Service) CreateModifierGroup(ctx context.Context, in ModifierGroupInput
 		if g, err = readOne(ctx, tx, readGroups, true, id, "nhóm tùy chọn"); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		return record(ctx, tx, audit.Entry{
 			Action: "modifier_group.create", EntityType: "modifier_group", EntityID: id, After: g,
 		})
 	})
@@ -398,7 +409,7 @@ func (s *Service) UpdateModifierGroup(
 		if g, err = readOne(ctx, tx, readGroups, true, id, "nhóm tùy chọn"); err != nil {
 			return err
 		}
-		return audit.Record(ctx, tx, audit.Entry{
+		return record(ctx, tx, audit.Entry{
 			Action: "modifier_group.update", EntityType: "modifier_group", EntityID: id, Before: before, After: g,
 		})
 	})

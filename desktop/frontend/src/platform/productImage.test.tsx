@@ -33,7 +33,11 @@ function show(id?: string) {
     </QueryClientProvider>
   );
   const view = render(ui(id));
-  return { ...view, change: (next?: string) => view.rerender(ui(next)), img: () => view.container.querySelector("img") };
+  return {
+    ...view,
+    change: (next?: string) => view.rerender(ui(next)),
+    img: () => view.container.querySelector("img"),
+  };
 }
 
 test("chỉ tải khi sắp nhìn thấy, ra khỏi tầm nhìn thì trả bộ nhớ, và quay lại thì không tải lại", async () => {

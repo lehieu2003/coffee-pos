@@ -270,6 +270,7 @@ func TestListOrdersParams(t *testing.T) {
 		"payment_status=paid": "payment_status", "payment_status=": "payment_status",
 		"number=0": "number", "number=-1": "number", "number=2147483648": "number", "number=x": "number", "number=1.5": "number",
 		"from=2026-13-01": "from", "from=27/12/2026": "from", "to=2026-02-30": "to",
+		"from=": "from", "to=": "to", "from=&to=2026-12-27": "from",
 		"from=2026-12-28&to=2026-12-27": "from",
 		"cursor=":                       "cursor", "cursor=sai": "cursor", "cursor=" + strings.Repeat("a", 201): "cursor",
 		"cursor=" + url.QueryEscape("2026-12-27/1"): "cursor",

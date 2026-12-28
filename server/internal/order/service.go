@@ -18,6 +18,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
 )
 
@@ -232,7 +233,7 @@ func (s *Service) Create(ctx context.Context, key uuid.UUID, in CreateInput) (Or
 				return Order{}, err
 			}
 		}
-		return s.readOrder(ctx, tx, id)
+		return s.changed(ctx, tx, id)
 	})
 }
 
@@ -265,7 +266,7 @@ func (s *Service) Pay(ctx context.Context, key, id uuid.UUID, in PaymentInput) (
 		if err := s.insertPayment(ctx, tx, id, shift, staff.StaffID, in, total, s.clock()); err != nil {
 			return Order{}, err
 		}
-		return s.readOrder(ctx, tx, id)
+		return s.changed(ctx, tx, id)
 	})
 }
 
@@ -290,8 +291,16 @@ func (s *Service) Cancel(ctx context.Context, key, id uuid.UUID, reason string) 
 		if err != nil {
 			return Order{}, err
 		}
-		return s.readOrder(ctx, tx, id)
+		return s.changed(ctx, tx, id)
 	})
+}
+
+// changed báo cho các máy khác rồi đọc lại đơn vừa ghi.
+func (s *Service) changed(ctx context.Context, tx pgx.Tx, id uuid.UUID) (Order, error) {
+	if err := events.Notify(ctx, tx, events.Orders); err != nil {
+		return Order{}, err
+	}
+	return s.readOrder(ctx, tx, id)
 }
 
 // checkPayment kiểm tra cách trả tiền cho đơn có tổng là total. prefix là phần đầu của field trong lỗi.

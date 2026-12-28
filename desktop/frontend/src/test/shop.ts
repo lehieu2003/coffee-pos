@@ -157,8 +157,11 @@ export class Shop {
       on<{ version: number }>("delete", "/v1/products/:id/image", "removeProductImage", ({ version }, id) =>
         this.menu.setImage(id, version, false),
       ),
-      on("get", "/v1/product-images/:id", "getProductImage", () =>
-        new HttpResponse(new Uint8Array([0xff, 0xd8]), { headers: { "Content-Type": "image/jpeg" } }),
+      on(
+        "get",
+        "/v1/product-images/:id",
+        "getProductImage",
+        () => new HttpResponse(new Uint8Array([0xff, 0xd8]), { headers: { "Content-Type": "image/jpeg" } }),
       ),
       on<Schemas["ModifierGroupUpdate"]>("post", "/v1/modifier-groups", "createModifierGroup", (b) =>
         this.menu.saveGroup(b, ""),

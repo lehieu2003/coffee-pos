@@ -76,6 +76,9 @@
   --container-narrow: 480px;
   --container-split: 760px;
 
+  /* Khung của ảnh món, ở form và ở ô món. */
+  --aspect-photo: 4 / 3;
+
   --radius-*: initial;
   --radius-control: 6px;
   --radius-card: 12px;

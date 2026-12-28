@@ -65,12 +65,19 @@ func server() http.Handler {
 	mux.Handle("POST /v1/auth/logout", reply(http.StatusNoContent, ""))
 	mux.Handle("GET /v1/me", reply(http.StatusOK, staff))
 	mux.Handle("GET /v1/staff", reply(http.StatusUnauthorized, `{"code":"unauthenticated","message":"Hết phiên"}`))
+	mux.HandleFunc("GET /v1/events", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, ":\n\n")
+		_ = http.NewResponseController(w).Flush()
+		<-r.Context().Done()
+	})
 	mux.HandleFunc("POST /v1/categories", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(strings.NewReader(string(body)))
 		requests <- r
 		reply(http.StatusConflict, `{"code":"version_conflict","message":"Đã đổi"}`)(w, r)
 	})
+	serveImages(mux)
 	return mux
 }
 
@@ -221,10 +228,13 @@ func TestBuiltPage(t *testing.T) {
 	w := checkPage(t)
 
 	// Phiên hết hạn: Go báo bằng sự kiện, và hộp đăng nhập lại hiện trên app.
+	eval(t, w, `window.changes = []; window.mygo.on("changed", (c) => window.changes.push(c.topics.join())); return true`)
 	eval(t, w, `(await fetch("`+origin()+`/v1/staff", {headers: {"X-Pos-Visit": `+visit+`}})).status`)
 	waitFor(t, w, `document.querySelector("[role=dialog] input[type=password]") && `+appShown)
 	eval(t, w, fill+`fill("[role=dialog] input[type=password]", "mat-khau"); document.querySelector("[role=dialog] button[type=submit]").click(); return true`)
 	waitFor(t, w, `!document.querySelector("[role=dialog]")`)
+	// Đăng nhập lại thì luồng sự kiện nối lại, và trang được báo mọi nhóm dữ liệu.
+	waitFor(t, w, `window.changes.includes("menu,orders,settings,shifts")`)
 	if got := eval(t, w, `window.violations`); got != "[]" {
 		t.Errorf("giao diện vi phạm CSP: %s", got)
 	}

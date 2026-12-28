@@ -6,11 +6,13 @@ import (
 	"image"
 	"image/jpeg"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/google/uuid"
 
+	"github.com/lehieu2003/coffee-pos/server/internal/events"
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
 )
 
@@ -98,4 +100,31 @@ func TestOnlyImagesMayBeLarge(t *testing.T) {
 
 	s.do(t, request{method: "POST", path: "/v1/categories", token: token, body: strings.Repeat(" ", 1<<20) + "{}"}).
 		wantError(t, http.StatusRequestEntityTooLarge, "payload_too_large", "")
+}
+
+func TestImageWritesAnnounceMenu(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	token := s.session(t, s.addUser(t, "quanly", "manager"))
+	product := s.addProduct(t, token)
+	stream := s.listen(t)
+	for _, c := range []struct {
+		method  string
+		version int
+		body    string
+		status  int
+		topics  []string
+	}{
+		{"PUT", 1, jpegPhoto(t), http.StatusOK, []string{events.Menu}},
+		{"PUT", 1, jpegPhoto(t), http.StatusConflict, nil},
+		{"PUT", 2, "hỏng", http.StatusBadRequest, nil},
+		{"DELETE", 2, "", http.StatusOK, []string{events.Menu}},
+		{"DELETE", 3, "", http.StatusOK, nil}, // Không còn gì để bỏ.
+	} {
+		path := fmt.Sprintf("/v1/products/%s/image?version=%d", product.Id, c.version)
+		s.do(t, request{method: c.method, path: path, token: token, body: c.body, contentType: "image/jpeg"}).want(t, c.status)
+		if got := s.announced(t, stream, events.Shifts); !slices.Equal(got, c.topics) {
+			t.Errorf("%s version %d: báo %v, cần %v", c.method, c.version, got, c.topics)
+		}
+	}
 }

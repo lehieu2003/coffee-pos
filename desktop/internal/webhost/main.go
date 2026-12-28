@@ -165,6 +165,7 @@ func (h *host) open(id string, a *app) error {
 	b, err := bridge.New(bridge.Options{
 		DefaultURL: h.server, Dir: a.dir, Secrets: a.secrets, Version: "0.1.0",
 		OnState:   func(s bridge.State) { a.emit("session", s) },
+		OnChange:  func(c bridge.Change) { a.emit("changed", c) },
 		OnClosing: func() { a.emit("closing", true) },
 	})
 	if err != nil {

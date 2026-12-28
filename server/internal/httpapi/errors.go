@@ -27,9 +27,6 @@ var (
 		Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
 		Message: "Máy chủ chưa phục vụ được, vui lòng thử lại sau ít giây",
 	}
-	errNotImplemented = APIError{
-		Status: http.StatusNotImplemented, Code: apierr.CodeNotImplemented, Message: "Chức năng này chưa có trên máy chủ",
-	}
 	errInternal = APIError{
 		Status: http.StatusInternalServerError, Code: apierr.CodeInternal, Message: "Máy chủ gặp lỗi, vui lòng thử lại",
 	}

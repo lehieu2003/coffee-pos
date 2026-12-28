@@ -33,7 +33,9 @@ interface Options<T> extends EditorProps<T> {
   content: unknown;
   /** Kiểm tra mọi ô, theo thứ tự mắt nhìn. */
   checks: () => Check[];
-  send: () => Promise<T>;
+  send: (item: T | null) => Promise<T>;
+  /** Phần gửi riêng sau khi mục đã nằm trên server, như ảnh. Không nêu khi không có gì để gửi. */
+  rest?: { noun: string; send: (saved: T) => Promise<T> };
   put: (menu: Menu, saved: T) => Menu;
   find: (menu: Menu) => T[];
   /** Phần nói thêm của lời báo đã lưu. */
@@ -49,10 +51,33 @@ const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1
 
 /** Phần chung của form món, nhóm và danh mục: kiểm tra, lưu, xung đột, và việc không rõ đã lưu chưa. */
 export function useEditor<T extends { id: string; name: string }>(options: Options<T>) {
-  const { item, data, noun, name, content, checks, send, put, find, note, onSaved } = options;
+  const { data, noun, name, content, checks, send, rest, put, find, note, onSaved } = options;
   const { fieldOf = (path) => path, duplicate, savingKey, isSaving, onDone, onReplace } = options;
+  /** Mục như server đang có theo lần lưu gần nhất của form này, và nội dung ứng với nó. */
+  const [item, setItem] = useState(options.item);
+  const now = JSON.stringify(content);
+  const [stored, setStored] = useState(now);
+  const dirty = now !== stored || rest !== undefined;
+
+  /** Gửi mục nếu nội dung đã đổi, rồi gửi phần riêng. Phần riêng lỗi thì lần sau chỉ gửi những gì chưa lưu. */
+  const store = async (): Promise<T> => {
+    const saved = item && now === stored ? item : await send(item);
+    if (!rest) return saved;
+    try {
+      return await rest.send(saved);
+    } catch (err) {
+      if (saved !== item) {
+        setItem(saved);
+        setStored(now);
+        data.saved((menu) => put(menu, saved));
+        toast(`Đã lưu ${name.trim()}, chưa lưu ${rest.noun}`);
+      }
+      throw err;
+    }
+  };
+
   const subject = `${capitalize(noun)} này`;
-  const saving = useMutation({ mutationKey: savingKey, mutationFn: send });
+  const saving = useMutation({ mutationKey: savingKey, mutationFn: store });
   const replacing = useMutation({ mutationKey: savingKey, mutationFn: data.fetchLatest });
   const busy = saving.isPending || replacing.isPending;
   const form = useForm(busy);
@@ -61,9 +86,6 @@ export function useEditor<T extends { id: string; name: string }>(options: Optio
   /** Lần lưu trước không có câu trả lời, nên có thể server đã ghi. */
   const uncertain = useRef(false);
 
-  const now = JSON.stringify(content);
-  const [initial] = useState(now);
-  const dirty = now !== initial;
   useUnsaved(
     saving.isPending ? leavingWhileSaving : dirty && (item ? `Bỏ thay đổi của ${item.name}?` : `Bỏ ${noun} đang nhập?`),
   );
@@ -140,6 +162,7 @@ export function useEditor<T extends { id: string; name: string }>(options: Optio
   };
 
   return {
+    item,
     title: item ? `Sửa ${noun}` : `${capitalize(noun)} mới`,
     busy,
     saving: saving.isPending,

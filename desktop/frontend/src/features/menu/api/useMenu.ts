@@ -1,10 +1,12 @@
 import { useEffect, useRef } from "react";
 import { api, ok } from "@/platform/api";
+import { useChanges } from "@/platform/changes";
 import { useList } from "@/platform/useList";
 import { can, useSession } from "@/platform/session";
 import type { Menu } from "../model/menu";
 import { menuKeys } from "./queryKeys";
 import { saveCategory, saveGroup, saveProduct } from "./saveMenu";
+import { savePhoto } from "./savePhoto";
 import { useStock } from "./useStock";
 
 /**
@@ -20,6 +22,7 @@ export function useMenu() {
     return { menu, step };
   });
   const { change, reload } = list;
+  useChanges({ menu: menuKeys.all });
 
   const { can: allowed } = useSession();
   const manage = allowed("menu.manage");
@@ -42,7 +45,7 @@ export function useMenu() {
       reload();
     },
     /** Các việc lưu. `item` null là thêm mới. */
-    save: { product: saveProduct, group: saveGroup, category: saveCategory },
+    save: { product: saveProduct, group: saveGroup, category: saveCategory, photo: savePhoto },
     stock: useStock(list.data?.step ?? 0, () => ++steps.current, list.recover),
   };
 }

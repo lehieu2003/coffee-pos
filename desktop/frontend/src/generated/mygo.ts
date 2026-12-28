@@ -4,6 +4,14 @@ import { bind, event } from "mygo-runtime";
 
 // ---- Types ----
 
+/** Change báo cho trang những nhóm dữ liệu cần tải lại. Nó không mang dữ liệu. */
+export interface Change {
+  /** Topics là các nhóm đã đổi: menu, orders, settings, shifts. Vừa nối lại thì có đủ mọi nhóm, vì có thể đã lỡ. */
+  topics: string[];
+  /** Visit là lượt dùng nhận lời báo; trang bỏ qua lời báo của lượt khác. */
+  visit: number;
+}
+
 /** Problem là lỗi hiện được cho người dùng. */
 export interface Problem {
   code: string;
@@ -91,6 +99,8 @@ export const Window = {
 export const events = {
   /** sessionChanged báo trạng thái đăng nhập và kết nối vừa đổi. */
   session: event<State>("session"),
+  /** changed báo những nhóm dữ liệu vừa đổi trên server. Màn hình nghe bằng useChanges. */
+  changed: event<Change>("changed"),
   /** closing báo cửa sổ sắp đóng mà còn nội dung chưa lưu; trang hỏi người dùng rồi gọi Window.Leave. */
   closing: event<boolean>("closing"),
 } as const;
