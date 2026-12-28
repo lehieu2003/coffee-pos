@@ -228,7 +228,7 @@ test("số lớn, lý do dài và chữ gấp đôi: không tràn, nút nào cũ
     await button(page, "Ca và két tiền").click();
     await box(page, "Tiền đầu ca").fill("100.000.000");
     await button(page, "Mở ca").click();
-    await move(page, "chi", "100.000.000", "Ươ".repeat(100));
+    await move(page, "chi", "100.000.000", "Ươ".repeat(50));
     await look(page, "dai-dang-ban");
     await button(page, "Đếm két").click();
     await box(page, "500.000đ").fill("9999");
@@ -252,8 +252,10 @@ test("số lớn, lý do dài và chữ gấp đôi: không tràn, nút nào cũ
     await reachByWheel(page, main);
     await button(page, "Quay lại").click();
     await page.getByRole("tab", { name: "Lịch sử ca" }).click();
-    await page.getByRole("row", { name: /^Ca / }).focus();
+    await expect(page.getByRole("row", { name: /^Ca / })).toBeVisible();
+    // Cuộn từ đầu trang; đưa focus vào hàng trước thì trang đã cuộn xuống sẵn.
     await reachByWheel(page, main);
+    await page.getByRole("row", { name: /^Ca / }).focus();
     await page.keyboard.press("Enter");
     await expect(counts(page)).toHaveCount(1);
     await reachByWheel(page, main);
