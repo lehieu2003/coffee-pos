@@ -97,8 +97,9 @@ test("thêm, đổi và bỏ ảnh của món, qua Caddy và server thật", asy
   await page.getByRole("alertdialog").getByRole("button", { name: "Bỏ ảnh" }).click();
   await expect(field(page).locator("img")).toHaveCount(0);
   await button(page, "Lưu").click();
-  await expect(page.getByText(`Đã lưu ${product.name}`)).toBeVisible();
-  expect(await latest()).toMatchObject({ version: 3 });
+  // Thông báo của lần lưu trước có thể còn trên màn hình, nên hỏi thẳng server.
+  await expect.poll(async () => (await latest())?.version).toBe(3);
+  await expect(field(page)).toHaveCount(0);
   expect((await latest())?.image_id).toBeUndefined();
   expect((await call("GET", `/v1/product-images/${first?.image_id}`)).status).toBe(404);
 });
