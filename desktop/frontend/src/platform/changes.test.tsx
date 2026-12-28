@@ -3,7 +3,7 @@ import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { act, screen as page } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { useState } from "react";
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { staff } from "@/test/host";
 import { renderScreen } from "@/test/render";
 import { at, failure, handle, offline } from "@/test/server";
@@ -177,4 +177,79 @@ test("danh sách nhiều trang: đọc lại mọi trang đã tải, không quay
   await page.findByText("đầu lần 1, sau lần 1");
   act(() => host.change(["orders"]));
   expect(await page.findByText("đầu lần 2, sau lần 2")).toBeVisible();
+});
+
+test("nhiều hook cùng khóa thì một lời báo chỉ đọc mỗi truy vấn một lần", async () => {
+  const reads = counted();
+  function Twice() {
+    useChanges({ menu: ["menu"] });
+    useChanges({ menu: ["menu", "all"], settings: ["settings"] });
+    return <View />;
+  }
+  const { host } = await renderScreen(screen(Twice));
+  await page.findByText("Danh mục: Bản 1");
+  await page.findByText("Quán: Quán 1");
+  act(() => host.change(["menu", "settings"]));
+  await page.findByText("Danh mục: Bản 2");
+  await settle();
+  expect(reads).toEqual({ menu: 2, settings: 2 });
+});
+
+describe("truy vấn đang ẩn", () => {
+  /** Màn có phần menu mở và đóng được; dữ liệu của phần đó được coi là mới trong một phút. */
+  function Hiding() {
+    const [open, setOpen] = useState(true);
+    useChanges({ menu: ["menu"] });
+    return (
+      <>
+        <h1>Thử</h1>
+        <button type="button" onClick={() => setOpen(!open)}>
+          Đổi
+        </button>
+        {open && <Part />}
+      </>
+    );
+  }
+  function Part() {
+    const menu = useQuery({
+      queryKey: ["menu"],
+      // Không nhận signal, nên đóng phần này không hủy lần đọc đang chạy.
+      queryFn: () => ok(api.GET("/v1/menu")),
+      staleTime: 60_000,
+    });
+    return <p>Danh mục: {menu.data?.categories.map((c) => c.name).join(", ")}</p>;
+  }
+
+  test("không đọc ngay, nhưng mở lại thì đọc bản mới", async () => {
+    const reads = counted();
+    const { host, user } = await renderScreen(screen(Hiding));
+    const toggle = () => user.click(page.getByRole("button", { name: "Đổi" }));
+    await page.findByText("Danh mục: Bản 1");
+    await toggle();
+    await toggle();
+    await settle();
+    expect(reads.menu).toBe(1);
+    await toggle();
+    act(() => host.change(["menu"]));
+    await settle();
+    expect(reads.menu).toBe(1);
+    await toggle();
+    await page.findByText("Danh mục: Bản 2");
+  });
+
+  test("lần đọc bắt đầu trước thay đổi mà xong sau khi ẩn thì vẫn bị coi là cũ", async () => {
+    let release = () => {};
+    const reads = counted((n) =>
+      n === 1 ? new Promise<undefined>((resolve) => (release = () => resolve(undefined))) : undefined,
+    );
+    const { host, user } = await renderScreen(screen(Hiding));
+    const toggle = () => user.click(page.getByRole("button", { name: "Đổi" }));
+    await expect.poll(() => reads.menu).toBe(1);
+    await toggle();
+    act(() => host.change(["menu"]));
+    act(() => release());
+    await settle();
+    await toggle();
+    await page.findByText("Danh mục: Bản 2");
+  });
 });

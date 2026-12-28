@@ -52,8 +52,8 @@ func (s *server) streams(t *testing.T) <-chan connection {
 	return opened
 }
 
-// following là bridge đang chạy với nhịp nhanh cho test, và các lời báo nó gửi cho trang.
-func following(t *testing.T, url string) (*Bridge, <-chan Change) {
+// following là bridge đang chạy với nhịp nhanh cho test, và các lời báo nó gửi cho trang. prepare chạy trước khi nó nối.
+func following(t *testing.T, url string, prepare ...func(*Bridge)) (*Bridge, <-chan Change) {
 	t.Helper()
 	changes := make(chan Change, 100)
 	b, err := New(Options{
@@ -64,6 +64,9 @@ func following(t *testing.T, url string) (*Bridge, <-chan Change) {
 		t.Fatal(err)
 	}
 	b.pace = pace{first: 10 * time.Millisecond, longest: 50 * time.Millisecond, steady: time.Hour, quiet: 5 * time.Second, gap: 20 * time.Millisecond}
+	for _, fn := range prepare {
+		fn(b)
+	}
 	ctx, stop := context.WithCancel(t.Context())
 	b.Start(ctx)
 	t.Cleanup(func() {

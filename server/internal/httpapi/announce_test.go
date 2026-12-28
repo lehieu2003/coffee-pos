@@ -21,7 +21,7 @@ import (
 func (s server) listen(t *testing.T) *events.Stream {
 	t.Helper()
 	hub := events.NewHub(s.pool, slog.New(slog.DiscardHandler))
-	return s.run(t, hub)
+	return s.run(t.Context(), t, hub)
 }
 
 // announced trả các topic đã báo từ lần gọi trước. PostgreSQL giữ thứ tự commit, nên lời báo gửi sau cùng đến sau cùng.

@@ -30,7 +30,7 @@ func (b *Bridge) stream(ctx context.Context, address, token string, visit int) e
 	req.Header.Set("Accept-Encoding", "identity") // Nén thì proxy có thể giữ sự kiện lại cho đủ khối.
 	req.Header.Set("Authorization", "Bearer "+token)
 	// Không dùng chung Timeout với API, vì nó tính cả lúc đọc nội dung.
-	resp, err := (&http.Client{CheckRedirect: b.http.CheckRedirect}).Do(req)
+	resp, err := (&http.Client{Transport: b.http.Transport, CheckRedirect: b.http.CheckRedirect}).Do(req)
 	if err != nil {
 		return errOffline
 	}

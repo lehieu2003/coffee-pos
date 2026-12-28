@@ -7,8 +7,14 @@ import (
 	"github.com/google/uuid"
 )
 
-// MaxPerStaff là số luồng cùng lúc của một nhân viên. Mỗi máy đang đăng nhập dùng một luồng.
-const MaxPerStaff = 10
+const (
+	// MaxPerSession là số luồng cùng lúc của một phiên. Mỗi máy có phiên riêng và cần một luồng; chỗ thứ hai để máy vừa đứt
+	// mạng nối lại được trong khi luồng cũ của nó chưa đóng.
+	MaxPerSession = 2
+	// MaxPerStaff là mức trần của một nhân viên trên mọi phiên. Nó cao hơn nhiều số máy của một quán, và chỉ để một tài khoản
+	// không mở được số luồng không giới hạn bằng cách đăng nhập nhiều lần.
+	MaxPerStaff = 50
+)
 
 // ErrClosed nghĩa là server đang dừng nên không mở thêm luồng.
 var ErrClosed = errors.New("server đang dừng")
@@ -17,6 +23,7 @@ var ErrClosed = errors.New("server đang dừng")
 type Stream struct {
 	hub     *Hub
 	staff   uuid.UUID
+	session uuid.UUID
 	pending map[string]bool // hub.mu giữ
 	ready   chan struct{}
 	done    chan struct{}
@@ -83,18 +90,31 @@ func (h *Hub) close() {
 	clear(h.streams)
 }
 
-// Subscribe mở một luồng cho nhân viên; người gọi phải Close. Quá MaxPerStaff thì luồng cũ nhất của người đó đóng: từ chối
-// luồng mới thì một máy vừa đứt mạng vài lần sẽ bị chính các luồng chết của nó chặn lại.
-func (h *Hub) Subscribe(staff uuid.UUID) (*Stream, error) {
+// Subscribe mở một luồng cho một phiên của nhân viên; người gọi phải Close. Quá MaxPerSession thì luồng cũ nhất của phiên đó
+// đóng, quá MaxPerStaff thì luồng cũ nhất của người đó đóng: từ chối luồng mới thì một máy vừa đứt mạng vài lần sẽ bị chính
+// các luồng chết của nó chặn lại.
+func (h *Hub) Subscribe(staff, session uuid.UUID) (*Stream, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.closed {
 		return nil, ErrClosed
 	}
+	var own []*Stream
+	for _, s := range h.streams[staff] {
+		if s.session == session {
+			own = append(own, s)
+		}
+	}
+	if len(own) >= MaxPerSession {
+		h.removeLocked(own[0])
+	}
 	if streams := h.streams[staff]; len(streams) >= MaxPerStaff {
 		h.removeLocked(streams[0])
 	}
-	s := &Stream{hub: h, staff: staff, pending: map[string]bool{}, ready: make(chan struct{}, 1), done: make(chan struct{})}
+	s := &Stream{
+		hub: h, staff: staff, session: session,
+		pending: map[string]bool{}, ready: make(chan struct{}, 1), done: make(chan struct{}),
+	}
 	h.streams[staff] = append(h.streams[staff], s)
 	return s, nil
 }

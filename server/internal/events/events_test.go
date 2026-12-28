@@ -42,9 +42,15 @@ func start(t *testing.T, pool *pgxpool.Pool) *events.Hub {
 // all là mọi topic theo thứ tự của Take.
 var all = []string{events.Menu, events.Orders, events.Settings, events.Shifts}
 
+// follow mở luồng của một máy mới.
 func follow(t *testing.T, h *events.Hub, staff uuid.UUID) *events.Stream {
 	t.Helper()
-	s, err := h.Subscribe(staff)
+	return followSession(t, h, staff, uuid.New())
+}
+
+func followSession(t *testing.T, h *events.Hub, staff, session uuid.UUID) *events.Stream {
+	t.Helper()
+	s, err := h.Subscribe(staff, session)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,40 +211,6 @@ func TestStreamsShareOneConnection(t *testing.T) {
 	}
 }
 
-// Quá giới hạn thì luồng cũ nhất của chính người đó đóng, vì nó thường là luồng chết của máy vừa nối lại.
-func TestLimitClosesOldestOfSameStaff(t *testing.T) {
-	t.Parallel()
-	h := start(t, dbtest.New(t))
-	lan := uuid.New()
-	other := follow(t, h, uuid.New())
-	streams := make([]*events.Stream, 0, events.MaxPerStaff+1)
-	for range events.MaxPerStaff + 1 {
-		streams = append(streams, follow(t, h, lan))
-	}
-	closed := func(s *events.Stream) bool {
-		select {
-		case <-s.Done():
-			return true
-		default:
-			return false
-		}
-	}
-	for i, s := range streams {
-		if closed(s) != (i == 0) {
-			t.Errorf("luồng %d: đóng = %v", i, closed(s))
-		}
-	}
-	if closed(other) {
-		t.Error("luồng của người khác bị đóng")
-	}
-	// Đóng rồi thì trả lại chỗ.
-	streams[1].Close()
-	follow(t, h, lan)
-	if closed(streams[2]) {
-		t.Error("luồng đã đóng vẫn bị tính")
-	}
-}
-
 func TestStopClosesStreams(t *testing.T) {
 	t.Parallel()
 	h := events.NewHub(dbtest.New(t), slog.New(slog.DiscardHandler))
@@ -258,7 +230,7 @@ func TestStopClosesStreams(t *testing.T) {
 			t.Fatalf("%s không dừng", name)
 		}
 	}
-	if _, err := h.Subscribe(uuid.New()); !errors.Is(err, events.ErrClosed) {
+	if _, err := h.Subscribe(uuid.New(), uuid.New()); !errors.Is(err, events.ErrClosed) {
 		t.Errorf("mở luồng sau khi dừng: %v", err)
 	}
 }

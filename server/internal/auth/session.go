@@ -46,9 +46,15 @@ func WithSession(ctx context.Context, s Session) context.Context {
 	return audit.WithActor(context.WithValue(ctx, sessionKey{}, s), s.Principal.StaffID)
 }
 
+// SessionFrom trả về phiên của yêu cầu; false khi yêu cầu chưa đăng nhập.
+func SessionFrom(ctx context.Context) (Session, bool) {
+	s, ok := ctx.Value(sessionKey{}).(Session)
+	return s, ok
+}
+
 // PrincipalFrom trả về nhân viên đang gọi API; false khi yêu cầu chưa đăng nhập.
 func PrincipalFrom(ctx context.Context) (Principal, bool) {
-	s, ok := ctx.Value(sessionKey{}).(Session)
+	s, ok := SessionFrom(ctx)
 	return s.Principal, ok
 }
 
@@ -77,7 +83,7 @@ func ClearAttempts(ctx context.Context, tx pgx.Tx, staffID uuid.UUID) error {
 // bị khóa đến hết tx, nên việc thu hồi đến sau phải chờ tx xong. Dùng cho thao tác nhạy cảm có thể chạy rất lâu sau
 // bước xác thực của httpapi.
 func Reauthenticate(ctx context.Context, tx pgx.Tx) (Principal, error) {
-	session, ok := ctx.Value(sessionKey{}).(Session)
+	session, ok := SessionFrom(ctx)
 	if !ok {
 		return Principal{}, ErrUnauthenticated
 	}
@@ -124,7 +130,7 @@ func (s *Service) Authenticate(ctx context.Context, token string) (Session, erro
 // Recheck đọc lại phiên trong ctx, cho việc kéo dài sau bước xác thực như luồng sự kiện. Phiên bị xóa hoặc hết hạn, hay tài
 // khoản bị khóa, thì trả ErrUnauthenticated. Nó không khóa gì; việc ghi nhạy cảm thì dùng Reauthenticate.
 func (s *Service) Recheck(ctx context.Context) (Principal, error) {
-	session, ok := ctx.Value(sessionKey{}).(Session)
+	session, ok := SessionFrom(ctx)
 	if !ok {
 		return Principal{}, ErrUnauthenticated
 	}
@@ -148,7 +154,7 @@ func (s *Service) findSession(ctx context.Context, where string, arg any) (Sessi
 
 // Logout xóa phiên trong ctx.
 func (s *Service) Logout(ctx context.Context) error {
-	session, ok := ctx.Value(sessionKey{}).(Session)
+	session, ok := SessionFrom(ctx)
 	if !ok {
 		return ErrUnauthenticated
 	}

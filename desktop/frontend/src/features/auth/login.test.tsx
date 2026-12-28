@@ -194,7 +194,7 @@ describe("hết phiên", () => {
     await act(async () => host.expire());
     await relogin();
     expect(username()).toHaveValue("lan");
-    expect(password()).toHaveFocus();
+    await waitFor(() => expect(password()).toHaveFocus(), { timeout: 2000 });
     expect(screen.queryByRole("button", { name: "Máy chủ" })).toBeNull();
     await user.keyboard("{Escape}");
     await relogin();
@@ -202,6 +202,46 @@ describe("hết phiên", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(screen.getByLabelText("Tên món")).toHaveValue("Bạc xỉu");
     expect(screen.getByLabelText("Tên món")).toHaveFocus();
+  });
+
+  test("hộp tự hiện lúc đang gõ thì các phím tiếp theo không rơi vào ô nào của hộp", async () => {
+    host.signIn(lan);
+    const { user } = await renderApp(drafts);
+    await user.type(await screen.findByLabelText("Tên món"), "Bạc x");
+    await act(async () => host.expire());
+    const dialog = await relogin();
+    // Người dùng chưa kịp nhìn lên, vẫn gõ nốt rồi sang ô kế tiếp.
+    await user.keyboard("ỉu{Tab}35000 ");
+    expect(password()).toHaveValue("");
+    expect(username()).toHaveValue("lan");
+    expect(dialog).toHaveFocus();
+    // Ngừng gõ thì ô mật khẩu sẵn sàng.
+    await waitFor(() => expect(password()).toHaveFocus(), { timeout: 2000 });
+    await user.keyboard("dung{Enter}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByLabelText("Tên món")).toHaveValue("Bạc x");
+    expect(screen.getByLabelText("Tên món")).toHaveFocus();
+  });
+
+  test("vừa Enter để lưu, hoặc không gõ gì, thì ô mật khẩu nhận focus ngay", async () => {
+    host.signIn(lan);
+    const { user } = await renderApp(drafts);
+    await user.type(await screen.findByLabelText("Tên món"), "Trà{Enter}");
+    await act(async () => host.expire());
+    await relogin();
+    expect(password()).toHaveFocus();
+  });
+
+  test("app quá cũ mà hộp hiện lúc đang gõ thì phím cách không bấm nhầm Đăng xuất", async () => {
+    host.signIn(lan);
+    const { user } = await renderApp(drafts);
+    await user.type(await screen.findByLabelText("Tên món"), "Bạc");
+    await act(async () => void host.set({ required_version: "0.2.0", needs_login: true }));
+    await relogin();
+    await user.keyboard(" xỉu ");
+    expect(getSession().staff).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: "Đăng xuất" }));
+    await waitFor(() => expect(getSession().staff).toBeNull());
   });
 
   test("người khác đăng nhập thì màn cũ và dữ liệu cũ bị bỏ", async () => {

@@ -153,7 +153,8 @@ func New(o Options) (*Bridge, error) {
 	}
 	b.state = State{ServerURL: address, Version: o.Version, Starting: true, Online: true}
 	b.http = &http.Client{
-		Timeout: requestTimeout,
+		Transport: newTransport(),
+		Timeout:   requestTimeout,
 		// Đi theo chuyển hướng có thể gửi mật khẩu hoặc token đến nơi khác.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}

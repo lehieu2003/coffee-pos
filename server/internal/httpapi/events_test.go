@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -20,14 +21,14 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
 )
 
-// run chạy hub đến khi test xong, và trả một luồng của nó sau khi đã nghe được database.
-func (s server) run(t *testing.T, hub *events.Hub) *events.Stream {
+// run chạy hub đến khi ctx bị hủy hoặc test xong, và trả một luồng của nó sau khi đã nghe được database.
+func (s server) run(ctx context.Context, t *testing.T, hub *events.Hub) *events.Stream {
 	t.Helper()
-	stream, err := hub.Subscribe(uuid.New())
+	stream, err := hub.Subscribe(uuid.New(), uuid.New())
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx, stop := context.WithCancel(t.Context())
+	ctx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -49,6 +50,12 @@ func (s server) run(t *testing.T, hub *events.Hub) *events.Stream {
 // live là s chạy trên cổng thật, với giới hạn thời gian ngắn hơn nhiều so với tuổi của luồng.
 func (s server) live(t *testing.T) string {
 	t.Helper()
+	return s.liveUntil(t.Context(), t).URL
+}
+
+// liveUntil như live, và hub dừng khi ctx bị hủy, như lúc server tắt.
+func (s server) liveUntil(ctx context.Context, t *testing.T) *httptest.Server {
+	t.Helper()
 	hub := events.NewHub(s.pool, slog.New(slog.DiscardHandler))
 	handler := httpapi.NewWithHub(s.pool, config.Config{MinDesktopVersion: "1.2.3"},
 		slog.New(slog.NewJSONHandler(s.logs, nil)), authtest.NewHasher(), hub)
@@ -56,8 +63,8 @@ func (s server) live(t *testing.T) string {
 	h.Config.ReadTimeout, h.Config.WriteTimeout = time.Second, time.Second
 	h.Start()
 	t.Cleanup(h.Close)
-	s.run(t, hub) // Dừng trước h.Close, vốn chờ mọi luồng đóng.
-	return h.URL
+	s.run(ctx, t, hub) // Dừng trước h.Close, vốn chờ mọi luồng đóng.
+	return h
 }
 
 // open mở luồng sự kiện. lines đóng khi luồng đóng.
@@ -159,6 +166,59 @@ func TestEventStreamClosesWithSession(t *testing.T) {
 	}
 }
 
+// openWithoutBody mở luồng bằng một yêu cầu khai có thân mà không gửi. net/http đọc thân trước khi trả lời, nên việc đó phải
+// có hạn. Kênh trả về đóng khi server ngắt kết nối.
+func openWithoutBody(t *testing.T, url, token string) <-chan struct{} {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", strings.TrimPrefix(url, "http://"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	if _, err := io.WriteString(conn, "GET /v1/events HTTP/1.1\r\nHost: pos\r\nAuthorization: Bearer "+token+"\r\nContent-Length: 1\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan struct{})
+	go func() {
+		defer close(closed)
+		_, _ = io.Copy(io.Discard, conn)
+	}()
+	return closed
+}
+
+func TestEventStreamWithMissingBodyClosesWithSession(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	url := s.live(t)
+	id := s.addUser(t, "thungan", "cashier")
+	closed := openWithoutBody(t, url, s.session(t, id))
+	time.Sleep(2 * time.Second) // Quá ReadTimeout.
+	s.exec(t, "DELETE FROM sessions WHERE user_id = $1", id)
+	select {
+	case <-closed:
+	case <-time.After(20 * time.Second):
+		t.Fatal("luồng còn sống sau khi phiên bị thu hồi")
+	}
+}
+
+func TestEventStreamWithMissingBodyDoesNotDelayShutdown(t *testing.T) {
+	t.Parallel()
+	s := newServer(t)
+	ctx, stop := context.WithCancel(t.Context())
+	defer stop()
+	h := s.liveUntil(ctx, t)
+	token := s.session(t, s.addUser(t, "thungan", "cashier"))
+	openWithoutBody(t, h.URL, token)
+	time.Sleep(2 * time.Second)
+	stop()
+	stopping, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+	defer cancel()
+	if err := h.Config.Shutdown(stopping); err != nil {
+		t.Errorf("server không dừng được: %v", err)
+		h.CloseClientConnections()
+	}
+}
+
 func TestEventStreamNeedsSession(t *testing.T) {
 	t.Parallel()
 	s := newServer(t)
@@ -200,7 +260,7 @@ func TestEventStreamDropsClientThatStopsReading(t *testing.T) {
 		r.Header.Set("Authorization", "Bearer "+manager)
 		handler.ServeHTTP(&stuck{ResponseRecorder: httptest.NewRecorder()}, r)
 	}()
-	s.run(t, hub)
+	s.run(t.Context(), t, hub)
 	s.call(t, manager, "POST", "/v1/categories", object{"name": "Trà", "position": 0, "active": true}).want(t, http.StatusCreated)
 	select {
 	case <-done:

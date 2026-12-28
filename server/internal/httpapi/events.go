@@ -31,18 +31,18 @@ type eventHandlers struct {
 }
 
 func (h eventHandlers) StreamEvents(ctx context.Context, _ StreamEventsRequestObject) (StreamEventsResponseObject, error) {
-	principal, ok := auth.PrincipalFrom(ctx)
+	session, ok := auth.SessionFrom(ctx)
 	if !ok {
 		return nil, auth.ErrUnauthenticated
 	}
-	stream, err := h.hub.Subscribe(principal.StaffID)
+	stream, err := h.hub.Subscribe(session.Principal.StaffID, session.ID)
 	if errors.Is(err, events.ErrClosed) {
 		return nil, errUnavailable
 	}
 	if err != nil {
 		return nil, err
 	}
-	return eventStream{h, ctx, principal, stream}, nil
+	return eventStream{h, ctx, session.Principal, stream}, nil
 }
 
 // eventStream là một luồng SSE đang mở. Kiểu do code sinh ra không dùng được, vì nó không đặt hạn cho từng lần ghi.
@@ -59,10 +59,7 @@ func (s eventStream) VisitStreamEventsResponse(w http.ResponseWriter) error {
 	ctx, stop := withoutRequestTimeout(s.ctx)
 	defer stop()
 	control := http.NewResponseController(w)
-	// ReadTimeout của http.Server làm hỏng cả yêu cầu đang trả lời. Mỗi lần ghi đặt lại hạn, nên WriteTimeout không còn tác dụng.
-	if err := control.SetReadDeadline(time.Time{}); err != nil {
-		return err
-	}
+	// Mỗi lần ghi đặt lại hạn, nên WriteTimeout của http.Server không còn tác dụng.
 	send := func(text string) bool {
 		if control.SetWriteDeadline(time.Now().Add(streamWriteTimeout)) != nil {
 			return false
@@ -72,14 +69,22 @@ func (s eventStream) VisitStreamEventsResponse(w http.ResponseWriter) error {
 		}
 		return control.Flush() == nil
 	}
-	// Để phần cuối của phản hồi còn gửi được.
-	defer func() { _ = control.SetWriteDeadline(time.Now().Add(streamWriteTimeout)) }()
+	// Để phần cuối của phản hồi còn gửi được, và để net/http không chờ mãi một thân chưa đến khi nó dọn yêu cầu.
+	defer func() {
+		_ = control.SetWriteDeadline(time.Now().Add(streamWriteTimeout))
+		_ = control.SetReadDeadline(time.Now().Add(streamWriteTimeout))
+	}()
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.WriteHeader(http.StatusOK)
 	// Có nội dung ngay thì app và proxy biết luồng đã mở.
 	if !send(":\n\n") {
 		return nil
+	}
+	// ReadTimeout của http.Server làm hỏng cả yêu cầu đang trả lời, nên luồng phải bỏ nó. Chỉ bỏ sau lần ghi đầu: yêu cầu khai
+	// có thân mà không gửi thì lần ghi đó chờ thân, và không có hạn thì chờ mãi, kể cả khi phiên bị thu hồi hay server dừng.
+	if err := control.SetReadDeadline(time.Time{}); err != nil {
+		return err
 	}
 	check := time.NewTicker(streamCheckEvery)
 	defer check.Stop()

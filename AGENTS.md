@@ -40,7 +40,7 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 - Việc ghi bị lỗi thì hỏi `isUnclear(err)`: true là server có thể đã ghi, kể cả khi nhận 503, nên màn hình nói "chưa rõ" và đọc lại từ server.
 - 403 `forbidden`: app tự đọc lại quyền, đóng màn không còn được dùng và báo người dùng. Màn hình không tự xử lý, và không hẹn tải lại khi `isForbidden(err)`.
 - Trường được gửi cả danh sách mà không có `version`, như vai trò, thì đọc lại trong cùng `mutationFn` rồi chỉ áp phần người dùng đã đổi. Đọc lỗi thì không ghi.
-- Dữ liệu có thể đổi từ máy khác thì gọi `useChanges({ orders: ["orders"] })`, với giá trị là phần đầu `queryKey` cần đọc lại. Hook tự lo lúc đứt mạng và hết phiên. Form giữ nội dung đang gõ trong state riêng, không chép lại từ truy vấn. Test giả lời báo bằng `host.change(["orders"])`.
+- Dữ liệu có thể đổi từ máy khác thì gọi `useChanges({ menu: menuKeys.all })` của `platform/changes` trong `api/` của tính năng, với giá trị là phần đầu `queryKey` cần đọc lại. Hook tự lo lúc đứt mạng, hết phiên và truy vấn đang ẩn; nhân viên chưa có topic. Form giữ nội dung đang gõ trong state riêng, không chép lại từ truy vấn. Test giả lời báo bằng `host.change(["orders"])`.
 - Hẹn tải lại bằng `refetchInterval` của `useQuery`, không dùng `setInterval`: trong lúc hết phiên, các lần gọi theo nhịp cố định dồn lại rồi cùng gửi đi.
 - Chỉ mở hộp thoại từ thao tác của người dùng hoặc từ kết quả của một lời gọi API, không từ timer, để không gì nằm trên hộp đăng nhập lại.
 - Màn hình có nội dung chưa lưu thì gọi `useUnsaved(dirty && "Bỏ thay đổi của …?")`, và gọi hàm nó trả về trước khi tự bỏ nội dung đó. Đổi màn, đăng xuất, đóng cửa sổ và thoát app tự hỏi. Hết phiên hoặc đổi người dùng thì không hỏi.
