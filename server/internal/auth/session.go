@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
-	"net/http"
 	"slices"
 	"time"
 
@@ -60,7 +59,7 @@ func PrincipalFrom(ctx context.Context) (Principal, bool) {
 
 // ErrUnauthenticated là lỗi khi thiếu phiên hoặc phiên không còn hiệu lực.
 var ErrUnauthenticated error = apierr.Error{
-	Status: http.StatusUnauthorized, Code: apierr.CodeUnauthenticated,
+	Code:    apierr.CodeUnauthenticated,
 	Message: "Phiên đăng nhập không còn hiệu lực, vui lòng đăng nhập lại",
 }
 

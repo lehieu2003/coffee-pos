@@ -21,7 +21,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
 )
 
 // fixture là service trên một database riêng, cùng ctx của một quản lý và một barista.

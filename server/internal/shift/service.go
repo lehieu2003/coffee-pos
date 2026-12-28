@@ -6,7 +6,6 @@ package shift
 
 import (
 	"context"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -16,8 +15,8 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/events"
-	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/idempotency"
 )
 
 // Trạng thái ca và loại thu chi trong hợp đồng.
@@ -117,15 +116,15 @@ func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, now: 
 func (s *Service) clock() time.Time { return s.now().UTC().Truncate(time.Microsecond) }
 
 func invalid(code, field, message string) error {
-	return apierr.Error{Status: http.StatusBadRequest, Code: code, Message: message, Field: field}
+	return apierr.Error{Code: code, Message: message, Field: field}
 }
 
 func conflict(code, message string) error {
-	return apierr.Error{Status: http.StatusConflict, Code: code, Message: message}
+	return apierr.Error{Code: code, Message: message}
 }
 
 var (
-	errNotFound      = apierr.Error{Status: http.StatusNotFound, Code: apierr.CodeNotFound, Message: "Không tìm thấy ca"}
+	errNotFound      = apierr.Error{Code: apierr.CodeNotFound, Message: "Không tìm thấy ca"}
 	errAlreadyOpen   = conflict(apierr.CodeShiftAlreadyOpen, "Đã có ca chưa chốt, hãy tải lại để xem ca đó")
 	errClosed        = conflict(apierr.CodeInvalidState, "Ca này đã chốt")
 	errCounting      = conflict(apierr.CodeInvalidState, "Ca đang đếm két, không ghi thu chi được nữa")

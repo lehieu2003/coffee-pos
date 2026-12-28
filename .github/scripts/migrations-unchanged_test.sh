@@ -14,7 +14,7 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 cd "$repo"
 git init -q
-dir=server/internal/db/migrations
+dir=server/internal/platform/db/migrations
 mkdir -p "$dir"
 echo x >README.md
 git add -A
@@ -76,6 +76,39 @@ expect "trùng số với migration đã merge" "$base" 1
 
 echo "-- mới" >"$dir/00008_c.sql"
 expect "số nhỏ hơn migration đã merge" "$base" 1
+
+# Commit gốc còn để migration ở chỗ cũ, trước khi server chia lớp.
+old_dir=server/internal/db/migrations
+mkdir -p "$(dirname "$old_dir")"
+git mv "$dir" "$old_dir"
+git commit -qm old
+base=$(git rev-parse HEAD)
+move() {
+  mkdir -p "$(dirname "$dir")"
+  git mv "$old_dir" "$dir"
+}
+
+move
+expect "chuyển chỗ nguyên vẹn" "$base" 0
+
+move
+echo "-- mới" >"$dir/00010_c.sql"
+expect "chuyển chỗ và thêm migration" "$base" 0
+
+move
+echo "-- sửa" >>"$dir/00001_init.sql"
+expect "chuyển chỗ và sửa" "$base" 1
+
+move
+git rm -qf "$dir/00001_init.sql"
+expect "chuyển chỗ và xóa" "$base" 1
+
+move
+echo "-- mới" >"$dir/00008_c.sql"
+expect "chuyển chỗ và thêm số nhỏ hơn" "$base" 1
+
+echo "-- mới" >"$old_dir/00010_c.sql"
+expect "còn để migration ở chỗ cũ" "$base" 1
 
 expect "base không phải commit" khong-co 2
 

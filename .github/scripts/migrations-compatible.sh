@@ -81,9 +81,12 @@ if [ "$has_migrate" = true ]; then
   echo "ok      migrate của commit gốc trên schema mới"
 
   # Binary của commit gốc đã build xong, nên thay migration trong cây này không ảnh hưởng đến nó.
-  migrations=server/internal/db/migrations
-  rm -rf "${tmp:?}/base/$migrations"
-  cp -R "$root/$migrations" "$tmp/base/$migrations"
+  migrations=server/internal/platform/db/migrations
+  base_migrations=$migrations
+  # Commit gốc có thể còn để migration ở chỗ cũ, trước khi server chia lớp.
+  if [ -d "$tmp/base/server/internal/db/migrations" ]; then base_migrations=server/internal/db/migrations; fi
+  rm -rf "${tmp:?}/base/$base_migrations"
+  cp -R "$root/$migrations" "$tmp/base/$base_migrations"
   (cd "$tmp/base/server" && env -u DATABASE_URL go test -count=1 ./internal/...) >"$tmp/log" 2>&1 || {
     cat "$tmp/log" >&2
     fail "test của commit gốc trên schema mới"

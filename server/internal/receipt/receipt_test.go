@@ -16,7 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
 	"github.com/lehieu2003/coffee-pos/server/internal/receipt"
 )
 

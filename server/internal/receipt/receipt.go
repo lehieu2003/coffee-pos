@@ -25,7 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
-	"github.com/lehieu2003/coffee-pos/server/internal/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/db"
 )
 
 const (

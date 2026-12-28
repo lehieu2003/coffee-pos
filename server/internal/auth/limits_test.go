@@ -11,7 +11,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
-	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
 )
 
 // eventually chờ đến khi điều kiện đúng.

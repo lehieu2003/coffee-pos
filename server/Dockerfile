@@ -11,7 +11,7 @@ COPY server/ server/
 ARG TARGETOS TARGETARCH VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
   cd server && GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
-  -ldflags "-s -w -X github.com/lehieu2003/coffee-pos/server/internal/version.Version=$VERSION" \
+  -ldflags "-s -w -X github.com/lehieu2003/coffee-pos/server/internal/platform/version.Version=$VERSION" \
   -o /coffee-server ./cmd/coffee-server
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
