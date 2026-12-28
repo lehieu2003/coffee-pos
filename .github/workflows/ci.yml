@@ -260,10 +260,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - env:
-          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+          RESULTS: ${{ toJSON(needs.*.result) }}
           # Hai job này luôn phải chạy, nên bị bỏ qua cũng là lỗi.
           REQUIRED: ${{ needs.changes.result == 'success' && needs.security.result == 'success' }}
-          RESULTS: ${{ toJSON(needs.*.result) }}
+        # Chỉ nhận success và skipped. GitHub còn có kết quả khác, như abandoned khi không có máy chạy.
         run: |
           echo "$RESULTS"
-          [ "$FAILED" = false ] && [ "$REQUIRED" = true ]
+          jq -e 'length > 0 and all(. == "success" or . == "skipped")' <<<"$RESULTS" && [ "$REQUIRED" = true ]
