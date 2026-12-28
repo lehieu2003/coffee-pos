@@ -1,4 +1,4 @@
-import { ignoreHeld, takeFocus } from "./Button";
+import { ignoreHeld, takeFocus } from "./press";
 
 interface SwitchProps {
   /** Dành cho trình đọc màn hình, nên đặt công tắc cạnh chữ nói rõ trạng thái. */

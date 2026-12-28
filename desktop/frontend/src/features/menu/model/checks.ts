@@ -32,3 +32,13 @@ export function parseCount(text: string, limit: number): number | null {
 
 export const checkCount = (text: string, limit: number): string =>
   parseCount(text, limit) === null ? `Nhập số từ 0 đến ${limit}` : "";
+
+/** Số tùy chọn nhiều nhất mà một nhóm cho chọn. */
+export const maxSelect = 50;
+
+/** Số tùy chọn ít nhất khách phải chọn. */
+export function checkLeast(least: string, most: string): string {
+  const [low, high] = [parseCount(least, maxSelect), parseCount(most, maxSelect)];
+  if (low !== null && high !== null && low > high) return "Không được lớn hơn số nhiều nhất";
+  return checkCount(least, maxSelect);
+}

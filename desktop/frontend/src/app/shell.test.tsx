@@ -5,7 +5,7 @@ import { act, fireEvent, screen, waitFor, within } from "@testing-library/react"
 import { http } from "msw";
 import { useState } from "react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { Input } from "@/shared/ui/Field";
+import { Input } from "@/shared/ui/Input";
 import { Primary } from "@/shared/ui/Button";
 import { api, ok } from "@/platform/api";
 import type { Screen } from "@/platform/screen";

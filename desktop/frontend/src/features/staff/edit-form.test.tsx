@@ -2,7 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { getSession } from "@/platform/session";
 import { failure, offline } from "@/test/server";
-import { box, calls, fakeClock, field, missing, open, row, sample, settle } from "./testing";
+import { calls, fakeClock, missing, settle } from "@/test/list";
+import { box, field, open, row, sample } from "./testing";
 
 fakeClock();
 

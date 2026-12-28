@@ -2,7 +2,7 @@ import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle"
 import { useRef } from "react";
 import { Danger, Primary, Secondary } from "./Button";
 import { Dialog } from "./Dialog";
-import { Notice } from "./Feedback";
+import { Notice } from "./Notice";
 
 interface ConfirmProps {
   open: boolean;

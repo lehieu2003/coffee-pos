@@ -18,6 +18,13 @@ const defaults: Question = {
   action: "Bỏ thay đổi",
 };
 
+/** Câu hỏi khi rời form trong lúc đang gửi: nội dung có thể đã được ghi. */
+export const leavingWhileSaving: Question = {
+  title: "Rời đi khi đang lưu?",
+  message: "Rời đi lúc này thì không biết đã lưu được chưa.",
+  action: "Vẫn rời đi",
+};
+
 interface Asking {
   question: Question;
   leave: () => void;

@@ -2,7 +2,9 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createRef, useState } from "react";
 import { expect, test, vi } from "vitest";
-import { Input, Password, TextArea } from "./Field";
+import { Input } from "./Input";
+import { Password } from "./Password";
+import { TextArea } from "./TextArea";
 import { Select } from "./Select";
 
 test("ô nhiều dòng: nhãn, lỗi, và Enter xuống dòng chứ không gửi form", async () => {

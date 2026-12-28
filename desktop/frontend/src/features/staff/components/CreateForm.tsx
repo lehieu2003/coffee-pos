@@ -1,8 +1,9 @@
 import { useRef, useState } from "react";
-import { Input, Password } from "@/shared/ui/Field";
+import { Input } from "@/shared/ui/Input";
+import { Password } from "@/shared/ui/Password";
 import { FormFrame } from "@/shared/ui/FormFrame";
-import { toast } from "@/shared/ui/Toasts";
-import { api, ApiError, isUnclear, ok, type Schemas } from "@/platform/api";
+import { toast } from "@/shared/ui/toast";
+import { ApiError, isUnclear } from "@/platform/errors";
 import type { Role } from "../model/roles";
 import { cleanName, nameProblem, passwordProblem, passwordRule, usernameProblem, usernameRule } from "../model/checks";
 import { RoleBoxes } from "./RoleBoxes";
@@ -21,7 +22,7 @@ export function CreateForm(props: StaffFormProps) {
   const [chosen, setChosen] = useState<Role[]>([]);
   const dirty = cleanName(name) !== "" || username.trim() !== "" || password !== "" || chosen.length > 0;
   const { form, busy, failure, clearFailure, report } = useStaffForm(savingKey, dirty && "Bỏ nhân viên đang nhập?");
-  const saving = useRequest(props, (body: Schemas["StaffCreate"]) => ok(api.POST("/v1/staff", { body })));
+  const saving = useRequest(props, props.data.send.create);
   /** Các tên đăng nhập đã gửi mà không rõ kết quả, nên có thể server đã tạo. */
   const lost = useRef(new Set<string>());
 

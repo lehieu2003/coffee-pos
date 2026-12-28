@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { offline } from "@/test/server";
-import { calls, fakeClock, field, missing, open, row, sample, settle } from "./testing";
+import { calls, fakeClock, missing, settle } from "@/test/list";
+import { field, open, row, sample } from "./testing";
 
 fakeClock();
 

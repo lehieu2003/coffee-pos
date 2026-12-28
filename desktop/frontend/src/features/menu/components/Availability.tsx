@@ -1,7 +1,6 @@
-import { Status } from "@/shared/ui/Feedback";
+import { Status } from "@/shared/ui/Status";
 import { Switch } from "@/shared/ui/Switch";
-import { useSession } from "@/platform/session";
-import type { Stock, Stocked } from "../api/useMenu";
+import type { Stock, Stocked } from "../api/useStock";
 
 interface AvailabilityProps {
   kind: "products" | "modifiers";
@@ -12,11 +11,10 @@ interface AvailabilityProps {
 
 /** Công tắc hết hàng của một món hoặc tùy chọn, hoặc chỉ là nhãn khi người dùng không được đổi. */
 export function Availability({ kind, item, stock, tabIndex }: AvailabilityProps) {
-  const { can } = useSession();
   const soldOut = stock.isSoldOut(item);
   return (
     <div className="flex min-h-44 items-center gap-8">
-      {can("menu.availability") && (
+      {stock.canChange && (
         <Switch
           label={`Hết hàng: ${item.name}`}
           checked={soldOut}

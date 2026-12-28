@@ -7,7 +7,7 @@ import { useState } from "react";
 import { beforeEach, describe, expect, test } from "vitest";
 import { Confirm } from "@/shared/ui/Confirm";
 import { Primary } from "@/shared/ui/Button";
-import { Input } from "@/shared/ui/Field";
+import { Input } from "@/shared/ui/Input";
 import { api, ok } from "@/platform/api";
 import type { Screen } from "@/platform/screen";
 import { getSession } from "@/platform/session";

@@ -1,23 +1,16 @@
 import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { useState } from "react";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { Notice } from "@/shared/ui/Feedback";
-import { Input } from "@/shared/ui/Field";
-import { api, ok } from "@/platform/api";
+import { Notice } from "@/shared/ui/Notice";
+import { Input } from "@/shared/ui/Input";
 import { checkCount, checkName, parseCount } from "../model/checks";
 import { EditorFrame } from "./EditorFrame";
-import { type Category, type Menu, putCategory } from "../model/menu";
+import { type Category, maxPosition, nextPosition, putCategory } from "../model/menu";
 import { type EditorProps, useEditor } from "./useEditor";
-
-const maxPosition = 10_000;
-
-/** Danh mục mới đứng sau danh mục cuối. */
-const nextPosition = ({ categories }: Menu) =>
-  Math.min(maxPosition, Math.max(0, ...categories.map((c) => c.position + 1)));
 
 /** Form thêm hoặc sửa danh mục. */
 export function CategoryForm(props: EditorProps<Category>) {
-  const { item, menu, onLeave } = props;
+  const { item, menu, data, onLeave } = props;
   const [name, setName] = useState(item?.name ?? "");
   const [position, setPosition] = useState(() => String(item?.position ?? nextPosition(menu)));
   const [active, setActive] = useState(item?.active ?? true);
@@ -33,9 +26,7 @@ export function CategoryForm(props: EditorProps<Category>) {
     ],
     send: () => {
       const body = { name: name.trim(), position: parseCount(position, maxPosition) ?? 0, active };
-      if (!item) return ok(api.POST("/v1/categories", { body }));
-      const { id, version } = item;
-      return ok(api.PUT("/v1/categories/{id}", { params: { path: { id } }, body: { ...body, version } }));
+      return data.save.category(item, body);
     },
     put: putCategory,
     find: ({ categories }) => categories,

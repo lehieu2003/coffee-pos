@@ -3,7 +3,7 @@
 Nguồn chuẩn cho mọi giao diện của app desktop. File `pages/<màn>.md`, nếu có, ghi đè lên file này cho riêng màn đó.
 Dựng từ skill `ui-ux-pro-max` (github.com/nextlevelbuilder/ui-ux-pro-max-skill, commit 6ee57c6; Minimalism, bảng màu Bakery/Cafe, density 7, motion 2), chỉnh cho app MyGo.
 
-Giao diện là React trong `desktop/frontend/`: màu, cỡ chữ và khoảng cách là biến CSS trong `src/styles.css`, thành phần nằm trong `src/components/`.
+Giao diện là React trong `desktop/frontend/`: màu, cỡ chữ và khoảng cách là biến CSS trong `src/styles.css`, thành phần nằm trong `src/shared/ui/`.
 
 **Bắt buộc:** task nào đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc file này trước khi viết code, và đi hết danh sách ở mục 8 trước khi mở PR.
 
@@ -104,9 +104,9 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 - **Tab trong màn:** `Tabs` và `TabPanel`. Mũi tên đi giữa các tab, Enter mới mở.
 - **Nhiều nút cùng chữ:** truyền `name` là tên đầy đủ, như "Bỏ size M", để trình đọc màn hình phân biệt được.
 
-Thành phần có sẵn trong `src/components/`: `Page`, `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Input` (`numeric` cho tiền và số), `TextArea`, `Password`, `Search`, `Select`, `Checkbox`, `Switch`, `Tabs`, `Table`, `Dialog`, `Confirm`, `Status`, `Notice`, `Empty`, `LoadError`, `Stale`, `Loading`, `Header`, `Detail`, `FormFrame`, `Buttons`, `toast`, `ErrorBoundary`. `Danger` chỉ dành cho `Confirm`. Biểu tượng lấy từ `@phosphor-icons/react`, từng cái một, như `dist/csr/Users`.
+Thành phần có sẵn trong `src/shared/ui/`, mỗi thành phần một file: `Page`, `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Input` (`numeric` cho tiền và số), `TextArea`, `Password`, `Search`, `Select`, `Checkbox`, `Switch`, `Tabs`, `Table`, `Dialog`, `Confirm`, `Status`, `Notice`, `Empty`, `LoadError`, `Stale`, `Loading`, `Header`, `Detail`, `FormFrame`, `Buttons`, `toast`, `ErrorBoundary`. `Danger` chỉ dành cho `Confirm`. Biểu tượng lấy từ `@phosphor-icons/react`, từng cái một, như `dist/csr/Users`.
 
-Phần dùng chung của màn quản lý, trong `src/lib/`: `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần), `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung).
+Phần dùng chung của màn quản lý: trong `src/platform/` có `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần); trong `src/shared/hooks/` có `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung).
 
 ## 7. Trạng thái và chuyển động
 

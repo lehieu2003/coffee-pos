@@ -1,15 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { Question } from "@/platform/unsaved";
 
 /** Một ô và lỗi của nó; rỗng là đúng. */
 export type Check = [field: string, message: string];
-
-/** Câu hỏi khi rời form trong lúc đang gửi: nội dung có thể đã được ghi. */
-export const leavingWhileSaving: Question = {
-  title: "Rời đi khi đang lưu?",
-  message: "Rời đi lúc này thì không biết đã lưu được chưa.",
-  action: "Vẫn rời đi",
-};
 
 /**
  * Lỗi và focus của các ô trong một form. Mỗi ô có một tên; ô nào có thể nhận focus thì gắn `ref={form.control(tên)}`.

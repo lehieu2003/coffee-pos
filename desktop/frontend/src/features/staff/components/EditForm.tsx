@@ -2,16 +2,14 @@ import { KeyIcon } from "@phosphor-icons/react/dist/csr/Key";
 import { useState } from "react";
 import { Secondary } from "@/shared/ui/Button";
 import { Confirm } from "@/shared/ui/Confirm";
-import { Input } from "@/shared/ui/Field";
+import { Input } from "@/shared/ui/Input";
 import { FormFrame } from "@/shared/ui/FormFrame";
-import { toast } from "@/shared/ui/Toasts";
+import { toast } from "@/shared/ui/toast";
 import { roleNames } from "../model/roles";
-import { refreshSession, useSession } from "@/platform/session";
 import { nameProblem } from "../model/checks";
 import { Lock } from "./Lock";
 import { RoleBoxes } from "./RoleBoxes";
 import { applyEdits, sameRoles, type Staff } from "../model/staff";
-import { updateStaff } from "../api/updateStaff";
 import { useDraft } from "./useDraft";
 import { type StaffFormProps, useRequest, useStaffForm } from "./useStaffForm";
 
@@ -26,13 +24,13 @@ interface EditFormProps extends StaffFormProps {
 /** Form sửa một nhân viên, kèm mật khẩu và khóa tài khoản. */
 export function EditForm({ person, onPassword, onLocked, ...props }: EditFormProps) {
   const { data, savingKey, onLeave, onDone, onSaved } = props;
-  const self = useSession().staff?.id === person.id;
+  const self = data.me === person.id;
   const { name, setName, chosen, setRole, body, edits, dirty } = useDraft(person);
   const { form, busy, failure, clearFailure, report } = useStaffForm(
     savingKey,
     dirty && `Bỏ thay đổi của ${person.display_name}?`,
   );
-  const saving = useRequest(props, () => updateStaff(person.id, body, edits));
+  const saving = useRequest(props, () => data.send.update(person.id, body, edits));
   const [demoting, setDemoting] = useState(false);
 
   /** Vai trò lúc mở khung, sau lần đọc lại đi kèm, để biết người khác có đổi trong lúc sửa không. */
@@ -51,7 +49,7 @@ export function EditForm({ person, onPassword, onLocked, ...props }: EditFormPro
         onDone();
         onSaved(saved);
         // Tên ở thanh bên và các màn được dùng theo phiên. Bỏ vai trò quản lý thì màn này đóng ngay.
-        if (self) void refreshSession();
+        if (self) void data.refreshMe();
       },
       onError: (err) => {
         const unclear = "Chưa rõ đã lưu hay chưa. Hãy xem lại danh sách rồi thử lại.";

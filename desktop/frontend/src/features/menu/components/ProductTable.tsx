@@ -1,10 +1,10 @@
 import type { RefObject } from "react";
-import { enterDetail } from "@/shared/ui/Detail";
-import { Status } from "@/shared/ui/Feedback";
+import { enterDetail } from "@/shared/ui/enterDetail";
+import { Status } from "@/shared/ui/Status";
 import { type Column, Table, type TableHandle } from "@/shared/ui/Table";
 import { Availability } from "./Availability";
 import { type Item, priceRange, type Product } from "../model/menu";
-import type { Stock } from "../api/useMenu";
+import type { Stock } from "../api/useStock";
 
 interface ProductTableProps {
   items: Item[];

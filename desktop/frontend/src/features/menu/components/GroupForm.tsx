@@ -1,22 +1,13 @@
 import { useState } from "react";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { Input } from "@/shared/ui/Field";
-import { api, ok } from "@/platform/api";
-import { checkCount, checkName, parseCount } from "../model/checks";
-import { EditorFrame, Section } from "./EditorFrame";
+import { Input } from "@/shared/ui/Input";
+import { checkCount, checkLeast, checkName, maxSelect, parseCount } from "../model/checks";
+import { EditorFrame } from "./EditorFrame";
+import { Section } from "./Section";
 import { type Group, putGroup } from "../model/menu";
 import { checkRows, editRows, explainDuplicate, newRow, options, rowField, rowsBody, rowsContent } from "../model/rows";
 import { RowsEditor } from "./RowsEditor";
 import { type EditorProps, useEditor } from "./useEditor";
-
-const maxSelect = 50;
-
-/** Số tùy chọn ít nhất khách phải chọn. */
-function checkLeast(least: string, most: string): string {
-  const [low, high] = [parseCount(least, maxSelect), parseCount(most, maxSelect)];
-  if (low !== null && high !== null && low > high) return "Không được lớn hơn số nhiều nhất";
-  return checkCount(least, maxSelect);
-}
 
 /** Form thêm hoặc sửa nhóm tùy chọn. */
 export function GroupForm(props: EditorProps<Group>) {
@@ -47,9 +38,7 @@ export function GroupForm(props: EditorProps<Group>) {
         active,
         modifiers: rowsBody(rows),
       };
-      if (!item) return ok(api.POST("/v1/modifier-groups", { body }));
-      const { id, version } = item;
-      return ok(api.PUT("/v1/modifier-groups/{id}", { params: { path: { id } }, body: { ...body, version } }));
+      return data.save.group(item, body);
     },
     put: putGroup,
     find: ({ modifier_groups }) => modifier_groups,

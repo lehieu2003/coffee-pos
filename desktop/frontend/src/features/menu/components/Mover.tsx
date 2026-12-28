@@ -1,14 +1,8 @@
 import { ArrowDownIcon } from "@phosphor-icons/react/dist/csr/ArrowDown";
 import { ArrowUpIcon } from "@phosphor-icons/react/dist/csr/ArrowUp";
-import { IconButton, Secondary } from "@/shared/ui/Button";
 import type { Form } from "@/shared/hooks/useForm";
-
-/** Chuyển phần tử ở `from` đến `to`. */
-export function moved<T>(list: readonly T[], from: number, to: number): T[] {
-  const next = [...list];
-  next.splice(to, 0, ...next.splice(from, 1));
-  return next;
-}
+import { Secondary } from "@/shared/ui/Button";
+import { IconButton } from "@/shared/ui/IconButton";
 
 interface MoverProps {
   form: Form;

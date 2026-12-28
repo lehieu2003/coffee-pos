@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { Password } from "@/shared/ui/Field";
+import { Password } from "@/shared/ui/Password";
 import { FormFrame } from "@/shared/ui/FormFrame";
-import { toast } from "@/shared/ui/Toasts";
-import { api, ok } from "@/platform/api";
+import { toast } from "@/shared/ui/toast";
 import { passwordProblem, passwordRule } from "../model/checks";
 import { named, type Staff } from "../model/staff";
 import { type StaffFormProps, useRequest, useStaffForm } from "./useStaffForm";
@@ -22,9 +21,7 @@ export function ResetPasswordForm({ person, onBack, onChanged, ...props }: Passw
     props.savingKey,
     password !== "" && `Bỏ mật khẩu đang đặt cho ${named(person)}?`,
   );
-  const saving = useRequest(props, () =>
-    ok(api.POST("/v1/staff/{id}/password", { params: { path: { id: person.id } }, body: { password } })),
-  );
+  const saving = useRequest(props, () => props.data.send.resetPassword(person.id, password));
   const submit = () => {
     clearFailure();
     if (!form.check([["password", passwordProblem(password)]])) return;

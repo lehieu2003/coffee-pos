@@ -1,9 +1,9 @@
 import { type MutationKey, useMutation } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { toast } from "@/shared/ui/Toasts";
-import { ApiError, isUnclear } from "@/platform/api";
-import { type Check, leavingWhileSaving, useForm } from "@/shared/hooks/useForm";
-import { useUnsaved } from "@/platform/unsaved";
+import { toast } from "@/shared/ui/toast";
+import { ApiError, isUnclear } from "@/platform/errors";
+import { type Check, useForm } from "@/shared/hooks/useForm";
+import { leavingWhileSaving, useUnsaved } from "@/platform/unsaved";
 import type { Menu } from "../model/menu";
 import type { MenuData } from "../api/useMenu";
 

@@ -1,20 +1,23 @@
 import { CoffeeIcon } from "@phosphor-icons/react/dist/csr/Coffee";
-import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
 import { useRef, useState } from "react";
-import { Primary, Secondary } from "@/shared/ui/Button";
-import { Header, Page } from "@/shared/ui/Detail";
-import { Empty, Loading, LoadError, Stale } from "@/shared/ui/Feedback";
+import { Header } from "@/shared/ui/Header";
+import { Page } from "@/shared/ui/Page";
+import { Loading } from "@/shared/ui/Loading";
+import { LoadError } from "@/shared/ui/LoadError";
 import type { TableHandle } from "@/shared/ui/Table";
-import { TabPanel, Tabs } from "@/shared/ui/Tabs";
+import { TabPanel } from "@/shared/ui/TabPanel";
+import { Tabs } from "@/shared/ui/Tabs";
 import { usePanel } from "@/platform/usePanel";
 import { useReturnFocus } from "@/shared/hooks/useReturnFocus";
 import type { Screen } from "@/platform/screen";
 import { matches } from "@/shared/format/search";
 import { useSession } from "@/platform/session";
+import { AddButton, type AddKind } from "./components/AddButton";
 import { FormPanel, type Subject } from "./components/FormPanel";
-import { GroupList } from "./components/GroupList";
-import { visibleItems } from "./model/menu";
-import { type ProductFilter, ProductList } from "./components/ProductList";
+import { type Product, visibleItems } from "./model/menu";
+import { ListFooter } from "./components/ListFooter";
+import { MenuContent } from "./components/MenuContent";
+import type { ProductFilter } from "./components/ProductList";
 import { useMenu } from "./api/useMenu";
 
 const tabs = [
@@ -51,60 +54,22 @@ export function MenuScreen() {
   };
 
   const items = menu ? visibleItems(menu, { ...filter, all: manage }) : [];
-  // Khung chi tiết đang mở thì "Lưu" là nút chính, nên nút thêm thành nút phụ.
-  const Add = form ? Secondary : Primary;
-  const adding = {
-    product: { label: "Thêm món", onClick: () => guard(() => open({ kind: "product", item: null })) },
-    group: { label: "Thêm nhóm", onClick: () => guard(() => open({ kind: "group", item: null })) },
-    category: { label: "Thêm danh mục", onClick: () => guard(() => open({ kind: "category", item: null })) },
-  };
-  const button = (kind: keyof typeof adding) => manage && <Add {...adding[kind]} icon={PlusIcon} ref={add} />;
+  const adding = manage
+    ? { main: !form, onAdd: (kind: AddKind) => guard(() => open({ kind, item: null })), ref: add }
+    : undefined;
+  /** Mở form sửa món theo danh sách mới nhất: danh sách có thể đã mới hơn trong lúc hỏi. */
+  const editProduct = ({ id }: Product) =>
+    guard(() => {
+      const item = data.peek()?.products.find((p) => p.id === id);
+      if (item) open({ kind: "product", item });
+    });
 
-  /** Danh sách của tab đang mở, hoặc lời mời thêm mục đầu tiên. */
-  const content = () => {
-    if (!menu) return null;
-    if (tab === "groups") {
-      if (menu.modifier_groups.length === 0) {
-        return <Empty text="Chưa có nhóm tùy chọn" example="Ví dụ: Đường, đá, topping" action={button("group")} />;
-      }
-      return (
-        <GroupList
-          groups={menu.modifier_groups}
-          stock={stock}
-          onEdit={manage ? (item) => guard(() => open({ kind: "group", item })) : undefined}
-          control={(id) => (element) => {
-            if (element) pencils.current.set(id, element);
-            else pencils.current.delete(id);
-          }}
-        />
-      );
-    }
-    if (menu.categories.length === 0) return <Empty text="Chưa có danh mục" action={button("category")} />;
-    return (
-      <ProductList
-        menu={menu}
-        items={items}
-        stock={stock}
-        filter={filter}
-        onFilter={setFilter}
-        editing={form !== null}
-        selected={form?.item?.id ?? null}
-        onSelect={
-          manage
-            ? ({ id }) =>
-                guard(() => {
-                  // Danh sách có thể đã mới hơn trong lúc hỏi.
-                  const item = data.peek()?.products.find((p) => p.id === id);
-                  if (item) open({ kind: "product", item });
-                })
-            : undefined
-        }
-        onEditCategory={manage ? (item) => guard(() => open({ kind: "category", item })) : undefined}
-        empty={menu.products.length === 0 && <Empty text="Chưa có món" action={button("product")} />}
-        table={table}
-      />
-    );
-  };
+  /** Bỏ bộ lọc đang che món vừa lưu. */
+  const reveal = ({ category_id, name }: Product) =>
+    setFilter(({ category, query }) => ({
+      category: category === null ? null : category_id,
+      query: matches(name, query) ? query : "",
+    }));
 
   const some = tab === "groups" ? menu?.modifier_groups.length : menu?.categories.length && menu.products.length;
   return (
@@ -122,18 +87,15 @@ export function MenuScreen() {
             category={menu.categories.some((c) => c.id === filter.category) ? filter.category : null}
             onLeave={() => guard(() => done(form.item?.id ?? null))}
             onDone={done}
-            // Bỏ bộ lọc đang che món vừa lưu.
-            onProductSaved={({ category_id, name }) =>
-              setFilter(({ category, query }) => ({
-                category: category === null ? null : category_id,
-                query: matches(name, query) ? query : "",
-              }))
-            }
+            onProductSaved={reveal}
           />
         )
       }
     >
-      <Header title="Menu" action={some ? button(tab === "groups" ? "group" : "product") : undefined} />
+      <Header
+        title="Menu"
+        action={some && adding ? <AddButton kind={tab === "groups" ? "group" : "product"} {...adding} /> : undefined}
+      />
       <Tabs
         label="Phần của menu"
         tabs={tabs}
@@ -150,20 +112,31 @@ export function MenuScreen() {
         {!menu && !data.failure && <Loading />}
         {menu && (
           <>
-            {content()}
-            {/* Giữ sẵn một dòng, để lời báo dữ liệu cũ không xô nội dung. */}
-            <div className="flex min-h-44 w-full shrink-0 items-center">
-              {data.stale ? (
-                <Stale busy={data.retrying} onRetry={data.retry} />
-              ) : (
-                tab === "products" &&
-                items.length > 0 && (
-                  <p role="status" className="text-small text-muted">
-                    {items.length} món
-                  </p>
-                )
-              )}
-            </div>
+            <MenuContent
+              tab={tab}
+              adding={adding}
+              menu={menu}
+              items={items}
+              stock={stock}
+              filter={filter}
+              onFilter={setFilter}
+              editing={form !== null}
+              selected={form?.item?.id ?? null}
+              onSelect={manage ? editProduct : undefined}
+              onEditCategory={manage ? (item) => guard(() => open({ kind: "category", item })) : undefined}
+              table={table}
+              onEditGroup={manage ? (item) => guard(() => open({ kind: "group", item })) : undefined}
+              groupControl={(id) => (element) => {
+                if (element) pencils.current.set(id, element);
+                else pencils.current.delete(id);
+              }}
+            />
+            <ListFooter
+              count={tab === "products" ? items.length : 0}
+              stale={data.stale}
+              retrying={data.retrying}
+              onRetry={data.retry}
+            />
           </>
         )}
       </TabPanel>

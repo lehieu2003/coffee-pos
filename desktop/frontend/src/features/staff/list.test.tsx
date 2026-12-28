@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { FakeHost } from "@/test/host";
 import { failure, offline } from "@/test/server";
-import { calls, fakeClock, field, missing, open, row, rows, sample, settle, show, staleText, wait } from "./testing";
+import { calls, fakeClock, missing, settle, staleText, wait } from "@/test/list";
+import { field, open, row, rows, sample, show } from "./testing";
 
 fakeClock();
 

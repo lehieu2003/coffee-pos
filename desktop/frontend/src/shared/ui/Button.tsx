@@ -1,5 +1,8 @@
+/* oxlint-disable react/no-multi-comp -- Bốn kiểu của cùng một nút, mỗi kiểu một dòng. */
 import type { Icon } from "@phosphor-icons/react/dist/lib/types";
-import type { KeyboardEvent, MouseEvent, Ref } from "react";
+import type { Ref } from "react";
+import { ignoreHeld, takeFocus } from "./press";
+import { Glyph } from "./Glyph";
 
 export interface ButtonProps {
   /** Việc nút này làm. */
@@ -28,28 +31,6 @@ const looks = {
   danger: "bg-danger text-on-danger border-danger hover:bg-danger-hover active:bg-danger-pressed",
   dangerOutline: "text-danger border-danger hover:bg-danger-tint active:bg-danger active:text-on-danger",
 };
-
-/**
- * Bỏ qua Enter và phím cách đang được giữ. Việc của phím vừa bấm có thể đưa focus sang nút, và phím còn giữ thì không
- * được làm luôn việc của nút đó. Nút ở đây đã có sẵn; ô một dòng mà Enter là "Lưu" và hàng bấm được thì tự gắn.
- */
-export function ignoreHeld(event: KeyboardEvent): void {
-  if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
-}
-
-/**
- * WebKit trên macOS không đưa focus vào nút khi bấm chuột, nên hộp thoại đóng lại không biết trả focus về đâu. Enter
- * trong ô nhập cũng bấm nút gửi, với detail là 0, và khi đó con trỏ phải ở lại ô. Nút ở đây đã có sẵn; `<button>` tự
- * viết thì tự gọi.
- */
-export function takeFocus(event: MouseEvent<HTMLButtonElement>): void {
-  if (event.detail > 0) event.currentTarget.focus();
-}
-
-/** Biểu tượng cỡ 20 theo màu chữ. Trình đọc màn hình bỏ qua nó, nên luôn đặt cạnh chữ hoặc trong phần tử có nhãn. */
-export function Glyph({ icon: Shape }: { icon: Icon }) {
-  return <Shape size={20} aria-hidden className="shrink-0" />;
-}
 
 function Button({ look, ...props }: ButtonProps & { look: keyof typeof looks }) {
   const { label, name, icon, busy = false, busyLabel = label, disabled, submit, wide, large, onClick, ref } = props;
@@ -94,32 +75,3 @@ export const DangerOutline = (props: ButtonProps) => <Button look="dangerOutline
 
 /** Nút nền đặc màu nguy hiểm. Chỉ `Confirm` được dùng. */
 export const Danger = (props: ButtonProps) => <Button look="danger" {...props} />;
-
-interface IconButtonProps {
-  label: string;
-  icon: Icon;
-  onClick: () => void;
-  disabled?: boolean;
-  ref?: Ref<HTMLButtonElement>;
-}
-
-/** Nút chỉ có biểu tượng; `label` dành cho trình đọc màn hình và chú thích khi rê chuột. */
-export function IconButton({ label, icon, onClick, disabled, ref }: IconButtonProps) {
-  return (
-    <button
-      ref={ref}
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onKeyDown={ignoreHeld}
-      onClick={(event) => {
-        takeFocus(event);
-        onClick();
-      }}
-      className="flex size-44 shrink-0 items-center justify-center rounded-control transition-colors hover:bg-surface-hover active:bg-surface-pressed disabled:opacity-50"
-    >
-      <Glyph icon={icon} />
-    </button>
-  );
-}

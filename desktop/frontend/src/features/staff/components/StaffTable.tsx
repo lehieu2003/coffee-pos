@@ -1,6 +1,6 @@
 import type { RefObject } from "react";
-import { enterDetail } from "@/shared/ui/Detail";
-import { Status } from "@/shared/ui/Feedback";
+import { enterDetail } from "@/shared/ui/enterDetail";
+import { Status } from "@/shared/ui/Status";
 import { type Column, Table, type TableHandle } from "@/shared/ui/Table";
 import { roleNames } from "../model/roles";
 import type { Staff } from "../model/staff";

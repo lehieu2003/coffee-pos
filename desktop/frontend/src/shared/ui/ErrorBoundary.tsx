@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { LoadError } from "./Feedback";
+import { LoadError } from "./LoadError";
 
 interface Props {
   message: string;

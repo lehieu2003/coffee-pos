@@ -1,8 +1,8 @@
 import { useRef, useState } from "react";
-import { Password } from "@/shared/ui/Field";
+import { Password } from "@/shared/ui/Password";
 import { FormFrame } from "@/shared/ui/FormFrame";
-import { toast } from "@/shared/ui/Toasts";
-import { api, ApiError, isUnclear, ok } from "@/platform/api";
+import { toast } from "@/shared/ui/toast";
+import { ApiError, isUnclear } from "@/platform/errors";
 import { currentProblem, passwordProblem, passwordRule } from "../model/checks";
 import { type StaffFormProps, useRequest, useStaffForm } from "./useStaffForm";
 
@@ -21,9 +21,7 @@ export function ChangePasswordForm({ onBack, onChanged, ...props }: ChangePasswo
     props.savingKey,
     (current !== "" || password !== "") && "Bỏ mật khẩu đang đổi?",
   );
-  const saving = useRequest(props, () =>
-    ok(api.POST("/v1/me/password", { body: { current_password: current, new_password: password } })),
-  );
+  const saving = useRequest(props, () => props.data.send.changePassword(current, password));
   /** Đã có lần gửi không rõ kết quả, nên mật khẩu có thể đã đổi. */
   const uncertain = useRef(false);
 

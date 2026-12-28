@@ -2,6 +2,8 @@ import { useMemo, useSyncExternalStore } from "react";
 import { events, Session, type Problem, type State } from "@/generated/mygo";
 import type { Permission } from "./api";
 
+export type { Problem };
+
 export interface SessionState extends State {
   /** Một việc ghi vừa bị từ chối vì người dùng không còn quyền, và người dùng chưa đọc lời báo. */
   refused: boolean;
@@ -70,6 +72,11 @@ export async function login(username: string, password: string): Promise<Problem
 
 export async function logout(): Promise<void> {
   apply(await Session.logout());
+}
+
+/** Báo cho Go là người dùng đang gõ ở form đăng nhập, để phiên đã lưu không mở đè lên. */
+export async function setTyping(typing: boolean): Promise<void> {
+  await Session.setTyping(typing);
 }
 
 /** Đổi máy chủ và bỏ phiên với máy chủ cũ. Trả về lỗi để hiện, hoặc null khi xong. */

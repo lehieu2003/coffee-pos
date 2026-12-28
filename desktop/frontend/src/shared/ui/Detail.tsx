@@ -1,38 +1,6 @@
 import { XIcon } from "@phosphor-icons/react/dist/csr/X";
 import { type ReactNode, useEffect, useEffectEvent, useId } from "react";
-import { IconButton } from "./Button";
-
-/** Đầu màn hình: tiêu đề bên trái, nút chính bên phải. */
-export function Header({ title, action }: { title: string; action?: ReactNode }) {
-  return (
-    <header className="flex min-h-44 w-full shrink-0 items-center gap-16">
-      <h1 className="min-w-0 grow text-title font-bold wrap-break-word">{title}</h1>
-      {action}
-    </header>
-  );
-}
-
-/**
- * Màn có danh sách bên trái và khung chi tiết bên phải. Cửa sổ hẹp hoặc chữ to thì khung che danh sách, và danh sách cuộn
- * cả trang thay vì cuộn riêng bảng, để phần nào cũng tới được.
- */
-export function Page({ detail, children }: { detail?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="@container flex h-full w-full">
-      <div
-        className={`flex min-w-0 grow basis-0 flex-col gap-16 p-24 @max-split:overflow-y-auto ${detail ? "@max-split:hidden" : ""}`}
-      >
-        {children}
-      </div>
-      {detail}
-    </div>
-  );
-}
-
-/** Đưa focus vào ô đầu tiên của khung chi tiết đang mở. */
-export function enterDetail(): void {
-  document.querySelector<HTMLElement>("[data-detail] input")?.focus();
-}
+import { IconButton } from "./IconButton";
 
 interface DetailProps {
   title: string;
@@ -78,9 +46,4 @@ export function Detail({ title, onClose, footer, children }: DetailProps) {
       )}
     </section>
   );
-}
-
-/** Hàng nút cuối khung chi tiết: nút hủy bên trái, nút chính bên phải. */
-export function Buttons({ children }: { children: ReactNode }) {
-  return <div className="flex w-full flex-wrap justify-end gap-12">{children}</div>;
 }

@@ -3,14 +3,22 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
-import { DangerOutline, IconButton, Primary, Secondary } from "./Button";
+import { DangerOutline, Primary, Secondary } from "./Button";
+import { IconButton } from "./IconButton";
 import { Confirm } from "./Confirm";
 import { Detail } from "./Detail";
-import { Empty, Loading, LoadError, Notice, Stale, Status } from "./Feedback";
-import { Field, Search } from "./Field";
+import { Empty } from "./Empty";
+import { Loading } from "./Loading";
+import { LoadError } from "./LoadError";
+import { Notice } from "./Notice";
+import { Stale } from "./Stale";
+import { Status } from "./Status";
+import { Field } from "./Field";
+import { Search } from "./Search";
 import { Select } from "./Select";
 import { Switch } from "./Switch";
-import { toast, Toasts } from "./Toasts";
+import { toast } from "./toast";
+import { Toasts } from "./Toasts";
 
 describe("nút", () => {
   test.each([

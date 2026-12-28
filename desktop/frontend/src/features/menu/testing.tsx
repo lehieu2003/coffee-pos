@@ -1,5 +1,4 @@
-import { act, screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, vi } from "vitest";
+import { screen } from "@testing-library/react";
 import type { Schemas } from "@/platform/api";
 import { renderScreen } from "@/test/render";
 import { failure } from "@/test/server";
@@ -8,7 +7,6 @@ import menuScreen from "./screen";
 
 type Role = Schemas["Role"];
 
-export const staleText = "Chưa tải lại được danh sách. Thông tin có thể đã cũ.";
 export const broken = () => failure(500, "internal", "Máy chủ đang gặp sự cố.");
 export const conflict = () => failure(409, "version_conflict", "Người khác vừa sửa mục này. Hãy tải lại.");
 
@@ -82,24 +80,3 @@ export async function open(roles: Role[] = ["manager"], shop = sample()) {
 export const field = (name: string) =>
   screen.getByRole<HTMLInputElement>(name === "Tìm món" ? "searchbox" : "textbox", { name });
 export const soldOut = (name: string) => screen.getByRole("switch", { name: `Hết hàng: ${name}` });
-export const missing = (...texts: (string | RegExp)[]) => {
-  for (const text of texts) expect(screen.queryByText(text)).not.toBeInTheDocument();
-};
-/** Chờ `op` được gọi đủ `n` lần, và chỉ `n` lần. */
-export async function calls<B>(shop: Shop, op: string, n: number): Promise<B[]> {
-  await waitFor(() => expect(shop.of(op).length).toBeGreaterThanOrEqual(n));
-  expect(shop.of(op)).toHaveLength(n);
-  return shop.of(op).map((call) => call.body as B);
-}
-/** Để các kết quả đang trên đường về kịp hiện ra. */
-export const settle = () => act(() => vi.advanceTimersByTimeAsync(50));
-
-/** Đồng hồ giả của một file test: chạy như thật, và tua được để thử việc tự tải lại. */
-export function fakeClock(): void {
-  beforeEach(() => {
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-  });
-  afterEach(() => {
-    vi.useRealTimers();
-  });
-}

@@ -78,3 +78,9 @@ export const putGroup = (menu: Menu, saved: Group): Menu => ({
   ...menu,
   modifier_groups: put(menu.modifier_groups, saved, byName),
 });
+
+export const maxPosition = 10_000;
+
+/** Danh mục mới đứng sau danh mục cuối. */
+export const nextPosition = ({ categories }: Menu) =>
+  Math.min(maxPosition, Math.max(0, ...categories.map((c) => c.position + 1)));

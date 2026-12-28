@@ -1,12 +1,13 @@
 import { EyeSlashIcon } from "@phosphor-icons/react/dist/csr/EyeSlash";
 import { useState } from "react";
 import { Checkbox } from "@/shared/ui/Checkbox";
-import { Notice } from "@/shared/ui/Feedback";
-import { Input, TextArea } from "@/shared/ui/Field";
+import { Notice } from "@/shared/ui/Notice";
+import { Input } from "@/shared/ui/Input";
+import { TextArea } from "@/shared/ui/TextArea";
 import { Select } from "@/shared/ui/Select";
-import { api, ok } from "@/platform/api";
 import { checkDescription, checkName } from "../model/checks";
-import { EditorFrame, Section } from "./EditorFrame";
+import { EditorFrame } from "./EditorFrame";
+import { Section } from "./Section";
 import { GroupLinks } from "./GroupLinks";
 import { marked, type Product, putProduct } from "../model/menu";
 import { checkRows, editRows, explainDuplicate, newRow, rowField, rowsBody, rowsContent, sizes } from "../model/rows";
@@ -21,7 +22,7 @@ interface ProductFormProps extends EditorProps<Product> {
 
 /** Form thêm hoặc sửa món. */
 export function ProductForm({ category: preset, ...props }: ProductFormProps) {
-  const { item, menu, onLeave } = props;
+  const { item, menu, data, onLeave } = props;
   const [name, setName] = useState(item?.name ?? "");
   const [category, setCategory] = useState(item?.category_id ?? preset);
   const [description, setDescription] = useState(item?.description ?? "");
@@ -53,9 +54,7 @@ export function ProductForm({ category: preset, ...props }: ProductFormProps) {
         modifier_group_ids: groups,
         variants: rowsBody(rows),
       };
-      if (!item) return ok(api.POST("/v1/products", { body }));
-      const { id, version } = item;
-      return ok(api.PUT("/v1/products/{id}", { params: { path: { id } }, body: { ...body, version } }));
+      return data.save.product(item, body);
     },
     put: putProduct,
     find: ({ products }) => products,

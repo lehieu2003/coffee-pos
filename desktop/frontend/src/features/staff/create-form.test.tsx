@@ -2,7 +2,8 @@ import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Schemas } from "@/platform/api";
 import { offline } from "@/test/server";
-import { box, calls, fakeClock, field, missing, open, row, sample, show, staleText } from "./testing";
+import { calls, fakeClock, missing, staleText } from "@/test/list";
+import { box, field, open, row, sample, show } from "./testing";
 
 fakeClock();
 

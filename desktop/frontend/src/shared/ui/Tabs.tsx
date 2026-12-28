@@ -1,5 +1,5 @@
-import { type ReactNode, useRef } from "react";
-import { ignoreHeld, takeFocus } from "./Button";
+import { useRef } from "react";
+import { ignoreHeld, takeFocus } from "./press";
 
 interface TabsProps {
   label: string;
@@ -41,19 +41,6 @@ export function Tabs({ label, tabs, value, onChange }: TabsProps) {
           {tab.label}
         </button>
       ))}
-    </div>
-  );
-}
-
-/** Nội dung của tab đang mở. */
-export function TabPanel({ tab, children }: { tab: string; children: ReactNode }) {
-  return (
-    <div
-      role="tabpanel"
-      aria-labelledby={`tab-${tab}`}
-      className="flex min-h-0 w-full grow flex-col gap-16 @max-split:shrink-0"
-    >
-      {children}
     </div>
   );
 }

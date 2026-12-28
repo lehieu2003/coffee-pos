@@ -3,11 +3,9 @@ import { LockOpenIcon } from "@phosphor-icons/react/dist/csr/LockOpen";
 import { useEffect, useEffectEvent, useState } from "react";
 import { DangerOutline, Secondary } from "@/shared/ui/Button";
 import { Confirm } from "@/shared/ui/Confirm";
-import { toast } from "@/shared/ui/Toasts";
-import { isUnclear } from "@/platform/api";
-import { logout } from "@/platform/session";
+import { toast } from "@/shared/ui/toast";
+import { isUnclear } from "@/platform/errors";
 import { named, type Staff } from "../model/staff";
-import { patchStaff } from "../api/updateStaff";
 import { explain, type StaffFormProps, useRequest } from "./useStaffForm";
 
 interface LockProps extends Pick<StaffFormProps, "savingKey" | "isSaving" | "data" | "onSaved"> {
@@ -48,7 +46,7 @@ function wording(person: Staff, self: boolean, active: boolean) {
 export function Lock({ person, self, busy, onSaved, onLocked, ...rest }: LockProps) {
   const { data } = rest;
   // Chỉ gửi `active`, nên không đụng đến thay đổi của người khác.
-  const locking = useRequest(rest, (active: boolean) => patchStaff(person.id, { active }));
+  const locking = useRequest(rest, (active: boolean) => data.send.patch(person.id, { active }));
   /** Trạng thái mà hộp đang hỏi, null khi hộp đóng. Hộp giữ câu hỏi của nó dù người này vừa bị người khác đổi. */
   const [asking, setAsking] = useState<boolean | null>(null);
   const [failure, setFailure] = useState("");
@@ -75,7 +73,7 @@ export function Lock({ person, self, busy, onSaved, onLocked, ...rest }: LockPro
         onSaved(saved);
         finish(saved);
         // Server đã hủy phiên này. Đăng xuất luôn, thay vì để lần gọi sau đòi đăng nhập lại mà không được.
-        if (self && !active) void logout();
+        if (self && !active) void data.logout();
       },
       onError: (err) => {
         if (isUnclear(err)) setLost({ active, after: data.lastStep() });

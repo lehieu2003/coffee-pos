@@ -1,6 +1,6 @@
 import { type QueryKey, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { isForbidden, isUnclear } from "./api";
+import { isForbidden, isUnclear } from "./errors";
 import { getSession, useSession } from "./session";
 
 /** Thời gian chờ trước khi tự tải lại, tính từ lúc lần tải trước bị lỗi. */

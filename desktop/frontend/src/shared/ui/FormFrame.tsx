@@ -1,8 +1,9 @@
 import { WarningCircleIcon } from "@phosphor-icons/react/dist/csr/WarningCircle";
 import type { FormEvent, KeyboardEvent, ReactNode, Ref } from "react";
 import { Primary, Secondary } from "./Button";
-import { Buttons, Detail } from "./Detail";
-import { Notice } from "./Feedback";
+import { Buttons } from "./Buttons";
+import { Detail } from "./Detail";
+import { Notice } from "./Notice";
 
 interface FormFrameProps {
   title: string;

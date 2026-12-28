@@ -1,0 +1,6 @@
+/** Chuyển phần tử ở `from` đến `to`. */
+export function moved<T>(list: readonly T[], from: number, to: number): T[] {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}

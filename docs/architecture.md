@@ -68,4 +68,4 @@ Không làm: lớp trung gian chỉ gọi tiếp, interface không phải cổng
 
 ## Đang chuyển đổi
 
-Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR; giao diện chuyển cùng lúc viết lại Menu và Nhân viên. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.
+Code có trước tài liệu này chưa theo khung trên. Server chuyển từng module, mỗi lần một PR. Giao diện đã chuyển xong cùng lúc viết lại Menu và Nhân viên. Việc chuyển không đổi hành vi; test cũ được chuyển chỗ nhưng không nới điều chúng kiểm tra. Tính năng mới viết theo khung này ngay.

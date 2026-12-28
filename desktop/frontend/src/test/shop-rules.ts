@@ -1,5 +1,6 @@
 import type { HttpResponse } from "msw";
-import type { ErrorCode, Schemas } from "@/platform/api";
+import type { Schemas } from "@/platform/api";
+import type { ErrorCode } from "@/platform/errors";
 import { failure } from "./server";
 
 export type Answer = HttpResponse<Schemas["Error"]>;

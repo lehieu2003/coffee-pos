@@ -1,6 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { fakeClock, field, open, sample, settle } from "./testing";
+import { fakeClock, settle } from "@/test/list";
+import { field, open, sample } from "./testing";
 
 fakeClock();
 

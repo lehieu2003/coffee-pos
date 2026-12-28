@@ -1,6 +1,6 @@
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import { type Ref, useId } from "react";
-import { Glyph } from "./Button";
+import { Glyph } from "./Glyph";
 
 interface CheckboxProps {
   label: string;

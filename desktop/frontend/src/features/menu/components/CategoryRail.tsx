@@ -1,7 +1,8 @@
 import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
 import { PlusIcon } from "@phosphor-icons/react/dist/csr/Plus";
-import { ignoreHeld, Secondary, takeFocus } from "@/shared/ui/Button";
-import { Status } from "@/shared/ui/Feedback";
+import { ignoreHeld, takeFocus } from "@/shared/ui/press";
+import { Secondary } from "@/shared/ui/Button";
+import { Status } from "@/shared/ui/Status";
 import type { Category } from "../model/menu";
 
 interface CategoryRailProps {

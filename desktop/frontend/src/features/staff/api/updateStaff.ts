@@ -1,4 +1,5 @@
-import { api, ApiError, ok, type Schemas } from "@/platform/api";
+import { api, ok, type Schemas } from "@/platform/api";
+import { ApiError } from "@/platform/errors";
 import { applyEdits, type RoleEdits, sameRoles, type Staff } from "../model/staff";
 
 /** Lỗi của lần đọc trước khi ghi: chắc chắn chưa ghi gì, dù lỗi bên trong là gì. */

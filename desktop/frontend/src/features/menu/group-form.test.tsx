@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
-import { calls, field, missing, open, soldOut, fakeClock } from "./testing";
+import { calls, missing, fakeClock } from "@/test/list";
+import { field, open, soldOut } from "./testing";
 
 fakeClock();
 

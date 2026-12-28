@@ -6,7 +6,8 @@ import { renderScreen } from "@/test/render";
 import { offline } from "@/test/server";
 import { Shop } from "@/test/shop";
 import menuScreen from "./screen";
-import { broken, calls, conflict, missing, open, sample, settle, soldOut, staleText, fakeClock } from "./testing";
+import { calls, missing, settle, staleText, fakeClock } from "@/test/list";
+import { broken, conflict, open, sample, soldOut } from "./testing";
 
 fakeClock();
 

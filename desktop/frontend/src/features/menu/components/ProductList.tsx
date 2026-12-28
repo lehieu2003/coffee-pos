@@ -1,13 +1,13 @@
 import { type ReactNode, type RefObject, useRef } from "react";
 import { Secondary } from "@/shared/ui/Button";
-import { Empty } from "@/shared/ui/Feedback";
-import { Search } from "@/shared/ui/Field";
+import { Empty } from "@/shared/ui/Empty";
+import { Search } from "@/shared/ui/Search";
 import { Select } from "@/shared/ui/Select";
 import type { TableHandle } from "@/shared/ui/Table";
 import { CategoryRail } from "./CategoryRail";
 import { type Category, type Item, marked, type Menu, type Product } from "../model/menu";
 import { ProductTable } from "./ProductTable";
-import type { Stock } from "../api/useMenu";
+import type { Stock } from "../api/useStock";
 
 export interface ProductFilter {
   category: string | null;

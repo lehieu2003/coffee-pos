@@ -1,8 +1,8 @@
 import { type MutationKey, useIsMutating, useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, isUnclear } from "@/platform/api";
-import { leavingWhileSaving, useForm } from "@/shared/hooks/useForm";
-import { useUnsaved } from "@/platform/unsaved";
+import { ApiError, isUnclear } from "@/platform/errors";
+import { useForm } from "@/shared/hooks/useForm";
+import { leavingWhileSaving, useUnsaved } from "@/platform/unsaved";
 import type { Staff } from "../model/staff";
 import type { StaffData } from "../api/useStaff";
 

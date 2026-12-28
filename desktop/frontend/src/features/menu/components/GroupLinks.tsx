@@ -1,8 +1,9 @@
-import { Status } from "@/shared/ui/Feedback";
+import { Status } from "@/shared/ui/Status";
 import { Select } from "@/shared/ui/Select";
 import type { Form } from "@/shared/hooks/useForm";
 import { type Group, marked } from "../model/menu";
-import { Mover, moved } from "./Mover";
+import { Mover } from "./Mover";
+import { moved } from "../model/moved";
 
 const maxGroups = 20;
 

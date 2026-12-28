@@ -2,8 +2,10 @@ import { CaretDownIcon } from "@phosphor-icons/react/dist/csr/CaretDown";
 import { CheckIcon } from "@phosphor-icons/react/dist/csr/Check";
 import * as Base from "@radix-ui/react-select";
 import type { Ref } from "react";
-import { Glyph, ignoreHeld } from "./Button";
-import { controlLook, Field } from "./Field";
+import { Glyph } from "./Glyph";
+import { ignoreHeld } from "./press";
+import { controlLook } from "./controlLook";
+import { Field } from "./Field";
 
 interface SelectProps<T> {
   label: string;

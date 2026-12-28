@@ -14,7 +14,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 - Ở server, mã 503 `unavailable` nghĩa là chắc chắn chưa ghi (trừ đăng xuất, gửi lại vô hại). Mọi transaction có ghi đi qua `db.InTx`: lỗi lúc commit mà chưa rõ kết quả thành `db.ErrCommitUnclear` và ra 500 `internal`. Không bắt lỗi này rồi đổi sang mã khác.
 - Món và nhân viên chỉ ngừng dùng, không xóa. Nhật ký chỉ ghi thêm.
 - Giao diện tiếng Việt, dùng được ở 1280×800 và 1024×720, sáng và tối, vùng bấm cao tối thiểu 44.
-- Task đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md` trước khi viết code, và đi hết mục 8 của file đó trước khi mở PR. Màu, cỡ chữ, khoảng cách và thành phần lấy từ `desktop/frontend/src/styles.css` và `src/components/`.
+- Task đụng đến giao diện phải nạp skill `ui-ux-pro-max`, đọc `design-system/coffee-pos/MASTER.md` trước khi viết code, và đi hết mục 8 của file đó trước khi mở PR. Màu, cỡ chữ, khoảng cách và thành phần lấy từ `desktop/frontend/src/styles.css` và `src/shared/ui/`.
 - Test server dùng PostgreSQL thật qua testcontainers, không mock database.
 - Code sinh ra được commit và không sửa tay.
 - Bước 1 chưa có `Idempotency-Key`, SSE và Mosquitto; chúng vào bước 2 và 3.
@@ -32,9 +32,9 @@ Dự án theo **clean architecture**: đọc `docs/architecture.md` trước khi
 
 App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `desktop/internal/bridge` (phiên, chuyển tiếp API, file cục bộ) và `desktop/internal/window` (cửa sổ MyGo).
 
-- **Thêm màn:** tạo `src/screens/<id>/screen.tsx` export mặc định một `Screen`. App tự tìm thấy, nên không sửa file chung nào. `order` lấy theo bảng ở mục 5 của `MASTER.md`.
+- **Thêm màn:** tạo `src/features/<id>/screen.tsx` export mặc định một `Screen`; `features/staff` là mẫu nhỏ nhất đủ các phần. App tự tìm thấy, nên không sửa file chung nào. `order` lấy theo bảng ở mục 5 của `MASTER.md`.
 - **Token chỉ ở phía Go.** Không đưa token vào kết quả hàm bind, sự kiện, lỗi hay log. Chỉ cửa sổ của app được gọi hàm bind. Thêm hàm hoặc kiểu ở Go thì chạy `make generate`.
-- **Gọi API** bằng `await ok(api.GET("/v1/...", { signal }))` trong `useQuery` hoặc `useMutation`; lỗi luôn là `ApiError`. Không dùng `fetch` thẳng.
+- **Gọi API** chỉ trong `api/` của tính năng, bằng `await ok(api.GET("/v1/...", { signal }))`; lỗi luôn là `ApiError`. `screen.tsx` gọi hook truy vấn rồi đưa dữ liệu và các việc ghi xuống thành phần qua props. Không dùng `fetch` thẳng.
 - Yêu cầu nhận 401 `unauthenticated` tự chờ đăng nhập lại rồi được gửi lại với đúng nội dung và header cũ, một lần cho mỗi lần đăng nhập. Quá giờ, đứt mạng và lỗi khác không tự gửi lại, vì server có thể đã ghi. Không bật `retry` cho việc ghi. Người khác đăng nhập thì cả app được dựng lại và kết quả cũ bị bỏ, nên màn hình phải đọc lại từ server mỗi khi mở.
 - Việc ghi bị lỗi thì hỏi `isUnclear(err)`: true là server có thể đã ghi, kể cả khi nhận 503, nên màn hình nói "chưa rõ" và đọc lại từ server.
 - 403 `forbidden`: app tự đọc lại quyền, đóng màn không còn được dùng và báo người dùng. Màn hình không tự xử lý, và không hẹn tải lại khi `isForbidden(err)`.
@@ -46,6 +46,7 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 - Mỗi máy chỉ chạy một bản app, vì hai bản sẽ ghi đè file của nhau.
 - `<button>` tự viết thì gọi `ignoreHeld` và `takeFocus` như `Button`; WebKit không tự đưa focus vào nút được bấm.
 - Không dùng script, font hay ảnh từ Internet, và không dùng `dangerouslySetInnerHTML`. Không nới CSP trong `vite.config.ts`.
+- `src/architecture.test.ts` chạy linter trên các file cố ý viết sai để chứng minh từng luật import và độ dài. Đổi luật trong `.oxlintrc.json` thì thêm ca vào đó.
 - Test màn hình dựng bằng `renderScreen()`, vốn tự chạy axe, và trả lời API bằng MSW. jsdom không đo được màu và bố cục, nên `frontend/e2e/` kiểm tra chúng trong Chromium và WebKit với server thật.
 - `desktop/internal/webhost` chạy giao diện trong trình duyệt để test. App không được import nó.
 - Gói npm khóa đúng phiên bản, càng ít càng tốt. Không gói nào được chạy script lúc cài. `mygo-runtime` phải cùng bản với MyGo.

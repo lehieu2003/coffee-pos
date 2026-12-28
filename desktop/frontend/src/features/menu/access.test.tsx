@@ -2,7 +2,8 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { refreshSession } from "@/platform/session";
 import { failure, offline } from "@/test/server";
-import { calls, missing, open, sample, settle, soldOut, fakeClock } from "./testing";
+import { calls, missing, settle, fakeClock } from "@/test/list";
+import { open, sample, soldOut } from "./testing";
 
 fakeClock();
 

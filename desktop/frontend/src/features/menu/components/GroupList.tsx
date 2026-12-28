@@ -1,10 +1,10 @@
 import { PencilSimpleIcon } from "@phosphor-icons/react/dist/csr/PencilSimple";
-import { IconButton } from "@/shared/ui/Button";
-import { Status } from "@/shared/ui/Feedback";
+import { IconButton } from "@/shared/ui/IconButton";
+import { Status } from "@/shared/ui/Status";
 import { formatMoney } from "@/shared/format/money";
 import { Availability } from "./Availability";
 import { type Group, selectRule } from "../model/menu";
-import type { Stock } from "../api/useMenu";
+import type { Stock } from "../api/useStock";
 
 interface GroupListProps {
   groups: Group[];

@@ -2,7 +2,8 @@ import { http, HttpResponse } from "msw";
 import { beforeEach, describe, expect, test } from "vitest";
 import { FakeHost, staff } from "@/test/host";
 import { at, failure, handle, offline } from "@/test/server";
-import { api, ApiError, isForbidden, isUnclear, ok } from "./api";
+import { api, ok } from "./api";
+import { ApiError, isForbidden, isUnclear } from "./errors";
 import { getSession, startSession } from "./session";
 
 const lan = staff("lan", ["menu.read", "menu.manage"]);

@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import type { Schemas } from "@/platform/api";
-import { calls, field, missing, open, settle, fakeClock } from "./testing";
+import { calls, missing, settle, fakeClock } from "@/test/list";
+import { field, open } from "./testing";
 
 fakeClock();
 
