@@ -8,6 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+
+	"github.com/lehieu2003/coffee-pos/server/internal/work"
 )
 
 type (
@@ -31,16 +33,8 @@ func RequestIDFrom(ctx context.Context) string {
 	return id
 }
 
-// Entry là một thao tác. Before và After được lưu dạng JSON, không được chứa mật khẩu hay mã băm;
-// để nil khi không có.
-type Entry struct {
-	Action     string // như staff.create
-	EntityType string // như staff
-	EntityID   uuid.UUID
-	Before     any
-	After      any
-	Reason     string
-}
+// Entry là một thao tác, khai báo trong work để business dùng được mà không thấy package này.
+type Entry = work.Entry
 
 // Record ghi e trong tx, để nhật ký và thay đổi cùng được lưu hoặc cùng bị hủy.
 // Người thực hiện và mã yêu cầu lấy từ ctx; không có người thực hiện nghĩa là lệnh chạy trên server.

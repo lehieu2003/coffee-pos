@@ -11,14 +11,16 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
+
+	"github.com/lehieu2003/coffee-pos/server/internal/work"
 )
 
-// Các topic, khớp với schema ChangeTopic của hợp đồng.
+// Các topic của work, cho những package còn gọi thẳng Notify.
 const (
-	Menu     = "menu"
-	Orders   = "orders"
-	Settings = "settings"
-	Shifts   = "shifts"
+	Menu     = work.TopicMenu
+	Orders   = work.TopicOrders
+	Settings = work.TopicSettings
+	Shifts   = work.TopicShifts
 )
 
 var topics = []string{Menu, Orders, Settings, Shifts}
