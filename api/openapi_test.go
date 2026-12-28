@@ -23,7 +23,7 @@ type operation struct {
 	errors     []string
 }
 
-// Bảng operation trong kế hoạch bước 1, Task 2 và bước 2, Task 1. Mọi operation đều có thêm lỗi 500.
+// Bảng operation trong kế hoạch bước 1, Task 2 và bước 2, Task 1 và 15. Mọi operation đều có thêm lỗi 500.
 var operations = map[string]operation{
 	"getMeta":                 {"GET /v1/meta", public, nil},
 	"login":                   {"POST /v1/auth/login", public, []string{"400", "401", "429"}},
@@ -43,6 +43,9 @@ var operations = map[string]operation{
 	"updateModifierGroup":     {"PUT /v1/modifier-groups/{id}", "menu.manage", []string{"400", "401", "403", "404", "409"}},
 	"setProductAvailability":  {"PATCH /v1/products/{id}/availability", "menu.availability", []string{"400", "401", "403", "404"}},
 	"setModifierAvailability": {"PATCH /v1/modifiers/{id}/availability", "menu.availability", []string{"400", "401", "403", "404"}},
+	"setProductImage":         {"PUT /v1/products/{id}/image", "menu.manage", []string{"400", "401", "403", "404", "409", "413"}},
+	"removeProductImage":      {"DELETE /v1/products/{id}/image", "menu.manage", []string{"400", "401", "403", "404", "409"}},
+	"getProductImage":         {"GET /v1/product-images/{id}", "menu.read", []string{"400", "401", "403", "404"}},
 	"quoteOrder":              {"POST /v1/orders/quote", "orders.sell", []string{"400", "401", "403", "409"}},
 	"createOrder":             {"POST /v1/orders", "orders.sell", []string{"400", "401", "403", "409"}},
 	"payOrder":                {"POST /v1/orders/{id}/payment", "orders.sell", []string{"400", "401", "403", "404", "409"}},
@@ -225,7 +228,7 @@ func TestPasswordsNeverReturned(t *testing.T) {
 func TestRequestsAreBounded(t *testing.T) {
 	eachOperation(loadSpec(t), func(route string, op *openapi3.Operation) {
 		if op.RequestBody == nil {
-			if !strings.HasPrefix(route, http.MethodGet) && op.OperationID != "logout" {
+			if !strings.HasPrefix(route, http.MethodGet) && op.OperationID != "logout" && op.OperationID != "removeProductImage" {
 				t.Errorf("%s: thiếu nội dung yêu cầu", op.OperationID)
 			}
 			return
@@ -259,6 +262,38 @@ func TestRequestsAreBounded(t *testing.T) {
 	})
 }
 
+// Ảnh gửi lên là nội dung nhị phân có giới hạn, và version nằm trong query. Danh sách menu chỉ có mã ảnh.
+func TestProductImages(t *testing.T) {
+	doc := loadSpec(t)
+	eachOperation(doc, func(_ string, op *openapi3.Operation) {
+		switch op.OperationID {
+		case "setProductImage", "removeProductImage":
+			version := op.Parameters.GetByInAndName(openapi3.ParameterInQuery, "version")
+			if version == nil || !version.Required || version.Schema.Value.Format != "int64" || *version.Schema.Value.Min != 1 {
+				t.Errorf("%s: version phải bắt buộc, là int64 từ 1", op.OperationID)
+			}
+			if got := bodySchema(op.Responses.Status(http.StatusOK).Value.Content); got.Ref != "#/components/schemas/Product" {
+				t.Errorf("%s: trả %q, cần món có version mới", op.OperationID, got.Ref)
+			}
+		case "getProductImage":
+			if op.Responses.Status(http.StatusOK).Value.Content.Get("image/jpeg") == nil {
+				t.Error("getProductImage: phải trả image/jpeg")
+			}
+		}
+		if op.OperationID == "setProductImage" {
+			body := op.RequestBody.Value.Content["image/*"]
+			if body == nil || body.Schema.Value.Format != "binary" || body.Schema.Value.MaxLength == nil || *body.Schema.Value.MaxLength != 10<<20 {
+				t.Error("setProductImage: ảnh phải là nhị phân, tối đa 10 MB")
+			}
+		}
+	})
+	product := doc.Components.Schemas["Product"].Value
+	image := product.Properties["image_id"]
+	if image == nil || image.Value.Format != "uuid" || !image.Value.ReadOnly || slices.Contains(product.Required, "image_id") {
+		t.Error("Product.image_id phải là UUID chỉ đọc, vắng mặt khi món chưa có ảnh")
+	}
+}
+
 // PUT thay cả đối tượng: gửi lại version đã đọc và ID của dòng con đang có.
 func TestUpdatesCarryVersionAndChildIDs(t *testing.T) {
 	doc := loadSpec(t)
@@ -266,7 +301,9 @@ func TestUpdatesCarryVersionAndChildIDs(t *testing.T) {
 	bodies := map[string]*openapi3.Schema{}
 	eachOperation(doc, func(_ string, op *openapi3.Operation) {
 		if op.RequestBody != nil {
-			bodies[op.OperationID] = bodySchema(op.RequestBody.Value.Content).Value
+			if schema := bodySchema(op.RequestBody.Value.Content); schema != nil {
+				bodies[op.OperationID] = schema.Value
+			}
 		}
 	})
 

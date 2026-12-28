@@ -8,6 +8,7 @@ import { resetUnsaved } from "@/platform/unsaved";
 import { checkAccessibility } from "./axe";
 import { FakeHost } from "./host";
 import { server } from "./server";
+import { sight } from "./sight";
 
 // jsdom chưa có các hàm này, mà Radix và TanStack Router có gọi.
 window.scrollTo = () => {};
@@ -21,6 +22,8 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 };
 
+sight.install();
+
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }));
 
 beforeEach(() => {
@@ -28,6 +31,7 @@ beforeEach(() => {
   resetUnsaved();
   resetToasts();
   resetCart();
+  sight.reset();
   new FakeHost().install();
 });
 

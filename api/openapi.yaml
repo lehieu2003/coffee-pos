@@ -436,7 +436,7 @@ paths:
         - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
         - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
         - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-        - `sold_out` không đổi; dùng `setProductAvailability`.
+        - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
         - Phản hồi có cả size và nhóm ngừng dùng.
       x-permission: menu.manage
       requestBody:
@@ -492,6 +492,127 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/products/{id}/image:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    put:
+      operationId: setProductImage
+      tags: [menu]
+      summary: Thêm hoặc đổi ảnh của món
+      description: |
+        Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+        Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+        thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+
+        Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+        Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+        `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+
+        Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+        cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+      x-permission: menu.manage
+      parameters:
+        - $ref: '#/components/parameters/Version'
+      requestBody:
+        required: true
+        content:
+          image/*:
+            schema:
+              type: string
+              format: binary
+              description: Tối đa 10 MB. Giới hạn này chỉ dành cho operation này.
+              maxLength: 10485760
+      responses:
+        '200':
+          description: Món sau khi đổi ảnh
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`version_conflict`: người khác đã sửa món trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: "`payload_too_large`: file lớn hơn 10 MB."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+    delete:
+      operationId: removeProductImage
+      tags: [menu]
+      summary: Bỏ ảnh của món
+      description: |
+        Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+        đổi, kể cả `version`.
+      x-permission: menu.manage
+      parameters:
+        - $ref: '#/components/parameters/Version'
+      responses:
+        '200':
+          description: Món sau khi bỏ ảnh
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Product'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: "`version_conflict`: người khác đã sửa món trước; tải lại rồi sửa tiếp."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          $ref: '#/components/responses/Internal'
+  /v1/product-images/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ID'
+    get:
+      operationId: getProductImage
+      tags: [menu]
+      summary: Nội dung một ảnh món
+      description: |
+        `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+        Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+      x-permission: menu.read
+      responses:
+        '200':
+          description: Ảnh JPEG, cạnh dài tối đa 800 điểm ảnh
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1194,6 +1315,16 @@ components:
       schema:
         type: string
         format: uuid
+    Version:
+      name: version
+      in: query
+      required: true
+      description: Giá trị `version` đã đọc trước khi sửa.
+      schema:
+        type: integer
+        format: int64
+        minimum: 1
+        maximum: 9223372036854775807
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -1550,7 +1681,7 @@ components:
           format: int64
           minimum: 1
           readOnly: true
-          description: Tăng sau mỗi lần sửa bằng PUT.
+          description: Tăng sau mỗi lần sửa bằng PUT, và khi đổi hoặc bỏ ảnh.
         variants:
           type: array
           items:
@@ -1559,6 +1690,11 @@ components:
           type: array
           items:
             {type: string, format: uuid}
+        image_id:
+          type: string
+          format: uuid
+          readOnly: true
+          description: Mã ảnh để đọc bằng `getProductImage`. Đổi mỗi khi ảnh đổi; vắng mặt khi món chưa có ảnh.
     ProductCreate:
       type: object
       required: [category_id, name, description, position, active, variants, modifier_group_ids]

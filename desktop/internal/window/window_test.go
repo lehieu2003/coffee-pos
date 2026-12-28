@@ -77,6 +77,7 @@ func server() http.Handler {
 		requests <- r
 		reply(http.StatusConflict, `{"code":"version_conflict","message":"Đã đổi"}`)(w, r)
 	})
+	serveImages(mux)
 	return mux
 }
 

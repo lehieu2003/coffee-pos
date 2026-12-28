@@ -54,7 +54,7 @@ desktop/frontend/src/
 ```
 
 - `app` import được `features`, `platform`, `shared`. `features` import được `platform`, `shared`, và tính năng khác **chỉ qua `index.ts`** của nó, không vòng. `platform` và `shared` không import `features` hay `app`; `shared` không import `platform`.
-- `model/` không import React, `api/`, `components/`; kiểu từ API thì `import type`. `components/` nhận dữ liệu qua props, không gọi API.
+- `model/` không import React, `api/`, `components/`; kiểu từ API thì `import type`. `components/` nhận dữ liệu qua props, không gọi API. Riêng nội dung ảnh món do `platform/ProductImage` tự tải, vì chỉ nó biết ảnh nào sắp được nhìn thấy; thành phần đưa cho nó mã ảnh.
 - Khóa truy vấn khai báo một chỗ trong `api/queryKeys.ts` của tính năng, đi từ rộng đến hẹp. Không viết mảng khóa trong component.
 - Đang tải, trống, lỗi và có nội dung được suy ra từ truy vấn ở mỗi lần vẽ, không chép vào state.
 - Mỗi file component một component, tên file trùng tên component. File tối đa 300 dòng, component tối đa 200, một khối JSX tối đa 80. Không viết hàm `renderX()`, hãy tạo component.

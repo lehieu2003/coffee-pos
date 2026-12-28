@@ -450,7 +450,7 @@ func TestChangePasswordThrottled(t *testing.T) {
 	s.changePassword(t, token, wrong).wantError(t, http.StatusTooManyRequests, "too_many_attempts", "")
 }
 
-// Bảng quyền trong kế hoạch bước 1, Task 2 và bước 2, Task 1.
+// Bảng quyền trong kế hoạch bước 1, Task 2 và bước 2, Task 1 và 15.
 var permissions = map[string]string{ //nolint:gosec // đường dẫn API, không phải bí mật
 	"GET /v1/meta":                          "công khai",
 	"POST /v1/auth/login":                   "công khai",
@@ -466,6 +466,9 @@ var permissions = map[string]string{ //nolint:gosec // đường dẫn API, khô
 	"PUT /v1/categories/{id}":               "manager",
 	"POST /v1/products":                     "manager",
 	"PUT /v1/products/{id}":                 "manager",
+	"PUT /v1/products/{id}/image":           "manager",
+	"DELETE /v1/products/{id}/image":        "manager",
+	"GET /v1/product-images/{id}":           "cashier barista server manager",
 	"POST /v1/modifier-groups":              "manager",
 	"PUT /v1/modifier-groups/{id}":          "manager",
 	"PATCH /v1/products/{id}/availability":  "barista manager",

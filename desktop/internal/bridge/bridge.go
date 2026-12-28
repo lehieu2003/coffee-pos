@@ -98,6 +98,7 @@ type Bridge struct {
 	Files   *Files
 	Window  *Window
 
+	images     imageCache
 	configPath string
 	secrets    SecretStore
 	http       *http.Client
@@ -158,6 +159,7 @@ func New(o Options) (*Bridge, error) {
 		// Đi theo chuyển hướng có thể gửi mật khẩu hoặc token đến nơi khác.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	b.images = imageCache{dir: filepath.Join(o.Dir, "images"), limit: maxImageCache}
 	b.Session, b.Files, b.Window = &Session{b}, &Files{dir: filepath.Join(o.Dir, "files")}, &Window{b: b}
 	return b, nil
 }

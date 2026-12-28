@@ -51,12 +51,14 @@ Mọi quy tắc trong `AGENTS.md` vẫn áp dụng. Thêm:
 | Trang hóa đơn | `GET /r/{token}`, token ngẫu nhiên 128 bit, HTML do server trả. Hóa đơn chỉ in QR khi cài đặt có `public_url`, vì khách chỉ mở được khi đã bật đường hầm |
 | Lưu chờ | Giữ trên máy bán, tối đa 20 giỏ; mọi người dùng máy đó đều thấy. Không giữ giá, mở lại thì báo giá lại |
 | Mã tắt | Chữ đầu của từng từ, bỏ dấu, viết hoa; tính ở app, không lưu. Hai món trùng mã thì cả hai cùng hiện |
+| Ảnh món | Bảng `product_images` riêng trong PostgreSQL. Server mã hóa lại thành JPEG, cạnh dài tối đa 800; menu chỉ mang mã ảnh, và mã đổi mỗi khi ảnh đổi |
 | Chốt ca | `OPEN → COUNTING → CLOSED`, không quay lại. Mỗi lần đếm là một dòng chỉ ghi thêm |
 
 ## Cấu trúc file
 
 ```text
 server/internal/db/migrations/00004_orders.sql
+server/internal/db/migrations/00005_product_images.sql
 server/internal/idempotency/        chạy một việc ghi đúng một lần
 server/internal/order/              tính tiền, tạo, thu tiền, hủy, tra cứu
 server/internal/settings/           thông tin quán
@@ -85,9 +87,10 @@ Phần React theo `docs/architecture.md`: mỗi thư mục trong `features/` có
 | 4 | 6, 8, 11 | 6 cần 4 và 14; 8 cần 3; 11 cần 10 |
 | 5 | 7 | Cần 6 |
 | 6 | 9 | Cần 7 và 8 |
-| 7 | 12 | Kiểm tra toàn bộ |
+| 7 | 15 | Phần 1 cần 4 và 13; phần 2 cần 6 |
+| 8 | 12 | Kiểm tra toàn bộ |
 
-Tối đa 3 worker. Mỗi PR được một worker khác review. Task 5 đến 9, 11 và 13 bắt buộc dùng skill `ui-ux-pro-max`.
+Tối đa 3 worker. Mỗi PR được một worker khác review. Task 5 đến 9, 11, 13 và 15 bắt buộc dùng skill `ui-ux-pro-max`.
 
 ---
 
@@ -329,6 +332,26 @@ Bố cục theo mục 5 của spec: bên trái là ô tìm, danh mục và lư�
 - [ ] **Step 3: Test khóa:** khóa còn sau khi mở lại app; đang có khóa chưa rõ kết quả thì không đổi, không cất được giỏ; không ghi được đĩa thì `begin` báo lỗi và không gửi gì.
 - [ ] **Step 4: Viết code cho đến khi PASS.**
 - [ ] **Step 5: Commit** `feat(desktop): add cart`
+
+### Task 15: Ảnh minh họa cho món
+
+Hai PR: phần 1 là server, bridge và form Menu (Step 1 đến 3), chỉ cần Task 4 và 13; phần 2 là ô món (Step 4), làm sau Task 6.
+
+**Files:**
+- Create: `server/internal/db/migrations/00005_product_images.sql`, `server/internal/menu/image*.go`, `server/internal/httpapi/menu_image.go`, `desktop/internal/bridge/images.go`
+- Create: `desktop/frontend/src/platform/ProductImage.tsx`, `desktop/frontend/src/features/menu/components/PhotoField.tsx`
+- Modify: `api/openapi.yaml`, `deploy/Caddyfile`, `desktop/internal/bridge/api.go`, ô món của `features/sales`
+
+**Interfaces:**
+- Consumes: `events.Menu` của Task 4, ô món của Task 6, form món của Task 13.
+- Produces: `PUT` và `DELETE /v1/products/{id}/image?version=`, `GET /v1/product-images/{id}`, `Product.image_id` vắng mặt khi chưa có ảnh; `<ProductImage id={product.image_id} />` lấp đầy chỗ chứa.
+
+- [ ] **Step 1: Test server:** JPEG, PNG, WebP; đủ 8 hướng EXIF; nền trong suốt thành trắng; không còn GPS; HEIC có thông báo riêng; file tự khai cỡ khổng lồ bị từ chối trước khi giải mã; mỗi lúc một ảnh; xung đột version; quyền; nhật ký; sự kiện; chỉ API này nhận tới 10 MB.
+- [ ] **Step 2: Test bridge:** chỉ đường dẫn ảnh được trả `image/jpeg`; ảnh đã có thì không hỏi server và dùng được khi mất mạng; file hỏng thì tải lại; kho ảnh tự dọn.
+- [ ] **Step 3: Test form món:** chọn, thả, xem trước, đổi ý, bỏ có hỏi lại; món đã lưu mà ảnh lỗi thì lần sau chỉ gửi ảnh.
+- [ ] **Step 4: Test ô món:** chỉ tải ảnh sắp nhìn thấy; chưa có ảnh hoặc ảnh lỗi thì vẫn bấm được ngay; 200 món cuộn mượt.
+- [ ] **Step 5: Viết code cho đến khi PASS.**
+- [ ] **Step 6: Commit** `feat: add product images`
 
 ### Task 12: Nghiệm thu bước 2
 

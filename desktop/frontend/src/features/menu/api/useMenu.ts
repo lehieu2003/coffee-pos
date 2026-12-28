@@ -6,6 +6,7 @@ import { can, useSession } from "@/platform/session";
 import type { Menu } from "../model/menu";
 import { menuKeys } from "./queryKeys";
 import { saveCategory, saveGroup, saveProduct } from "./saveMenu";
+import { savePhoto } from "./savePhoto";
 import { useStock } from "./useStock";
 
 /**
@@ -44,7 +45,7 @@ export function useMenu() {
       reload();
     },
     /** Các việc lưu. `item` null là thêm mới. */
-    save: { product: saveProduct, group: saveGroup, category: saveCategory },
+    save: { product: saveProduct, group: saveGroup, category: saveCategory, photo: savePhoto },
     stock: useStock(list.data?.step ?? 0, () => ++steps.current, list.recover),
   };
 }

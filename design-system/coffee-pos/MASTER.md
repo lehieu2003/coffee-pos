@@ -101,13 +101,14 @@ Không dùng chữ nhỏ hơn 14. Tiền căn phải, chữ số cùng độ r�
 - **Mật khẩu:** có nút hiện/ẩn, dán được.
 - **Ô đánh dấu:** `Checkbox`, có thể kèm một câu mô tả dưới nhãn. Dùng cho lựa chọn chỉ có hiệu lực khi lưu; đổi là có hiệu lực ngay thì dùng `Switch`.
 - **Ô nhiều dòng:** `TextArea`. Enter là xuống dòng, không phải "Lưu".
+- **Ảnh món:** luôn là phần phụ của tên và giá, khung có sẵn cỡ nên không làm nội dung nhảy. `ProductImage` tự tải khi sắp nhìn thấy và hiện hình ly khi chưa có. Trong form: khung 4:3 rộng 160, nút "Chọn ảnh" hoặc "Đổi ảnh" bên cạnh; kéo thả là cách thêm, không thay nút. File không dùng được thì báo ngay dưới ảnh và nói cách làm. Đổi hay bỏ ảnh đều chờ "Lưu"; bỏ ảnh đã lưu thì hỏi lại.
 - **Quy tắc của ô:** `hint` của `Field` khi người dùng cần biết trước khi gõ, như độ dài mật khẩu. Nó luôn hiện, và lỗi nằm dưới nó.
 - **Tab trong màn:** `Tabs` và `TabPanel`. Mũi tên đi giữa các tab, Enter mới mở.
 - **Nhiều nút cùng chữ:** truyền `name` là tên đầy đủ, như "Bỏ size M", để trình đọc màn hình phân biệt được.
 
 Thành phần có sẵn trong `src/shared/ui/`, mỗi thành phần một file: `Page`, `Primary`, `Secondary`, `DangerOutline`, `IconButton`, `Field`, `Input` (`numeric` cho tiền và số), `TextArea`, `Password`, `Search`, `Select`, `Checkbox`, `Switch`, `Tabs`, `Table`, `Dialog`, `Confirm`, `Status`, `Notice`, `Empty`, `LoadError`, `Stale`, `Loading`, `Header`, `Detail`, `FormFrame`, `Buttons`, `toast`, `ErrorBoundary`. `Danger` chỉ dành cho `Confirm`. Biểu tượng lấy từ `@phosphor-icons/react`, từng cái một, như `dist/csr/Users`.
 
-Phần dùng chung của màn quản lý: trong `src/platform/` có `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần); trong `src/shared/hooks/` có `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung), `useRescueFocus` (đưa focus về nội dung chính khi phần đang giữ nó biến mất).
+Phần dùng chung của màn quản lý: trong `src/platform/` có `ProductImage`, `useList` (tải, tự tải lại, dữ liệu cũ), `usePanel` (khung đang mở, hỏi trước khi rời, chặn gửi hai lần); trong `src/shared/hooks/` có `useForm` (lỗi từng ô, focus ô sai đầu tiên), `useReturnFocus` (đưa focus về hàng sau khi đóng khung), `useRescueFocus` (đưa focus về nội dung chính khi phần đang giữ nó biến mất).
 
 ## 7. Trạng thái và chuyển động
 

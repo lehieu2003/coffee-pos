@@ -35,12 +35,12 @@ function ready(visit: number, signal: AbortSignal): Promise<void> {
 
 interface Answer {
   response: Response;
-  text: string;
+  content: ArrayBuffer;
 }
 
-const codeOf = ({ text }: Answer): unknown => {
+const codeOf = ({ content }: Answer): unknown => {
   try {
-    return (JSON.parse(text) as { code?: unknown } | null)?.code;
+    return (JSON.parse(new TextDecoder().decode(content)) as { code?: unknown } | null)?.code;
   } catch {
     return undefined;
   }
@@ -58,11 +58,11 @@ async function send(request: Request): Promise<Response> {
   const target = origin() + url.pathname + url.search;
   const headers = new Headers(request.headers);
   headers.set("X-Pos-Visit", String(visit));
-  const body = method === "GET" ? undefined : await request.text();
+  const body = method === "GET" ? undefined : await request.arrayBuffer();
 
   const attempt = async (): Promise<Answer> => {
-    const response = await fetch(target, { method, headers, body: body || undefined, signal });
-    return { response, text: await response.text() };
+    const response = await fetch(target, { method, headers, body: body?.byteLength ? body : undefined, signal });
+    return { response, content: await response.arrayBuffer() };
   };
 
   for (;;) {
@@ -88,7 +88,7 @@ async function send(request: Request): Promise<Response> {
     }
     await ready(visit, signal);
     const { status } = answer.response;
-    return new Response(status === 204 ? null : answer.text, { status, headers: answer.response.headers });
+    return new Response(status === 204 ? null : answer.content, { status, headers: answer.response.headers });
   }
 }
 

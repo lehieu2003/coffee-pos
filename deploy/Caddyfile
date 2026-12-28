@@ -5,7 +5,13 @@
 # Tên miền thì Caddy tự xin chứng chỉ và chuyển HTTP sang HTTPS; ":80" thì chỉ dùng HTTP.
 {$SITE_ADDRESS} {
 	encode
-	request_body {
+	# Chỉ đường dẫn tải ảnh món nhận file lớn; server có giới hạn riêng là 10 MB.
+	@image path_regexp ^/v1/products/[^/]+/image$
+	@others not path_regexp ^/v1/products/[^/]+/image$
+	request_body @image {
+		max_size 11MB
+	}
+	request_body @others {
 		max_size 2MB
 	}
 	header {

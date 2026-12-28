@@ -101,8 +101,8 @@ const (
 	selectCategories = `SELECT id, name, position, active, version FROM categories
 		WHERE ($1 OR active) AND ($2::uuid IS NULL OR id = $2)
 		ORDER BY position, name COLLATE "vi-x-icu", id`
-	selectProducts = `SELECT p.id, p.category_id, p.name, p.description, p.position, p.active, p.sold_out, p.version
-		FROM products p JOIN categories c ON c.id = p.category_id
+	selectProducts = `SELECT p.id, p.category_id, p.name, p.description, p.position, p.active, p.sold_out, p.version, i.id
+		FROM products p JOIN categories c ON c.id = p.category_id LEFT JOIN product_images i ON i.product_id = p.id
 		WHERE ($1 OR (p.active AND c.active)) AND ($2::uuid IS NULL OR p.id = $2)
 		ORDER BY p.position, p.name COLLATE "vi-x-icu", p.id`
 	selectVariants = `SELECT product_id, id, name, price, position, active FROM product_variants
@@ -151,7 +151,7 @@ func readProducts(ctx context.Context, tx pgx.Tx, all bool, id *uuid.UUID) ([]Pr
 	index := map[uuid.UUID]int{}
 	err := scanRows(ctx, tx, selectProducts, all, id, func(rows pgx.Rows) error {
 		p := Product{Variants: []Item{}, ModifierGroupIDs: []uuid.UUID{}}
-		err := rows.Scan(&p.ID, &p.CategoryID, &p.Name, &p.Description, &p.Position, &p.Active, &p.SoldOut, &p.Version)
+		err := rows.Scan(&p.ID, &p.CategoryID, &p.Name, &p.Description, &p.Position, &p.Active, &p.SoldOut, &p.Version, &p.ImageID)
 		index[p.ID] = len(result)
 		result = append(result, p)
 		return err

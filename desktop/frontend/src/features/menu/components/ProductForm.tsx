@@ -11,6 +11,8 @@ import { Section } from "./Section";
 import { GroupLinks } from "./GroupLinks";
 import { marked, type Product, putProduct } from "../model/menu";
 import { checkRows, editRows, explainDuplicate, newRow, rowField, rowsBody, rowsContent, sizes } from "../model/rows";
+import type { PhotoChange } from "../model/photo";
+import { PhotoField } from "./PhotoField";
 import { RowsEditor } from "./RowsEditor";
 import { type EditorProps, useEditor } from "./useEditor";
 
@@ -29,6 +31,7 @@ export function ProductForm({ category: preset, ...props }: ProductFormProps) {
   const [active, setActive] = useState(item?.active ?? true);
   const [rows, setRows] = useState(() => (item ? editRows(item.variants) : [newRow(sizes)]));
   const [groups, setGroups] = useState(item?.modifier_group_ids ?? []);
+  const [photo, setPhoto] = useState<PhotoChange>(null);
   // Món mới xếp cùng lượt với các món cuối, nên quán chưa đặt thứ tự thì món vẫn theo tên.
   const [position] = useState(() => item?.position ?? Math.max(0, ...menu.products.map((p) => p.position)));
 
@@ -42,9 +45,10 @@ export function ProductForm({ category: preset, ...props }: ProductFormProps) {
       ["category_id", category === null ? "Chọn một danh mục" : ""],
       ["description", checkDescription(description)],
       ...checkRows(rows, sizes),
+      ["image", ""],
       [sizes.path, rows.length === 0 ? "Món cần ít nhất một size" : ""],
     ],
-    send: () => {
+    send: (stored) => {
       const body = {
         name: name.trim(),
         category_id: category ?? "",
@@ -54,8 +58,9 @@ export function ProductForm({ category: preset, ...props }: ProductFormProps) {
         modifier_group_ids: groups,
         variants: rowsBody(rows),
       };
-      return data.save.product(item, body);
+      return data.save.product(stored, body);
     },
+    rest: photo ? { noun: "ảnh", send: (saved) => data.save.photo(saved, photo) } : undefined,
     put: putProduct,
     find: ({ products }) => products,
     fieldOf: (path) => rowField(path, rows),
@@ -93,6 +98,14 @@ export function ProductForm({ category: preset, ...props }: ProductFormProps) {
         </Notice>
       )}
       <TextArea label="Mô tả" {...form.input("description", description, setDescription, checkDescription)} />
+      <PhotoField
+        name={editor.item?.name ?? name}
+        saved={editor.item?.image_id}
+        change={photo}
+        onChange={setPhoto}
+        form={form}
+        busy={busy}
+      />
       <Checkbox label="Đang bán" checked={active} onChange={setActive} disabled={busy} />
       <Section title="Size và giá">
         <RowsEditor kind={sizes} rows={rows} onChange={setRows} form={form} busy={busy} />

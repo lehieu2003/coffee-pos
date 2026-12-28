@@ -131,7 +131,16 @@ export class MenuStore {
     if (variants instanceof Response) return variants;
     const sold_out = old?.sold_out ?? false;
     const version = (body.version ?? 0) + 1;
-    return put(this.products, { ...body, id: id || this.id(), sold_out, version, variants });
+    return put(this.products, { ...body, id: id || this.id(), sold_out, version, variants, image_id: old?.image_id });
+  }
+
+  /** Đổi ảnh của món; `image` là false thì bỏ ảnh. */
+  setImage(id: string, version: number, image: boolean) {
+    const product = this.products.find((p) => p.id === id);
+    if (!product) return refuse(404, "not_found", "Không tìm thấy món");
+    if (product.version !== version) return refuse(409, "version_conflict", "Món này vừa được người khác sửa");
+    const { image_id: _, ...rest } = product;
+    return put(this.products, { ...rest, version: version + 1, ...(image && { image_id: `anh-${this.id()}` }) });
   }
 
   saveGroup(body: Schemas["ModifierGroupUpdate"], id: string) {
