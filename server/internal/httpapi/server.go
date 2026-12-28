@@ -133,10 +133,7 @@ func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *htt
 	if err != nil {
 		panic(err.Error())
 	}
-	var body *openapi3.Schema
-	if operation.RequestBody != nil {
-		body = operation.RequestBody.Value.Content["application/json"].Schema.Value
-	}
+	body, maxSize := requestBody(operation)
 
 	rt.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 		if !rule.public {
@@ -153,6 +150,7 @@ func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *htt
 			}
 			r = r.WithContext(auth.WithSession(r.Context(), session))
 		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxSize)
 		if body != nil {
 			if err := validateBody(r, body); err != nil {
 				rt.fail.write(w, r, err)
@@ -161,6 +159,24 @@ func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *htt
 		}
 		next(w, r)
 	})
+}
+
+// requestBody trả về schema của body JSON, nil khi không có, và số byte nhiều nhất được đọc. Body nhị phân ghi giới hạn
+// riêng trong hợp đồng, và handler tự kiểm tra nội dung.
+func requestBody(operation *openapi3.Operation) (*openapi3.Schema, int64) {
+	if operation.RequestBody == nil {
+		return nil, maxBodySize
+	}
+	content := operation.RequestBody.Value.Content
+	if media := content["application/json"]; media != nil {
+		return media.Schema.Value, maxBodySize
+	}
+	for _, media := range content {
+		if limit := media.Schema.Value.MaxLength; limit != nil {
+			return nil, int64(*limit) //nolint:gosec // giới hạn trong hợp đồng, luôn nhỏ
+		}
+	}
+	return nil, maxBodySize
 }
 
 func (rt *router) authenticate(r *http.Request) (auth.Session, error) {

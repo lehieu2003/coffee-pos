@@ -26,6 +26,9 @@ const permissionOf: Record<string, Permission> = {
   createProduct: "menu.manage",
   updateProduct: "menu.manage",
   setProductAvailability: "menu.availability",
+  setProductImage: "menu.manage",
+  removeProductImage: "menu.manage",
+  getProductImage: "menu.read",
   createModifierGroup: "menu.manage",
   updateModifierGroup: "menu.manage",
   setModifierAvailability: "menu.availability",
@@ -34,6 +37,15 @@ const permissionOf: Record<string, Permission> = {
   updateStaff: "staff.manage",
   resetStaffPassword: "staff.manage",
 };
+
+/** Nội dung gửi đi: JSON, hoặc phần tóm tắt của ảnh kèm version trong đường dẫn. */
+async function contentOf(request: Request): Promise<unknown> {
+  const version = new URL(request.url).searchParams.get("version");
+  if (version === null) return request.method === "GET" ? undefined : request.json();
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  const type = request.headers.get("Content-Type");
+  return { version: Number(version), type, size: bytes.length, first: bytes[0] };
+}
 
 /**
  * Server giả trong bộ nhớ cho test màn Menu và Nhân viên. Nó giữ dữ liệu và theo các quy tắc của api/openapi.yaml mà hai
@@ -113,10 +125,10 @@ export class Shop {
 
   /** Đưa server này vào MSW. */
   install(): this {
-    type Method = "get" | "post" | "put" | "patch";
+    type Method = "get" | "post" | "put" | "patch" | "delete";
     const on = <B>(method: Method, path: string, op: string, reply: (body: B, id: string) => unknown) =>
       http[method](at(path), async ({ request, params }) => {
-        const body = (method === "get" ? undefined : await request.json()) as B;
+        const body = (await contentOf(request)) as B;
         const id = String(params.id ?? "");
         this.calls.push({ op, id, body });
         const lost = this.lost.get(op);
@@ -138,6 +150,15 @@ export class Shop {
       on<Schemas["ProductUpdate"]>("put", "/v1/products/:id", "updateProduct", (b, id) => this.menu.saveProduct(b, id)),
       on<Schemas["Availability"]>("patch", "/v1/products/:id/availability", "setProductAvailability", (b, id) =>
         this.menu.setSoldOut(this.menu.products, id, b),
+      ),
+      on<{ version: number }>("put", "/v1/products/:id/image", "setProductImage", ({ version }, id) =>
+        this.menu.setImage(id, version, true),
+      ),
+      on<{ version: number }>("delete", "/v1/products/:id/image", "removeProductImage", ({ version }, id) =>
+        this.menu.setImage(id, version, false),
+      ),
+      on("get", "/v1/product-images/:id", "getProductImage", () =>
+        new HttpResponse(new Uint8Array([0xff, 0xd8]), { headers: { "Content-Type": "image/jpeg" } }),
       ),
       on<Schemas["ModifierGroupUpdate"]>("post", "/v1/modifier-groups", "createModifierGroup", (b) =>
         this.menu.saveGroup(b, ""),

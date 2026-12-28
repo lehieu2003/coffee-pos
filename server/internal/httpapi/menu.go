@@ -127,7 +127,7 @@ func categoryJSON(c menu.Category) Category {
 func productJSON(p menu.Product) Product {
 	return Product{
 		Id: p.ID, CategoryId: p.CategoryID, Name: p.Name, Description: p.Description, Position: p.Position,
-		Active: p.Active, SoldOut: p.SoldOut, Version: p.Version, ModifierGroupIds: p.ModifierGroupIDs,
+		Active: p.Active, SoldOut: p.SoldOut, Version: p.Version, ModifierGroupIds: p.ModifierGroupIDs, ImageId: p.ImageID,
 		Variants: mapSlice(p.Variants, func(v menu.Item) Variant {
 			return Variant{Id: v.ID, Name: v.Name, Price: v.Price, Position: v.Position, Active: v.Active}
 		}),

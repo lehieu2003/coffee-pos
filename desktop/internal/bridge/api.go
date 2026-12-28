@@ -8,8 +8,10 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/lehieu2003/coffee-pos/api/client"
 )
@@ -51,16 +53,19 @@ type request struct {
 	method, address, path, query, token string
 	header                              http.Header
 	body                                []byte
+	// timeout là thời gian chờ riêng, 0 thì dùng requestTimeout.
+	timeout time.Duration
 }
 
-// reply là câu trả lời đúng hợp đồng: JSON, hoặc 204 không có nội dung.
+// reply là câu trả lời đúng hợp đồng: JSON, 204 không có nội dung, hoặc ảnh JPEG của món.
 type reply struct {
-	status int
-	body   []byte
+	status      int
+	contentType string
+	body        []byte
 }
 
 // API chuyển tiếp /v1/* đến server kèm token của phiên, trừ /v1/auth/* vì đăng nhập và đăng xuất đi qua Session. Trang
-// luôn nhận JSON theo hợp đồng, kể cả khi mất mạng hoặc proxy trả trang lỗi.
+// luôn nhận JSON theo hợp đồng, trừ ảnh món, kể cả khi mất mạng hoặc proxy trả trang lỗi.
 //
 // Một yêu cầu chỉ được gửi một lần. Chờ đăng nhập lại rồi gửi lại là việc của trang.
 func (b *Bridge) API() http.Handler {
@@ -76,13 +81,18 @@ func (b *Bridge) API() http.Handler {
 			writeProblem(w, http.StatusNotFound, &Problem{"not_found", "Không tìm thấy."})
 			return
 		}
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxRequestSize))
+		maxSize, tooLarge, timeout := int64(maxRequestSize), "Nội dung gửi đi quá lớn.", time.Duration(0)
+		if isUpload(r.Method, path) {
+			maxSize, tooLarge, timeout = maxUploadSize, "Ảnh lớn hơn 10 MB. Hãy thu nhỏ hoặc chọn ảnh khác.", uploadTimeout
+		}
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxSize))
 		if err != nil {
-			writeProblem(w, http.StatusRequestEntityTooLarge, &Problem{"payload_too_large", "Nội dung gửi đi quá lớn."})
+			writeProblem(w, http.StatusRequestEntityTooLarge, &Problem{"payload_too_large", tooLarge})
 			return
 		}
 		b.mu.Lock()
 		address, token, visit := b.state.ServerURL, b.token, b.state.Visit
+		mayReadMenu := b.state.Staff != nil && slices.Contains(b.state.Staff.Permissions, menuRead)
 		b.mu.Unlock()
 		if r.Header.Get(VisitHeader) != strconv.Itoa(visit) {
 			writeProblem(w, http.StatusConflict, errChanged)
@@ -92,16 +102,31 @@ func (b *Bridge) API() http.Handler {
 			writeProblem(w, http.StatusUnauthorized, errExpired)
 			return
 		}
+		id := imageID(r.Method, path)
+		if id != "" && mayReadMenu {
+			if content := b.images.load(id); content != nil {
+				writeContent(w, http.StatusOK, "image/jpeg", content)
+				return
+			}
+		}
 		header := http.Header{}
 		for _, name := range forwarded {
 			if v := r.Header.Values(name); len(v) > 0 {
 				header[name] = v
 			}
 		}
-		got, err := b.send(r.Context(), request{r.Method, address, path, r.URL.RawQuery, token, header, body})
+		out := request{r.Method, address, path, r.URL.RawQuery, token, header, body, timeout}
+		var got reply
+		if id != "" {
+			got, err = b.fetchImage(r.Context(), id, out)
+		} else {
+			got, err = b.send(r.Context(), out)
+		}
 		b.observe(r.Context(), err)
 		var p *Problem
 		switch {
+		case err == nil && id != "":
+			writeContent(w, got.status, "image/jpeg", got.body)
 		case err == nil:
 			write(w, got.status, got.body)
 		case errors.As(err, &p) && p.Code == codeUnauthenticated:
@@ -118,13 +143,17 @@ func (b *Bridge) API() http.Handler {
 }
 
 func write(w http.ResponseWriter, status int, body []byte) {
+	writeContent(w, status, "application/json; charset=utf-8", body)
+}
+
+func writeContent(w http.ResponseWriter, status int, contentType string, body []byte) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return
 	}
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
 	_, _ = w.Write(body)
 }
@@ -164,8 +193,17 @@ func (b *Bridge) ask(ctx context.Context, r request, out any) error {
 	return nil
 }
 
-// send gửi một yêu cầu đúng một lần. Lỗi luôn là *Problem; lỗi của server thì kèm cả reply để chuyển nguyên vẹn.
+// send gửi một yêu cầu và chỉ nhận câu trả lời là JSON hoặc 204. Lỗi như exchange.
 func (b *Bridge) send(ctx context.Context, r request) (reply, error) {
+	got, err := b.exchange(ctx, r)
+	if err == nil && got.status != http.StatusNoContent && !json.Valid(got.body) {
+		return reply{}, errUnreadable
+	}
+	return got, err
+}
+
+// exchange gửi một yêu cầu đúng một lần, và chưa kiểm tra loại nội dung khi thành công. Lỗi luôn là *Problem; lỗi của server thì kèm cả reply để chuyển nguyên vẹn.
+func (b *Bridge) exchange(ctx context.Context, r request) (reply, error) {
 	target := r.address + r.path
 	if r.query != "" {
 		target += "?" + r.query
@@ -189,7 +227,11 @@ func (b *Bridge) send(ctx context.Context, r request) (reply, error) {
 	if r.token != "" {
 		req.Header.Set("Authorization", "Bearer "+r.token)
 	}
-	resp, err := b.http.Do(req)
+	web := *b.http
+	if r.timeout > 0 {
+		web.Timeout = r.timeout
+	}
+	resp, err := web.Do(req)
 	if err != nil {
 		return reply{}, errOffline
 	}
@@ -198,16 +240,13 @@ func (b *Bridge) send(ctx context.Context, r request) (reply, error) {
 	if err != nil {
 		return reply{}, errOffline
 	}
-	got := reply{resp.StatusCode, content}
+	got := reply{resp.StatusCode, resp.Header.Get("Content-Type"), content}
 	switch {
 	case len(content) > maxResponseSize, r.token != "" && bytes.Contains(content, []byte(r.token)):
 		return reply{}, errUnreadable
 	case resp.StatusCode == http.StatusNoContent:
 		return reply{status: resp.StatusCode}, nil
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
-		if !json.Valid(content) {
-			return reply{}, errUnreadable
-		}
 		return got, nil
 	}
 	var e client.Error

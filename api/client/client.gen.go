@@ -730,8 +730,11 @@ type Product struct {
 	CategoryId openapi_types.UUID `json:"category_id"`
 
 	// Description Có thể rỗng.
-	Description      string               `json:"description"`
-	Id               openapi_types.UUID   `json:"id"`
+	Description string             `json:"description"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// ImageId Mã ảnh để đọc bằng `getProductImage`. Đổi mỗi khi ảnh đổi; vắng mặt khi món chưa có ảnh.
+	ImageId          *openapi_types.UUID  `json:"image_id,omitempty"`
 	ModifierGroupIds []openapi_types.UUID `json:"modifier_group_ids"`
 	Name             Name                 `json:"name"`
 
@@ -742,7 +745,7 @@ type Product struct {
 	SoldOut  bool      `json:"sold_out"`
 	Variants []Variant `json:"variants"`
 
-	// Version Tăng sau mỗi lần sửa bằng PUT.
+	// Version Tăng sau mỗi lần sửa bằng PUT, và khi đổi hoặc bỏ ảnh.
 	Version int64 `json:"version"`
 }
 
@@ -1057,6 +1060,9 @@ type ID = openapi_types.UUID
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = openapi_types.UUID
 
+// Version defines model for Version.
+type Version = int64
+
 // BadRequest defines model for BadRequest.
 type BadRequest = Error
 
@@ -1121,6 +1127,18 @@ type PayOrderParams struct {
 	// Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
 	// Khóa tính riêng theo nhân viên và được giữ ít nhất 7 ngày. Thiếu hoặc sai dạng thì trả `invalid_request` với `field` là `Idempotency-Key`.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// RemoveProductImageParams defines parameters for RemoveProductImage.
+type RemoveProductImageParams struct {
+	// Version Giá trị `version` đã đọc trước khi sửa.
+	Version Version `form:"version" json:"version"`
+}
+
+// SetProductImageParams defines parameters for SetProductImage.
+type SetProductImageParams struct {
+	// Version Giá trị `version` đã đọc trước khi sửa.
+	Version Version `form:"version" json:"version"`
 }
 
 // ListShiftsParams defines parameters for ListShifts.
@@ -1608,6 +1626,14 @@ type ClientInterface interface {
 	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
 	PayOrder(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetProductImage Nội dung một ảnh món
+	//
+	// `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+	// Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+	//
+	// Corresponds with GET /v1/product-images/{id} (the `GetProductImage` operationId).
+	GetProductImage(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateProductWithBody Thêm món cùng size và giá
 	//
 	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -1643,7 +1669,7 @@ type ClientInterface interface {
 	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type.
@@ -1662,7 +1688,7 @@ type ClientInterface interface {
 	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type.
@@ -1689,6 +1715,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 	SetProductAvailability(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveProductImage Bỏ ảnh của món
+	//
+	// Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+	// đổi, kể cả `version`.
+	//
+	// Corresponds with DELETE /v1/products/{id}/image (the `RemoveProductImage` operationId).
+	RemoveProductImage(ctx context.Context, id ID, params *RemoveProductImageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetProductImageWithBody Thêm hoặc đổi ảnh của món
+	//
+	// Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+	// Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+	// thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+	//
+	// Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+	// Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+	// `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+	//
+	// Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+	// cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/products/{id}/image (the `SetProductImage` operationId).
+	SetProductImageWithBody(ctx context.Context, id ID, params *SetProductImageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetSettings Thông tin quán
 	//
@@ -2461,6 +2513,24 @@ func (c *Client) PayOrder(ctx context.Context, id ID, params *PayOrderParams, bo
 	return c.Client.Do(req)
 }
 
+// GetProductImage Nội dung một ảnh món
+//
+// `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+// Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+//
+// Corresponds with GET /v1/product-images/{id} (the `GetProductImage` operationId).
+func (c *Client) GetProductImage(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetProductImageRequest(c.Server, id)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateProductWithBody Thêm món cùng size và giá
 //
 // - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -2516,7 +2586,7 @@ func (c *Client) CreateProduct(ctx context.Context, body CreateProductJSONReques
 // - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 // - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-// - `sold_out` không đổi; dùng `setProductAvailability`.
+// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 // - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type.
@@ -2545,7 +2615,7 @@ func (c *Client) UpdateProductWithBody(ctx context.Context, id ID, contentType s
 // - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 // - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-// - `sold_out` không đổi; dùng `setProductAvailability`.
+// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 // - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type.
@@ -2593,6 +2663,52 @@ func (c *Client) SetProductAvailabilityWithBody(ctx context.Context, id ID, cont
 // Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 func (c *Client) SetProductAvailability(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetProductAvailabilityRequest(c.Server, id, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveProductImage Bỏ ảnh của món
+//
+// Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+// đổi, kể cả `version`.
+//
+// Corresponds with DELETE /v1/products/{id}/image (the `RemoveProductImage` operationId).
+func (c *Client) RemoveProductImage(ctx context.Context, id ID, params *RemoveProductImageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveProductImageRequest(c.Server, id, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetProductImageWithBody Thêm hoặc đổi ảnh của món
+//
+// Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+// Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+// thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+//
+// Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+// Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+// `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+//
+// Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+// cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/products/{id}/image (the `SetProductImage` operationId).
+func (c *Client) SetProductImageWithBody(ctx context.Context, id ID, params *SetProductImageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetProductImageRequestWithBody(c.Server, id, params, contentType, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3806,6 +3922,40 @@ func NewPayOrderRequestWithBody(server string, id ID, params *PayOrderParams, co
 	return req, nil
 }
 
+// NewGetProductImageRequest constructs an http.Request for the GetProductImage method
+func NewGetProductImageRequest(server string, id ID) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/product-images/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateProductRequest calls the generic CreateProduct builder with application/json body
 func NewCreateProductRequest(server string, body CreateProductJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -3931,6 +4081,122 @@ func NewSetProductAvailabilityRequestWithBody(server string, id ID, contentType 
 	}
 
 	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRemoveProductImageRequest constructs an http.Request for the RemoveProductImage method
+func NewRemoveProductImageRequest(server string, id ID, params *RemoveProductImageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/products/" + pathParam0 + "/image"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "version", params.Version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetProductImageRequestWithBody constructs an http.Request for the SetProductImage method, with any body, and a specified content type
+func NewSetProductImageRequestWithBody(server string, id ID, params *SetProductImageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "id", id, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: "uuid"})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/v1/products/" + pathParam0 + "/image"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "version", params.Version, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -4865,6 +5131,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /v1/orders/{id}/payment (the `PayOrder` operationId).
 	PayOrderWithResponse(ctx context.Context, id ID, params *PayOrderParams, body PayOrderJSONRequestBody, reqEditors ...RequestEditorFn) (*PayOrderResponse, error)
 
+	// GetProductImageWithResponse Nội dung một ảnh món
+	//
+	// `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+	// Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/product-images/{id} (the `GetProductImage` operationId).
+	GetProductImageWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetProductImageResponse, error)
+
 	// CreateProductWithBodyWithResponse Thêm món cùng size và giá
 	//
 	// - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -4900,7 +5176,7 @@ type ClientWithResponsesInterface interface {
 	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -4919,7 +5195,7 @@ type ClientWithResponsesInterface interface {
 	// - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 	// - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 	// - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-	// - `sold_out` không đổi; dùng `setProductAvailability`.
+	// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 	// - Phản hồi có cả size và nhóm ngừng dùng.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -4946,6 +5222,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PATCH /v1/products/{id}/availability (the `SetProductAvailability` operationId).
 	SetProductAvailabilityWithResponse(ctx context.Context, id ID, body SetProductAvailabilityJSONRequestBody, reqEditors ...RequestEditorFn) (*SetProductAvailabilityResponse, error)
+
+	// RemoveProductImageWithResponse Bỏ ảnh của món
+	//
+	// Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+	// đổi, kể cả `version`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/products/{id}/image (the `RemoveProductImage` operationId).
+	RemoveProductImageWithResponse(ctx context.Context, id ID, params *RemoveProductImageParams, reqEditors ...RequestEditorFn) (*RemoveProductImageResponse, error)
+
+	// SetProductImageWithBodyWithResponse Thêm hoặc đổi ảnh của món
+	//
+	// Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+	// Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+	// thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+	//
+	// Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+	// Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+	// `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+	//
+	// Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+	// cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/products/{id}/image (the `SetProductImage` operationId).
+	SetProductImageWithBodyWithResponse(ctx context.Context, id ID, params *SetProductImageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetProductImageResponse, error)
 
 	// GetSettingsWithResponse Thông tin quán
 	//
@@ -6419,6 +6723,75 @@ func (r PayOrderResponse) ContentType() string {
 	return ""
 }
 
+type GetProductImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r GetProductImageResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r GetProductImageResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r GetProductImageResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r GetProductImageResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r GetProductImageResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r GetProductImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetProductImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetProductImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetProductImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateProductResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -6648,6 +7021,179 @@ func (r SetProductAvailabilityResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetProductAvailabilityResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveProductImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Product
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveProductImageResponse) GetJSON200() *Product {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r RemoveProductImageResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r RemoveProductImageResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r RemoveProductImageResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r RemoveProductImageResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r RemoveProductImageResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r RemoveProductImageResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveProductImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveProductImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveProductImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveProductImageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetProductImageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Product
+	// JSON400 the response for an HTTP 400 `application/json` response
+	JSON400 *BadRequest
+	// JSON401 the response for an HTTP 401 `application/json` response
+	JSON401 *Unauthenticated
+	// JSON403 the response for an HTTP 403 `application/json` response
+	JSON403 *Forbidden
+	// JSON404 the response for an HTTP 404 `application/json` response
+	JSON404 *NotFound
+	// JSON409 the response for an HTTP 409 `application/json` response
+	JSON409 *Error
+	// JSON413 the response for an HTTP 413 `application/json` response
+	JSON413 *Error
+	// JSON500 the response for an HTTP 500 `application/json` response
+	JSON500 *Internal
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetProductImageResponse) GetJSON200() *Product {
+	return r.JSON200
+}
+
+// GetJSON400 returns the response for an HTTP 400 `application/json` response
+func (r SetProductImageResponse) GetJSON400() *BadRequest {
+	return r.JSON400
+}
+
+// GetJSON401 returns the response for an HTTP 401 `application/json` response
+func (r SetProductImageResponse) GetJSON401() *Unauthenticated {
+	return r.JSON401
+}
+
+// GetJSON403 returns the response for an HTTP 403 `application/json` response
+func (r SetProductImageResponse) GetJSON403() *Forbidden {
+	return r.JSON403
+}
+
+// GetJSON404 returns the response for an HTTP 404 `application/json` response
+func (r SetProductImageResponse) GetJSON404() *NotFound {
+	return r.JSON404
+}
+
+// GetJSON409 returns the response for an HTTP 409 `application/json` response
+func (r SetProductImageResponse) GetJSON409() *Error {
+	return r.JSON409
+}
+
+// GetJSON413 returns the response for an HTTP 413 `application/json` response
+func (r SetProductImageResponse) GetJSON413() *Error {
+	return r.JSON413
+}
+
+// GetJSON500 returns the response for an HTTP 500 `application/json` response
+func (r SetProductImageResponse) GetJSON500() *Internal {
+	return r.JSON500
+}
+
+// GetBody returns the raw response body bytes
+func (r SetProductImageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetProductImageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetProductImageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetProductImageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8027,6 +8573,22 @@ func (c *ClientWithResponses) PayOrderWithResponse(ctx context.Context, id ID, p
 	return ParsePayOrderResponse(rsp)
 }
 
+// GetProductImageWithResponse Nội dung một ảnh món
+//
+// `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+// Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/product-images/{id} (the `GetProductImage` operationId).
+func (c *ClientWithResponses) GetProductImageWithResponse(ctx context.Context, id ID, reqEditors ...RequestEditorFn) (*GetProductImageResponse, error) {
+	rsp, err := c.GetProductImage(ctx, id, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetProductImageResponse(rsp)
+}
+
 // CreateProductWithBodyWithResponse Thêm món cùng size và giá
 //
 // - Cần ít nhất một size đang bán, nếu không trả `invalid_request` với `field` là `variants`.
@@ -8074,7 +8636,7 @@ func (c *ClientWithResponses) CreateProductWithResponse(ctx context.Context, bod
 // - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 // - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-// - `sold_out` không đổi; dùng `setProductAvailability`.
+// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 // - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -8099,7 +8661,7 @@ func (c *ClientWithResponses) UpdateProductWithBodyWithResponse(ctx context.Cont
 // - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
 // - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
 // - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-// - `sold_out` không đổi; dùng `setProductAvailability`.
+// - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
 // - Phản hồi có cả size và nhóm ngừng dùng.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -8143,6 +8705,46 @@ func (c *ClientWithResponses) SetProductAvailabilityWithResponse(ctx context.Con
 		return nil, err
 	}
 	return ParseSetProductAvailabilityResponse(rsp)
+}
+
+// RemoveProductImageWithResponse Bỏ ảnh của món
+//
+// Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+// đổi, kể cả `version`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/products/{id}/image (the `RemoveProductImage` operationId).
+func (c *ClientWithResponses) RemoveProductImageWithResponse(ctx context.Context, id ID, params *RemoveProductImageParams, reqEditors ...RequestEditorFn) (*RemoveProductImageResponse, error) {
+	rsp, err := c.RemoveProductImage(ctx, id, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveProductImageResponse(rsp)
+}
+
+// SetProductImageWithBodyWithResponse Thêm hoặc đổi ảnh của món
+//
+// Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+// Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+// thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+//
+// Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+// Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+// `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+//
+// Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+// cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/products/{id}/image (the `SetProductImage` operationId).
+func (c *ClientWithResponses) SetProductImageWithBodyWithResponse(ctx context.Context, id ID, params *SetProductImageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetProductImageResponse, error) {
+	rsp, err := c.SetProductImageWithBody(ctx, id, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetProductImageResponse(rsp)
 }
 
 // GetSettingsWithResponse Thông tin quán
@@ -9472,6 +10074,60 @@ func ParsePayOrderResponse(rsp *http.Response) (*PayOrderResponse, error) {
 	return response, nil
 }
 
+// ParseGetProductImageResponse parses an HTTP response from a GetProductImageWithResponse call
+func ParseGetProductImageResponse(rsp *http.Response) (*GetProductImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetProductImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseCreateProductResponse parses an HTTP response from a CreateProductWithResponse call
 func ParseCreateProductResponse(rsp *http.Response) (*CreateProductResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -9649,6 +10305,149 @@ func ParseSetProductAvailabilityResponse(rsp *http.Response) (*SetProductAvailab
 			return nil, err
 		}
 		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveProductImageResponse parses an HTTP response from a RemoveProductImageWithResponse call
+func ParseRemoveProductImageResponse(rsp *http.Response) (*RemoveProductImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveProductImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Product
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest Internal
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON500 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetProductImageResponse parses an HTTP response from a SetProductImageWithResponse call
+func ParseSetProductImageResponse(rsp *http.Response) (*SetProductImageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetProductImageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Product
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthenticated
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest Error
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON413 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest Internal

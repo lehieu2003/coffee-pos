@@ -270,7 +270,7 @@ export interface paths {
          *     - Size kèm `id` đổi sang tên của một size ngừng dùng không được gửi: trả `duplicate_name` với `field` là `variants[i].name`.
          *     - `id` của size thuộc món khác hoặc không tồn tại trả `invalid_request` với `field` là `variants[i].id`.
          *     - Kiểm tra size đang bán, `category_id` và `modifier_group_ids` như khi thêm món.
-         *     - `sold_out` không đổi; dùng `setProductAvailability`.
+         *     - `sold_out` không đổi; dùng `setProductAvailability`. Ảnh cũng không đổi; dùng `setProductImage`.
          *     - Phản hồi có cả size và nhóm ngừng dùng.
          */
         put: operations["updateProduct"];
@@ -302,6 +302,65 @@ export interface paths {
          *     bỏ size và nhóm ngừng dùng, còn món không có trong menu mặc định trả `not_found`.
          */
         patch: operations["setProductAvailability"];
+        trace?: never;
+    };
+    "/v1/products/{id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Thêm hoặc đổi ảnh của món
+         * @description Nội dung là file JPEG, PNG hoặc WebP. Server nhận dạng bằng nội dung, không theo `Content-Type`.
+         *     Server xoay ảnh đúng chiều, thu nhỏ để cạnh dài tối đa 800 điểm ảnh, đặt nền trắng cho phần trong suốt rồi mã hóa lại
+         *     thành JPEG. File gốc không được lưu, nên vị trí GPS và mọi thông tin kèm theo đều bị bỏ.
+         *
+         *     Xung đột theo cách của `updateProduct`: gửi `version` đã đọc, khác bản mới nhất thì trả `version_conflict` và không đổi gì.
+         *     Thành công thì `version` tăng và `image_id` là mã mới, kể cả khi gửi lại đúng ảnh cũ. Vì vậy form đang mở phải dùng
+         *     `version` trong phản hồi cho lần lưu sau. `updateProduct` không đổi ảnh.
+         *
+         *     Ảnh không dùng được trả `invalid_request` với `field` là `image`: không phải ba loại trên (HEIC có thông báo riêng), bị hỏng,
+         *     cạnh dài quá 16.384 điểm ảnh, quá 50 triệu điểm ảnh, hoặc cần quá nhiều bộ nhớ để mở.
+         */
+        put: operations["setProductImage"];
+        post?: never;
+        /**
+         * Bỏ ảnh của món
+         * @description Xung đột như `setProductImage`. Thành công thì `version` tăng và `image_id` không còn. Món vốn không có ảnh thì không có gì
+         *     đổi, kể cả `version`.
+         */
+        delete: operations["removeProductImage"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/product-images/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        /**
+         * Nội dung một ảnh món
+         * @description `id` là `image_id` của món. Nội dung của một mã không bao giờ đổi, nên app lưu lại được và không cần hỏi lại.
+         *     Ảnh đã bị đổi hoặc bỏ thì trả `not_found`; app đọc lại menu để có mã mới.
+         */
+        get: operations["getProductImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/modifier-groups": {
@@ -825,11 +884,16 @@ export interface components {
             readonly sold_out: boolean;
             /**
              * Format: int64
-             * @description Tăng sau mỗi lần sửa bằng PUT.
+             * @description Tăng sau mỗi lần sửa bằng PUT, và khi đổi hoặc bỏ ảnh.
              */
             readonly version: number;
             variants: components["schemas"]["Variant"][];
             modifier_group_ids: string[];
+            /**
+             * Format: uuid
+             * @description Mã ảnh để đọc bằng `getProductImage`. Đổi mỗi khi ảnh đổi; vắng mặt khi món chưa có ảnh.
+             */
+            readonly image_id?: string;
         };
         ProductCreate: {
             /** Format: uuid */
@@ -1393,6 +1457,8 @@ export interface components {
     };
     parameters: {
         ID: string;
+        /** @description Giá trị `version` đã đọc trước khi sửa. */
+        Version: number;
         /**
          * @description UUID do app tạo cho mỗi lần bấm, và dùng lại khi gửi lại vì chưa rõ kết quả. Cùng khóa và cùng nội dung thì trả đúng kết quả cũ, không làm lại.
          *     Cùng khóa nhưng khác nội dung, khác operation hoặc khác `id` trong đường dẫn thì trả `idempotency_conflict`. Yêu cầu bị từ chối không dùng mất khóa.
@@ -1892,6 +1958,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["Internal"];
+        };
+    };
+    setProductImage: {
+        parameters: {
+            query: {
+                /** @description Giá trị `version` đã đọc trước khi sửa. */
+                version: components["parameters"]["Version"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "image/*": string;
+            };
+        };
+        responses: {
+            /** @description Món sau khi đổi ảnh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: người khác đã sửa món trước; tải lại rồi sửa tiếp. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description `payload_too_large`: file lớn hơn 10 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    removeProductImage: {
+        parameters: {
+            query: {
+                /** @description Giá trị `version` đã đọc trước khi sửa. */
+                version: components["parameters"]["Version"];
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Món sau khi bỏ ảnh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Product"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            /** @description `version_conflict`: người khác đã sửa món trước; tải lại rồi sửa tiếp. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            500: components["responses"]["Internal"];
+        };
+    };
+    getProductImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["ID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ảnh JPEG, cạnh dài tối đa 800 điểm ảnh */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
                 };
             };
             400: components["responses"]["BadRequest"];

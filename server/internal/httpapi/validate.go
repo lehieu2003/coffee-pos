@@ -72,19 +72,28 @@ func cleanText(text string, multiline bool) (cleaned string, ok bool) {
 	return text, true
 }
 
+// readBody đọc hết body. tooLarge là thông báo khi body vượt giới hạn mà router đã đặt.
+func readBody(body io.Reader, tooLarge, field string) ([]byte, error) {
+	data, err := io.ReadAll(body)
+	var limit *http.MaxBytesError
+	if errors.As(err, &limit) {
+		return nil, APIError{
+			Status: http.StatusRequestEntityTooLarge, Code: apierr.CodePayloadTooLarge, Message: tooLarge, Field: field,
+		}
+	}
+	if err != nil {
+		return nil, invalidRequest("Không đọc được nội dung gửi lên", field)
+	}
+	return data, nil
+}
+
 // validateBody kiểm tra body theo schema của hợp đồng rồi thay bằng bản đã chuẩn hóa: tên đã qua cleanName, chữ tự do
 // đã qua cleanText, mật khẩu ở dạng NFC và không còn trường lạ. Phải bỏ trường lạ, vì encoding/json không phân biệt hoa thường: "Name" sẽ ghi đè "name"
 // mà không được kiểm tra.
 func validateBody(r *http.Request, schema *openapi3.Schema) error {
-	data, err := io.ReadAll(r.Body)
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		return APIError{
-			Status: http.StatusRequestEntityTooLarge, Code: apierr.CodePayloadTooLarge, Message: "Nội dung gửi lên quá lớn",
-		}
-	}
+	data, err := readBody(r.Body, "Nội dung gửi lên quá lớn", "")
 	if err != nil {
-		return invalidRequest("Không đọc được nội dung gửi lên", "")
+		return err
 	}
 	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
 		return invalidRequest("Nội dung gửi lên phải là JSON", "")

@@ -43,6 +43,8 @@ type Product struct {
 	Version          int64       `json:"version"`
 	Variants         []Item      `json:"variants"`
 	ModifierGroupIDs []uuid.UUID `json:"modifier_group_ids"`
+	// ImageID là mã ảnh, nil khi món chưa có ảnh. Mã đổi mỗi khi ảnh đổi.
+	ImageID *uuid.UUID `json:"image_id,omitempty"`
 }
 
 // Modifier là một tùy chọn trong nhóm.
@@ -110,10 +112,12 @@ type ModifierGroupInput struct {
 // menu.manage không để quyết định có cho thấy mục ngừng dùng.
 type Service struct {
 	pool *pgxpool.Pool
+	// converting giữ lượt đổi ảnh: mỗi lúc chỉ một, vì giải mã ảnh lớn tốn nhiều bộ nhớ.
+	converting chan struct{}
 }
 
 // NewService tạo Service dùng pool.
-func NewService(pool *pgxpool.Pool) *Service { return &Service{pool} }
+func NewService(pool *pgxpool.Pool) *Service { return &Service{pool: pool, converting: make(chan struct{}, 1)} }
 
 func canManage(ctx context.Context) bool {
 	p, ok := auth.PrincipalFrom(ctx)
