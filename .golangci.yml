@@ -7,11 +7,101 @@ run:
 linters:
   enable:
     - bodyclose
+    - depguard
     - errcheck
     - gosec
     - govet
+    - revive
     - sqlclosecheck
     - staticcheck
+  settings:
+    # Chiều phụ thuộc của server, xem docs/architecture.md. Luật theo thư mục, nên module mới tự có luật.
+    # depguard chỉ so phần đầu đường dẫn, và phần khớp dài hơn thắng. Lớp nào nằm sau tên module, như
+    # modules/<tên>/repository, thì để revive ở dưới lo. .github/scripts/layers_test.sh chứng minh từng luật.
+    depguard:
+      rules:
+        model:
+          list-mode: strict
+          files: ["**/server/internal/modules/*/model/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/google/uuid
+            - github.com/lehieu2003/coffee-pos/server/internal/apierr
+            - github.com/lehieu2003/coffee-pos/server/internal/modules
+          # $gostd khớp chính xác từng package, nên phần cấm cũng phải có $ ở cuối thì mới thắng.
+          deny: &no-technology
+            - pkg: net/http$
+              desc: Quy tắc nghiệp vụ không biết HTTP.
+            - pkg: database/sql$
+              desc: Quy tắc nghiệp vụ không biết database.
+        business:
+          list-mode: strict
+          files: ["**/server/internal/modules/*/business/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/google/uuid
+            - github.com/lehieu2003/coffee-pos/server/internal/apierr
+            - github.com/lehieu2003/coffee-pos/server/internal/modules
+            - github.com/lehieu2003/coffee-pos/server/internal/work
+          deny: *no-technology
+        core:
+          list-mode: strict
+          files: ["**/server/internal/{apierr,work}/**", "!$test"]
+          allow:
+            - $gostd
+            - github.com/google/uuid
+          deny: *no-technology
+        repository:
+          list-mode: lax
+          files: ["**/server/internal/modules/*/repository/**", "!$test"]
+          deny:
+            - pkg: net/http
+              desc: repository không biết HTTP.
+            - pkg: github.com/lehieu2003/coffee-pos/server/internal/transport
+              desc: repository không gọi ra lớp ngoài.
+        transport:
+          list-mode: lax
+          files:
+            - "**/server/internal/transport/**"
+            - "!$test"
+            # Còn tự tạo service từ pool. Chuyển xong module nào thì xóa dòng của module đó, cuối cùng là server.go.
+            - "!**/transport/httpapi/menu.go"
+            - "!**/transport/httpapi/order.go"
+            - "!**/transport/httpapi/server.go"
+            - "!**/transport/httpapi/shift.go"
+            - "!**/transport/httpapi/staff.go"
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: transport gọi use case, không gọi database.
+        platform:
+          list-mode: lax
+          files: ["**/server/internal/platform/**", "!$test"]
+          allow:
+            - github.com/lehieu2003/coffee-pos/server/internal/apierr
+            - github.com/lehieu2003/coffee-pos/server/internal/platform
+            - github.com/lehieu2003/coffee-pos/server/internal/work
+            # Hai package chưa chuyển: idempotency cần người đang đăng nhập, pgwork cần nơi ghi nhật ký. Xóa khi chuyển chúng.
+            - github.com/lehieu2003/coffee-pos/server/internal/audit
+            - github.com/lehieu2003/coffee-pos/server/internal/auth
+          deny:
+            - pkg: github.com/lehieu2003/coffee-pos/server/internal
+              desc: platform là kỹ thuật dùng chung, không biết tính năng nào.
+    revive:
+      rules:
+        - name: imports-blocklist
+          arguments:
+            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/business
+            - github\.com/lehieu2003/coffee-pos/server/internal/modules/[^/]+/repository
+  exclusions:
+    rules:
+      # Chỉ model bị cấm import business.
+      - linters: [revive]
+        text: blocklisted import.*/business"
+        path-except: server/internal/modules/[^/]+/model/
+      # repository chỉ được import từ cmd, repository khác và test.
+      - linters: [revive]
+        text: blocklisted import.*/repository"
+        path: server/cmd/|server/internal/modules/[^/]+/repository/|_test\.go$
 
 formatters:
   enable:

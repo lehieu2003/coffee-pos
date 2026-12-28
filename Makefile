@@ -60,6 +60,11 @@ test-scripts:
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags window
 
+# Chạy cả test của các luật import.
+lint-server:
+	@$(call has_go,server); cd server && $(GOLANGCI_LINT) run --build-tags window
+	@.github/scripts/layers_test.sh $(GOLANGCI_LINT)
+
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)
 
