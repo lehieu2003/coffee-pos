@@ -51,6 +51,11 @@ test.each<[string, (menu: MenuStore) => void, { text: string; fix: "remove" | "e
     (m) => Object.assign(sugar(m) ?? {}, { min_select: 2, max_select: 2 }),
     { text: "Cần chọn lại Đường", fix: "edit" },
   ],
+  [
+    "nhóm giờ cho chọn ít hơn",
+    (m) => Object.assign(sugar(m) ?? {}, { min_select: 0, max_select: 0 }),
+    { text: "Cần chọn lại Đường", fix: "edit" },
+  ],
 ])("%s", (_, change, expected) => {
   const menu = sampleMenu();
   change(menu);

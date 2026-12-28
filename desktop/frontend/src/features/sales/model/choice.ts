@@ -50,10 +50,23 @@ export function toggle(group: Group, chosen: string[], id: string): string[] {
 /** Phần của khung chọn món: size, hoặc một nhóm tùy chọn. */
 export const sizePart = { id: "size", name: "Size" };
 
-/** Những phần chưa chọn đủ, theo thứ tự trên màn. */
-export function missing({ product, groups }: Item, { variant, modifiers }: Choice): { id: string; name: string }[] {
+/** Một phần chưa bán được: chọn chưa đủ, hoặc quá `max` vì nhóm vừa bị giảm số được chọn. */
+export interface Unmet {
+  id: string;
+  name: string;
+  max?: number;
+}
+
+/** Những phần chưa đạt, theo thứ tự trên màn. */
+export function unmet({ product, groups }: Item, { variant, modifiers }: Choice): Unmet[] {
   const size = product.variants.some((v) => v.id === variant) ? [] : [sizePart];
-  return [...size, ...groups.filter((g) => chosenIn(g, modifiers).length < g.min_select)];
+  const wrong = groups.flatMap((group): Unmet[] => {
+    const { id, name, min_select, max_select } = group;
+    const count = chosenIn(group, modifiers).length;
+    if (count > max_select) return [{ id, name, max: max_select }];
+    return count < min_select ? [{ id, name }] : [];
+  });
+  return [...size, ...wrong];
 }
 
 /** Món để đưa vào giỏ, hoặc null khi chưa có size. */

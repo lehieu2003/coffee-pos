@@ -6,6 +6,7 @@ const catalog = ["sales", "catalog"] as const;
 export const salesKeys = {
   catalog,
   menu: (allowed: boolean) => [...catalog, "menu", allowed] as const,
-  quote: (lines: Schemas["OrderLineInput"][]) => [...catalog, "quote", lines] as const,
+  /** `turn` ở cuối: hai khách mua giống nhau vẫn là hai báo giá, vì giá đã nói với mỗi khách có thể khác nhau. */
+  quote: (lines: Schemas["OrderLineInput"][], turn: number) => [...catalog, "quote", lines, turn] as const,
   shift: ["sales", "shift"] as const,
 };

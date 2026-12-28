@@ -10,15 +10,16 @@ import { toast } from "@/shared/ui/toast";
 import { useCatalog } from "./api/useCatalog";
 import { useQuote } from "./api/useQuote";
 import { useShift } from "./api/useShift";
-import { CartError, useCart } from "./cart";
+import { CartError, useUndoCart } from "./cart";
 import { OrderPane } from "./components/OrderPane";
 import { ProductArea } from "./components/ProductArea";
 import { type Panel, SidePanel } from "./components/SidePanel";
+import { useRepeatGuard } from "./components/useRepeatGuard";
 import { useShortcuts } from "./components/useShortcuts";
 import { type Item, needsChoice } from "./model/catalog";
 import { startChoice, toCartItem } from "./model/choice";
 import { collectLock } from "./model/collectLock";
-import { countByProduct, orderLines } from "./model/orderLines";
+import { countByProduct, namesOf, orderLines } from "./model/orderLines";
 import type { Quote } from "./model/quote";
 
 /** Phần thu tiền, thay chỗ cả màn trong lúc mở. */
@@ -35,23 +36,25 @@ const refuse = (message: string) => toast(message, { error: true });
 export function SalesScreen({ Checkout }: { Checkout?: ComponentType<CheckoutProps> }) {
   const { can, online } = useSession();
   const openScreen = useOpenScreen();
-  const cart = useCart();
+  const cart = useUndoCart();
   const { lines, locked, status, add } = cart;
   const menu = useCatalog(can("menu.read"));
   const { catalog } = menu;
   const shift = useShift(can("shifts.operate"));
   const inputs = useMemo(() => cart.input(0).lines, [cart]);
-  const quote = useQuote(inputs);
+  const quote = useQuote(inputs, cart.turn);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [collecting, setCollecting] = useState<Quote | null>(null);
   useUnsaved(
     cart.unsaved && {
-      title: "Đóng khi đơn chưa ghi được xuống máy?",
-      message: "Các món vừa nhập sẽ mất.",
-      action: "Vẫn đóng",
+      title: "Rời đi khi đơn chưa ghi được xuống máy?",
+      message: "Chuyển màn thì đơn vẫn còn, nhưng đóng app thì các món vừa nhập sẽ mất.",
+      action: "Vẫn rời đi",
     },
   );
 
+  /** Khung vừa đóng để lộ đơn: bấm đúp "Lưu" không được rơi vào "Thu tiền" ở cùng chỗ. */
+  const closed = useRepeatGuard(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const opener = useRef<Element | null>(null);
   useRescueFocus(collecting === null);
@@ -69,6 +72,7 @@ export function SalesScreen({ Checkout }: { Checkout?: ComponentType<CheckoutPro
   }, []);
   const close = () => {
     setPanel(null);
+    closed.mark();
     returnFocus(opener.current);
   };
 
@@ -106,9 +110,18 @@ export function SalesScreen({ Checkout }: { Checkout?: ComponentType<CheckoutPro
     checkout: Checkout !== undefined,
   });
   const collect = () => {
-    if (!lock && !panel && !collecting) setCollecting(quote.quote);
+    if (lock || panel || collecting) return;
+    cart.forget();
+    setCollecting(quote.quote);
   };
-  useShortcuts({ onSearch: () => searchRef.current?.focus(), onCollect: collect });
+  useShortcuts({
+    onSearch: () => {
+      searchRef.current?.focus();
+      // Chữ đã tìm lần trước được gõ đè.
+      searchRef.current?.select();
+    },
+    onCollect: collect,
+  });
 
   if (collecting && Checkout) {
     return (
@@ -136,10 +149,19 @@ export function SalesScreen({ Checkout }: { Checkout?: ComponentType<CheckoutPro
         />
         <div className="flex w-order shrink-0 border-l border-line @wide:w-detail @max-split:w-full @max-split:border-l-0">
           {/* Khung chọn món che đơn mà không bỏ nó, để đơn còn chỗ cuộn và nút nhận lại được focus. */}
-          <div hidden={panel !== null} className="w-full min-w-0">
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- Chỉ chặn lần bấm dư. */}
+          <div
+            hidden={panel !== null}
+            onClickCapture={(event) => {
+              // Phím bấm nút thì detail là 0, và phím giữ đã có ignoreHeld.
+              if (event.detail > 0 && closed.repeated()) event.stopPropagation();
+            }}
+            className="w-full min-w-0"
+          >
             <OrderPane
               cart={cart}
               rows={rows}
+              removedName={cart.removed ? namesOf(cart.removed.line, catalog).name : ""}
               onEdit={(id) => {
                 const item = catalog?.items.get(lines.find((l) => l.id === id)?.product_id ?? "");
                 if (item) show({ kind: "pick", item, line: id });

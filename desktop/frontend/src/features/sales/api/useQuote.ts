@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { api, ok, type Schemas } from "@/platform/api";
 import { ApiError, isUnclear } from "@/platform/errors";
@@ -20,21 +20,27 @@ interface Answer {
 
 /**
  * Báo giá cho `lines`. Đổi giỏ là đổi khóa truy vấn, nên báo giá của giỏ cũ bị hủy và không bao giờ hiện thành tổng của
- * giỏ mới. Lỗi được trả về như một câu trả lời, để lần tự hỏi lại không làm lời báo nhấp nháy.
+ * giỏ mới. `turn` đổi khi sang đơn của khách khác. Lỗi được trả về như một câu trả lời, để lần tự hỏi lại không làm lời báo nhấp nháy.
  */
-export function useQuote(lines: Schemas["OrderLineInput"][]) {
+export function useQuote(lines: Schemas["OrderLineInput"][], turn: number) {
   const { online } = useSession();
   const [asked, setAsked] = useState(false);
   const seen = useRef(new Map<string, number>());
   const last = useRef<PricedLine[]>([]);
   const empty = lines.length === 0;
+  /** Khách mà `seen` và `last` thuộc về; đơn trống thì chưa có ai. */
+  const customer = empty ? null : turn;
+  const known = useRef(customer);
   useEffect(() => {
+    if (known.current === customer) return;
+    known.current = customer;
     // Đơn của khách sau thì không so với giá đã nói với khách trước.
-    if (empty) seen.current.clear();
-  }, [empty]);
+    seen.current.clear();
+    last.current = [];
+  }, [customer]);
 
   const { data, isPlaceholderData, isFetching, refetch } = useQuery({
-    queryKey: salesKeys.quote(lines),
+    queryKey: salesKeys.quote(lines, turn),
     queryFn: async ({ signal }): Promise<Answer> => {
       try {
         const quote = await ok(api.POST("/v1/orders/quote", { body: { lines }, signal }));
@@ -50,7 +56,7 @@ export function useQuote(lines: Schemas["OrderLineInput"][]) {
       }
     },
     enabled: !empty,
-    placeholderData: keepPreviousData,
+    placeholderData: (before, query) => (query?.queryKey.at(-1) === turn ? before : undefined),
     gcTime: 0,
     refetchInterval: ({ state }) => online && isUnclear(state.data?.failure) && askAgain,
     refetchIntervalInBackground: true,

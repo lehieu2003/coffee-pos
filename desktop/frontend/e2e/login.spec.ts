@@ -197,3 +197,25 @@ test("chữ gấp đôi hoặc phóng to 200%: cuộn chuột tới được m�
     }
   }
 });
+
+test("vừa đăng nhập thì không có viền quanh cả màn, trừ khi đang đi lại bằng Tab", async ({ page }) => {
+  const username = await newManager();
+  const main = page.getByRole("main");
+  const outline = () => main.evaluate((e) => getComputedStyle(e).outlineStyle);
+  await page.goto("/");
+  await page.getByLabel("Tên đăng nhập").click();
+  await page.keyboard.type(username);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type(password);
+  await page.keyboard.press("Enter");
+  await signedIn(page);
+  await main.evaluate((e) => e.focus());
+  await expect(main).toBeFocused();
+  expect(await outline()).toBe("none");
+  await page.keyboard.press("Tab");
+  await main.evaluate((e) => e.focus());
+  expect(await outline()).toBe("solid");
+  await page.mouse.click(5, 700);
+  await main.evaluate((e) => e.focus());
+  expect(await outline()).toBe("none");
+});

@@ -1,20 +1,24 @@
 import { TrashIcon } from "@phosphor-icons/react/dist/csr/Trash";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Secondary } from "@/shared/ui/Button";
 import { Confirm } from "@/shared/ui/Confirm";
 import { IconButton } from "@/shared/ui/IconButton";
 import { LoadError } from "@/shared/ui/LoadError";
 import { Loading } from "@/shared/ui/Loading";
-import type { Cart } from "../cart";
+import type { UndoCart } from "../cart";
+import { orderAlert, priceKey } from "../model/orderAlert";
 import { countItems, type OrderLine } from "../model/orderLines";
 import { CartNotices } from "./CartNotices";
 import { CollectBar, type CollectBarProps } from "./CollectBar";
 import { HoldDialog } from "./HoldDialog";
-import { OrderLines } from "./OrderLines";
+import { OrderAlertBar } from "./OrderAlertBar";
+import { OrderLines, type OrderLinesHandle } from "./OrderLines";
 
 interface OrderPaneProps extends Omit<CollectBarProps, "onHold"> {
-  cart: Cart;
+  cart: UndoCart;
   rows: OrderLine[];
+  /** Tên của dòng ở `cart.removed`. */
+  removedName: string;
   onEdit: (id: string) => void;
   onShowHeld: () => void;
   onLookUp?: () => void;
@@ -23,9 +27,26 @@ interface OrderPaneProps extends Omit<CollectBarProps, "onHold"> {
 }
 
 /** Đơn đang nhập: các dòng ở giữa, tổng và nút thu tiền luôn thấy ở cuối. */
-export function OrderPane({ cart, rows, onEdit, onShowHeld, onLookUp, onRefused, ...collect }: OrderPaneProps) {
+export function OrderPane({
+  cart,
+  rows,
+  removedName,
+  onEdit,
+  onShowHeld,
+  onLookUp,
+  onRefused,
+  ...collect
+}: OrderPaneProps) {
   const [asking, setAsking] = useState<"hold" | "clear" | null>(null);
+  const [seenPrices, setSeenPrices] = useState<ReadonlySet<string>>(new Set());
+  const list = useRef<OrderLinesHandle>(null);
   const { status, held, locked } = cart;
+  const alert = orderAlert(rows, seenPrices);
+  const showAlert = () => {
+    if (!alert) return;
+    setSeenPrices(new Set(rows.map(priceKey)));
+    list.current?.show(alert.line);
+  };
   const editable = status === "ready" && locked === null && rows.length > 0;
   const tell = (refused: { message: string } | null) => refused && onRefused(refused.message);
   return (
@@ -45,12 +66,17 @@ export function OrderPane({ cart, rows, onEdit, onShowHeld, onLookUp, onRefused,
       {status === "ready" && (
         <OrderLines
           rows={rows}
+          removed={cart.removed && { name: removedName, at: cart.removed.at }}
+          onUndo={() => tell(cart.undo())}
+          onForget={cart.forget}
+          ref={list}
           locked={locked !== null}
           onEdit={onEdit}
           onQuantity={(id, quantity) => tell(cart.setQuantity(id, quantity))}
           onRemove={(id) => tell(cart.remove(id))}
         />
       )}
+      <OrderAlertBar text={alert?.text ?? ""} onShow={showAlert} />
       <CollectBar {...collect} onHold={editable ? () => setAsking("hold") : undefined} />
       {asking === "hold" && (
         <HoldDialog

@@ -1,5 +1,6 @@
 import type { Schemas } from "@/platform/api";
 import { fold, matches } from "@/shared/format/search";
+import { telexKeys } from "./telex";
 
 export type Menu = Schemas["Menu"];
 export type Product = Schemas["Product"];
@@ -45,18 +46,27 @@ export function buildCatalog({ categories, products, modifier_groups }: Menu): C
   return { categories, items: new Map(items.map((item) => [item.product.id, item])) };
 }
 
+/** Các mã tắt mà `query` có thể muốn nói: đúng chữ đã gõ, đ là chữ đầu của từ, hoặc phím mà bộ gõ Telex đã đổi thành dấu. */
+function codesOf(query: string): string[] {
+  const typed = query.trim().toUpperCase();
+  return [...new Set([typed, typed.replaceAll("Đ", "D"), ...telexKeys(typed)])];
+}
+
 /** Các món cần hiện. Đang tìm thì tìm trong cả menu, vì người tìm không nhớ món nằm ở danh mục nào. */
 export function search({ categories, items }: Catalog, { category, query }: Filter): Item[] {
   const all = [...items.values()];
-  const code = query.trim().toUpperCase();
-  if (code !== "") return all.filter((i) => i.code.startsWith(code) || matches(i.product.name, query));
+  if (query.trim() !== "") {
+    const codes = codesOf(query);
+    return all.filter((i) => codes.some((code) => i.code.startsWith(code)) || matches(i.product.name, query));
+  }
   if (!categories.some((c) => c.id === category)) return all;
   return all.filter((i) => i.product.category_id === category);
 }
 
 /** Món mà Enter trong ô tìm chọn: món duy nhất đang hiện, hoặc món duy nhất đúng cả mã tắt. */
 export function only(items: Item[], query: string): Item | undefined {
-  const exact = items.filter((i) => i.code === query.trim().toUpperCase());
+  const codes = codesOf(query);
+  const exact = items.filter((i) => codes.includes(i.code));
   return exact.length === 1 ? exact[0] : items.length === 1 ? items[0] : undefined;
 }
 

@@ -5,7 +5,7 @@ import { Search } from "@/shared/ui/Search";
 import { ignoreHeld } from "@/shared/ui/press";
 import { type Catalog, type Filter, type Item, only, search } from "../model/catalog";
 import { CategoryChips } from "./CategoryChips";
-import { ProductTile } from "./ProductTile";
+import { ProductGrid } from "./ProductGrid";
 
 interface ProductPaneProps {
   catalog: Catalog;
@@ -49,11 +49,7 @@ export const ProductPane = memo(function ProductPane({ catalog, counts, onPick, 
       />
       {items.length > 0 ? (
         <div className="-mx-8 min-h-0 grow overflow-y-auto @max-split:overflow-visible">
-          <div role="group" aria-label="Món" className="tiles gap-12 p-8">
-            {items.map((item) => (
-              <ProductTile key={item.product.id} item={item} count={counts.get(item.product.id) ?? 0} onPick={onPick} />
-            ))}
-          </div>
+          <ProductGrid items={items} counts={counts} onPick={onPick} />
         </div>
       ) : (
         <Empty

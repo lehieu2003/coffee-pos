@@ -37,6 +37,8 @@ export interface Cart {
   /** Thay nội dung một dòng sau khi sửa; thành giống dòng khác thì gộp vào dòng đó. */
   replace(id: string, item: CartItem): CartError | null;
   remove(id: string): CartError | null;
+  /** Đưa dòng vừa bỏ về chỗ `at`. Chỉ gọi khi giỏ vẫn là đơn mà dòng đó thuộc về. */
+  restore(line: CartLine, at: number): CartError | null;
   clear(): CartError | null;
   /** Cất giỏ. Máy giữ tối đa 20 giỏ. */
   hold(note: string): CartError | null;
@@ -94,6 +96,7 @@ export function useCart(): Cart {
       setQuantity: (line: string, quantity: number) => editor.setQuantity(id, line, quantity),
       replace: (line: string, item: CartItem) => editor.replace(id, line, item),
       remove: (line: string) => editor.edit(id, (lines) => lines.filter((l) => l.id !== line)),
+      restore: (line: CartLine, at: number) => editor.restore(id, line, at),
       clear: () => editor.edit(id, () => []),
       hold: (note: string) => editor.hold(id, note),
       resume: (held: string) => editor.resume(id, held),

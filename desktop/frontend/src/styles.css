@@ -177,6 +177,12 @@
     outline-offset: 1px;
   }
 
+  /* Nội dung chính nhận focus khi hộp thoại đóng hay phần đang mở biến mất. Viền quanh cả màn chỉ cần cho người đang đi lại
+     bằng bàn phím; xem shared/ui/keyboard.ts. */
+  :root:not([data-keyboard]) main:focus-visible {
+    outline: none;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     *,
     ::before,

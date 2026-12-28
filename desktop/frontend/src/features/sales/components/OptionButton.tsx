@@ -30,7 +30,7 @@ export function OptionButton({ name, price, extra, chosen, soldOut, disabled, on
         takeFocus(event);
         onClick();
       }}
-      className="flex min-h-56 min-w-0 flex-col items-start justify-center gap-4 rounded-control border border-field px-12 py-8 text-left transition-colors enabled:hover:bg-surface-hover enabled:active:bg-surface-pressed disabled:border-line disabled:bg-surface disabled:text-muted aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent"
+      className="flex min-h-56 w-full min-w-0 flex-col items-start justify-center gap-4 rounded-control border border-field px-12 py-8 text-left transition-colors enabled:hover:bg-surface-hover enabled:active:bg-surface-pressed disabled:border-line disabled:bg-surface disabled:text-muted aria-pressed:border-accent aria-pressed:bg-accent-tint aria-pressed:text-accent"
     >
       <span className="max-w-full font-semibold wrap-anywhere">{name}</span>{" "}
       {money && <span className="digits max-w-full text-small wrap-anywhere">{money}</span>}{" "}

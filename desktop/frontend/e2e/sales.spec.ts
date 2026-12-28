@@ -92,6 +92,40 @@ async function openSales(page: Page, products: (tag: string, groups: string[]) =
 const sizesOf = (...prices: number[]) =>
   prices.map((price, position) => ({ name: ["M", "L"][position] ?? "XL", price, position, active: true }));
 
+/** Ngừng bấm đủ lâu để lần bấm sau không bị coi là bấm đúp. */
+const pause = (page: Page) => page.waitForTimeout(600);
+
+test("bấm dồn ở một chỗ không bỏ nhầm món kế, và hoàn tác được", async ({ page }) => {
+  const { tag } = await openSales(page, (t) => ["A", "B", "C"].map((n) => ({ name: `Trà ${n} ${t}` })));
+  for (const name of ["A", "A", "A", "B", "C"]) {
+    // oxlint-disable-next-line no-await-in-loop -- Từng thao tác của người dùng.
+    await button(page, new RegExp(`^Trà ${name} ${tag}`)).click();
+  }
+  await expect(total(page)).toHaveText("175.000đ");
+  /** Bấm liên tiếp ở đúng một điểm, như ngón tay, dù nút ở đó đổi thành nút khác. */
+  const tap = async (name: string, times: number) => {
+    const box = await button(page, name).boundingBox();
+    if (!box) throw new Error(`không thấy ${name}`);
+    for (let i = 0; i < times; i++) {
+      // oxlint-disable-next-line no-await-in-loop
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { delay: 20 });
+      // oxlint-disable-next-line no-await-in-loop
+      await page.waitForTimeout(100);
+    }
+  };
+  await tap(`Bớt một Trà A ${tag}`, 6);
+  await expect(total(page)).toHaveText("105.000đ");
+  await pause(page);
+  await tap(`Bỏ Trà A ${tag}`, 3);
+  await expect(page.getByText(`Đã bỏ Trà A ${tag}`)).toBeVisible();
+  await expect(total(page)).toHaveText("70.000đ");
+  await inspect(page);
+  await pause(page);
+  await button(page, `Hoàn tác bỏ Trà A ${tag}`).click();
+  await expect(lines(page)).toHaveCount(3);
+  await expect(lines(page).first()).toContainText(`Trà A ${tag}`);
+});
+
 test("chọn món, sửa, báo giá, lưu chờ, lấy lại, và mở lại app còn đơn", async ({ page }) => {
   const { tag, made } = await openSales(page, (t, groups) => [
     { name: `Cà phê sữa đá ${t}`, variants: sizesOf(29_000) },
@@ -136,6 +170,7 @@ test("chọn món, sửa, báo giá, lưu chờ, lấy lại, và mở lại app
   await expect(button(page, new RegExp(`^Trà đào ${tag}`))).toBeFocused();
 
   // Sửa: đổi size và số lượng.
+  await pause(page);
   await lines(page).nth(1).getByRole("button", { name: /^Sửa/ }).click();
   await button(page, /^M 40.000đ/).click();
   await page.getByRole("textbox", { name: "Số lượng" }).fill("3");
@@ -145,6 +180,7 @@ test("chọn món, sửa, báo giá, lưu chờ, lấy lại, và mở lại app
   await expect(lines(page).nth(1)).toContainText("ít đá");
   await expect(reason(page)).toHaveText("Bản app này chưa thu tiền được");
 
+  await pause(page);
   await button(page, "Lưu chờ").click();
   await page.keyboard.type("bàn 5");
   await page.keyboard.press("Enter");

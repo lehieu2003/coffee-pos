@@ -1,4 +1,4 @@
-import { type ReactNode, useId } from "react";
+import { Children, type ReactNode, useId } from "react";
 
 interface OptionGroupProps {
   title: string;
@@ -20,7 +20,12 @@ export function OptionGroup({ title, rule, error, children }: OptionGroupProps) 
         </h3>
         <p className={`text-small ${error ? "text-danger" : "text-muted"}`}>{error || rule}</p>
       </div>
-      <div className="grid grid-cols-2 gap-8">{children}</div>
+      <div className="grid grid-cols-2 gap-8">
+        {/* WebKit không tính lại chiều cao của nút nằm thẳng trong lưới khi cột đổi bề rộng, nên chữ bị cắt. */}
+        {Children.map(children, (child) => (
+          <div className="flex min-w-0">{child}</div>
+        ))}
+      </div>
     </div>
   );
 }

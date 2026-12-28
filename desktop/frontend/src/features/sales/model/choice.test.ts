@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { sampleMenu } from "../fixtures";
 import { buildCatalog, type Item } from "./catalog";
-import { checkQuantity, missing, startChoice, toCartItem, toggle } from "./choice";
+import { checkQuantity, unmet, startChoice, toCartItem, toggle } from "./choice";
 
 function item(name: string, menu = sampleMenu()): Item {
   const found = buildCatalog(menu.shown(false)).items.get(name);
@@ -14,7 +14,7 @@ const group = (of: Item, name: string) => {
   return found;
 };
 
-const lacking = (...of: Parameters<typeof missing>) => missing(...of).map((part) => part.name);
+const lacking = (...of: Parameters<typeof unmet>) => unmet(...of).map((part) => part.name);
 
 describe("chọn món", () => {
   test("một size thì chọn sẵn, nhiều size thì phải chọn để không bán nhầm size", () => {
@@ -30,6 +30,15 @@ describe("chọn món", () => {
     expect(lacking(tea, choice)).toEqual(["Đường"]);
     const chosen = { ...choice, modifiers: toggle(group(tea, "Đường"), choice.modifiers, "Đường 50% đường") };
     expect(lacking(tea, chosen)).toEqual([]);
+  });
+
+  test("nhiều hơn số được chọn thì cũng chưa đạt, và nói được chọn bao nhiêu", () => {
+    const menu = sampleMenu();
+    Object.assign(menu.modifier_groups[1] ?? {}, { max_select: 1 });
+    const coffee = item("Cà phê sữa đá", menu);
+    const choice = { ...startChoice(coffee), modifiers: ["Topping Thạch", "Topping Trân châu"] };
+    expect(unmet(coffee, choice)).toEqual([{ id: "Topping", name: "Topping", max: 1 }]);
+    expect(unmet(coffee, { ...choice, modifiers: ["Topping Thạch"] })).toEqual([]);
   });
 
   test("nhóm chọn một thì bấm cái khác là đổi, bấm lại thì bỏ", () => {

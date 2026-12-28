@@ -1,5 +1,5 @@
 import type { Schemas } from "@/platform/api";
-import type { CartLine } from "../cart";
+import type { CartItem, CartLine } from "../cart";
 import type { Catalog } from "./catalog";
 import { type LineProblem, lineProblem } from "./lineProblem";
 import { type PricedLine, priceOf } from "./quote";
@@ -7,8 +7,10 @@ import { type PricedLine, priceOf } from "./quote";
 /** Một dòng của đơn cùng mọi điều cần hiện về nó. */
 export interface OrderLine {
   line: CartLine;
-  /** Tên món; món có nhiều size thì kèm size. */
+  /** Tên món trong menu bây giờ, như hóa đơn sẽ in; món có nhiều size thì kèm size. */
   name: string;
+  /** Tên các tùy chọn, cách nhau bằng dấu phẩy. */
+  options: string;
   problem: LineProblem | null;
   /** Không có khi dòng vừa đổi và chưa được báo giá. */
   price?: PricedLine;
@@ -24,15 +26,26 @@ interface Known {
   refused: { line: number | null; message: string } | null;
 }
 
+/** Phần không còn trong menu thì dùng tên lúc thêm vào giỏ. */
+export function namesOf(line: CartItem, catalog: Catalog | null) {
+  const item = catalog?.items.get(line.product_id);
+  const { name = line.product_name, variants = [] } = item?.product ?? {};
+  const size = variants.find((v) => v.id === line.variant_id)?.name ?? line.variant_name;
+  const known = new Map(item?.groups.flatMap((g) => g.modifiers).map((m) => [m.id, m.name]));
+  return {
+    name: variants.length === 1 ? name : `${name} ${size}`,
+    options: line.modifiers.map((m) => known.get(m.id) ?? m.name).join(", "),
+  };
+}
+
 /** Ghép giỏ với menu và báo giá. Server có thể biết một món vừa hết trước khi menu ở đây được tải lại. */
 export function orderLines(lines: readonly CartLine[], { catalog, inputs, priced, refused }: Known): OrderLine[] {
   return lines.map((line, i) => {
     const input = inputs[i];
     const fromMenu = catalog && lineProblem(catalog, line);
     const fromServer: LineProblem | null = refused?.line === i ? { text: refused.message, fix: "edit" } : null;
-    const single = catalog?.items.get(line.product_id)?.product.variants.length === 1;
-    const name = single ? line.product_name : `${line.product_name} ${line.variant_name}`;
-    return { line, name, problem: fromMenu ?? fromServer, price: input && priceOf(priced, input) };
+    const { name, options } = namesOf(line, catalog);
+    return { line, name, options, problem: fromMenu ?? fromServer, price: input && priceOf(priced, input) };
   });
 }
 

@@ -12,12 +12,13 @@ import {
   checkQuantity,
   isFull,
   maxNote,
-  missing,
   prune,
   sizePart,
   startChoice,
   toCartItem,
   toggle,
+  type Unmet,
+  unmet,
 } from "../model/choice";
 import { OptionButton } from "./OptionButton";
 import { OptionGroup } from "./OptionGroup";
@@ -37,10 +38,24 @@ interface PickFrameProps {
 
 const checkNote = (note: string) => (textLength(note) > maxNote ? `Ghi chú dài tối đa ${maxNote} ký tự` : "");
 
+/** Câu nói mọi phần chưa đạt, rỗng khi đã đủ. */
+function sayUnmet(parts: Unmet[]): string {
+  const short = parts.filter((part) => part.max === undefined).map((part) => part.name);
+  const over = parts.flatMap(({ name, max }) => (max === undefined ? [] : `${name}: chỉ chọn tối đa ${max}`));
+  return [...(short.length > 0 ? [`Còn thiếu: ${short.join(", ")}`] : []), ...over].join(". ");
+}
+
 /** Khung chọn size, tùy chọn, số lượng và ghi chú, cho món mới hoặc cho một dòng trong đơn. */
 export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickFrameProps) {
   const [draft, setDraft] = useState(() => startChoice(item, line));
   const [quantity, setQuantity] = useState(String(draft.quantity));
+  const [known, setKnown] = useState(line?.quantity);
+  if (line && line.quantity !== known) {
+    // Thu ngân vừa chạm thêm chính món này: cộng phần đó vào số đang thấy, để "Lưu" không ghi đè nó.
+    const added = line.quantity - (known ?? 0);
+    setKnown(line.quantity);
+    setQuantity((text) => (checkQuantity(text) ? text : String(Number(text) + added)));
+  }
   const [tried, setTried] = useState(false);
   const [refused, setRefused] = useState("");
   const form = useForm(false);
@@ -51,13 +66,13 @@ export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickF
   // Menu có thể đổi trong lúc chọn: những gì vừa hết thì không còn được tính là đã chọn.
   const choice = prune(item, draft);
   const { product, groups } = item;
-  const lacking = missing(item, choice);
+  const wrong = unmet(item, choice);
   const change = (patch: Partial<typeof draft>) => {
     setDraft({ ...choice, ...patch });
     setRefused("");
   };
-  /** Điểm đến của focus khi nhóm còn thiếu là lựa chọn đầu tiên bấm được. */
-  const target = (part: string, isFirst: boolean) => (element: HTMLButtonElement | null) => {
+  /** Điểm đến của focus khi một phần chưa đạt là lựa chọn đầu tiên bấm được, hoặc cái đầu tiên đang chọn khi phải bỏ bớt. */
+  const mark = (part: string, isFirst: boolean) => (element: HTMLButtonElement | null) => {
     if (isFirst) form.control(part)(element);
   };
 
@@ -68,14 +83,13 @@ export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickF
       ["quantity", checkQuantity(quantity)],
       ["note", checkNote(choice.note)],
     ]);
-    if (lacking[0] !== undefined) form.focus(lacking[0].id);
+    if (wrong[0] !== undefined) form.focus(wrong[0].id);
     const chosen = toCartItem(item, { ...choice, quantity: Number(quantity) });
-    if (ok && lacking.length === 0 && chosen) setRefused(onSave(chosen));
+    if (ok && wrong.length === 0 && chosen) setRefused(onSave(chosen));
   };
 
-  const lacks = (part: string) => tried && lacking.some(({ id }) => id === part);
-  const failure =
-    gone || refused || (tried && lacking.length > 0 ? `Còn thiếu: ${lacking.map((part) => part.name).join(", ")}` : "");
+  const lacks = (part: string) => tried && wrong.some(({ id }) => id === part);
+  const failure = gone || refused || (tried ? sayUnmet(wrong) : "");
   return (
     <FormFrame
       title={product.name}
@@ -97,7 +111,7 @@ export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickF
             onClick={() => change({ variant: v.id })}
             ref={(element) => {
               if (i === 0) first.current = element;
-              target(sizePart.id, i === 0)(element);
+              mark(sizePart.id, i === 0)(element);
             }}
           />
         ))}
@@ -105,13 +119,17 @@ export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickF
       {groups.map((group) => {
         const open = group.modifiers.filter((m) => !m.sold_out);
         const short = open.length < group.min_select;
+        const over = wrong.find(({ id }) => id === group.id)?.max;
+        const target = over === undefined ? open[0] : open.find((m) => choice.modifiers.includes(m.id));
+        const error = short
+          ? "Không còn đủ lựa chọn để bán"
+          : over !== undefined
+            ? `Chỉ chọn tối đa ${over}`
+            : lacks(group.id)
+              ? "Chưa chọn đủ"
+              : "";
         return (
-          <OptionGroup
-            key={group.id}
-            title={group.name}
-            rule={selectRule(group)}
-            error={short ? "Không còn đủ lựa chọn để bán" : lacks(group.id) ? "Chưa chọn đủ" : ""}
-          >
+          <OptionGroup key={group.id} title={group.name} rule={selectRule(group)} error={error}>
             {group.modifiers.map((m) => {
               const chosen = choice.modifiers.includes(m.id);
               return (
@@ -124,7 +142,7 @@ export function PickFrame({ item, gone, line, onSave, onRemove, onClose }: PickF
                   soldOut={m.sold_out}
                   disabled={!chosen && isFull(group, choice.modifiers)}
                   onClick={() => change({ modifiers: toggle(group, choice.modifiers, m.id) })}
-                  ref={target(group.id, m === open[0])}
+                  ref={mark(group.id, m === target)}
                 />
               );
             })}

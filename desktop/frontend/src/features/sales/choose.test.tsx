@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { reconnect } from "@/test/list";
-import { button, line, lines, open, sampleShop, search, tile } from "./testing";
+import { button, line, lines, open, rest, sampleShop, search, tile } from "./testing";
 
 describe("chọn món", () => {
   test("món một size bấm một lần là vào đơn; bấm nữa thì thêm số lượng", async () => {
@@ -129,6 +129,41 @@ describe("tìm món", () => {
     expect(button("Tất cả")).toHaveAttribute("aria-pressed", "true");
   });
 
+  test("bộ gõ Telex đổi dd thành đ thì mã tắt vẫn đúng, và Enter vẫn thêm món", async () => {
+    const shop = sampleShop();
+    shop.menu.product("Cà phê đen đá", "Cà phê", { M: 25_000 });
+    const { user } = await open({ shop });
+    await user.type(search(), "cpđ{Enter}");
+    expect(line().getByText("Cà phê đen đá")).toBeInTheDocument();
+  });
+
+  test("phím / chọn sẵn chữ cũ, để gõ món kế không bị nối vào", async () => {
+    const { user, add } = await open();
+    await user.type(search(), "trà đá");
+    await add("Trà đá");
+    await user.keyboard("/latte");
+    expect(search()).toHaveValue("latte");
+  });
+
+  test("cả lưới món là một điểm dừng Tab; mũi tên đi giữa các món, bỏ qua món hết hàng", async () => {
+    const { user } = await open();
+    tile("Cà phê sữa đá").focus();
+    await user.keyboard("{ArrowRight}");
+    expect(tile("Latte")).toHaveFocus();
+    await user.keyboard("{ArrowRight}");
+    expect(tile("Trà đào")).toHaveFocus();
+    await user.keyboard("{End}");
+    expect(tile("Trà đá")).toHaveFocus();
+    await user.keyboard("{Home}{ArrowRight}");
+    expect(tile("Latte")).toHaveFocus();
+    await user.tab({ shift: true });
+    expect(button("Trà")).toHaveFocus();
+    await user.tab();
+    expect(tile("Latte")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("group", { name: "Món" })).not.toContainElement(document.activeElement as HTMLElement);
+  });
+
   test("không tìm thấy thì có nút xem lại mọi món", async () => {
     const { user, click } = await open();
     await user.type(search(), "zzz");
@@ -146,6 +181,7 @@ describe("tìm món", () => {
     expect(note).toHaveValue("1/2 đá");
     await click("Đóng");
     await add();
+    await rest();
     await click("Lưu chờ");
     await click("Hủy");
     await click("Lưu chờ");

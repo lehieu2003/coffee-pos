@@ -7,6 +7,7 @@ import { ignoreHeld, takeFocus } from "@/shared/ui/press";
 import { Status } from "@/shared/ui/Status";
 import { maxQuantity } from "../model/choice";
 import type { OrderLine } from "../model/orderLines";
+import type { RepeatGuard } from "./useRepeatGuard";
 
 export interface LineActions {
   onEdit: (id: string) => void;
@@ -18,14 +19,23 @@ interface OrderLineRowProps extends LineActions {
   row: OrderLine;
   /** Giỏ đang khóa. */
   locked: boolean;
+  /** Chung cho mọi dòng, vì lần bấm dư có thể rơi vào dòng khác. */
+  guard: RepeatGuard;
 }
 
 /** Một dòng của đơn. Bấm vào tên để sửa; món không còn bán thì chỉ bỏ được. */
-export function OrderLineRow({ row, locked, onEdit, onQuantity, onRemove }: OrderLineRowProps) {
-  const { line, name, problem, price } = row;
-  const { id, quantity, modifiers, note } = line;
+export function OrderLineRow({ row, locked, guard, onEdit, onQuantity, onRemove }: OrderLineRowProps) {
+  const { line, name, options, problem, price } = row;
+  const { id, quantity, note } = line;
   const gone = problem?.fix === "remove";
   const last = quantity === 1 || gone;
+  /** Bấm dồn thì dừng ở 1, và sau khi bỏ một món thì không bỏ hay bớt luôn món khác. */
+  const decrease = () => {
+    if (guard.repeated()) return;
+    if (last) onRemove(id);
+    else onQuantity(id, quantity - 1);
+    if (quantity <= 2 || gone) guard.mark();
+  };
   return (
     <>
       <button
@@ -40,11 +50,7 @@ export function OrderLineRow({ row, locked, onEdit, onQuantity, onRemove }: Orde
       >
         <span className="sr-only">{problem ? "Chọn lại" : "Sửa"}</span>{" "}
         <span className="max-w-full font-semibold wrap-anywhere">{name}</span>{" "}
-        {modifiers.length > 0 && (
-          <span className="max-w-full text-small text-muted wrap-anywhere">
-            {modifiers.map((m) => m.name).join(", ")}
-          </span>
-        )}{" "}
+        {options && <span className="max-w-full text-small text-muted wrap-anywhere">{options}</span>}{" "}
         {note && <span className="max-w-full text-small wrap-anywhere italic">{note}</span>}{" "}
         {problem && <Status tone="danger">{problem.text}</Status>}{" "}
         {price?.before !== undefined && (
@@ -58,7 +64,7 @@ export function OrderLineRow({ row, locked, onEdit, onQuantity, onRemove }: Orde
             icon={last ? TrashIcon : MinusIcon}
             label={last ? `Bỏ ${name}` : `Bớt một ${name}`}
             disabled={locked}
-            onClick={() => (last ? onRemove(id) : onQuantity(id, quantity - 1))}
+            onClick={decrease}
           />
           <span className="digits min-w-24 text-center font-semibold">{quantity}</span>
           <IconButton

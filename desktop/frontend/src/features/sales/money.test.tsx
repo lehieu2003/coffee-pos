@@ -1,8 +1,8 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { describe, expect, test } from "vitest";
 import { calls, fakeClock, reconnect, settle, wait } from "@/test/list";
 import { failure } from "@/test/server";
-import { button, collect, line, open, reason, sampleShop, total } from "./testing";
+import { button, collect, line, open, reason, rest, sampleShop, total } from "./testing";
 
 fakeClock();
 
@@ -106,11 +106,49 @@ describe("thu tiền", () => {
     await add("Latte");
     await closed();
     await click("Đóng");
+    await rest();
     await click("Lưu chờ");
     await closed();
     await click("Hủy");
-    document.dispatchEvent(new KeyboardEvent("keydown", { key: "F9", repeat: true, bubbles: true }));
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "F9", repeat: true, bubbles: true }));
+    });
     expect(screen.queryByRole("heading", { name: /^Thu/ })).not.toBeInTheDocument();
+  });
+
+  test("F9 không vượt qua lý do đang khóa nút", async () => {
+    const shop = sampleShop();
+    shop.shift = null;
+    const { user, add } = await open({ shop });
+    await add();
+    await shown("29.000đ");
+    expect(reason()).toBe("Chưa mở ca");
+    await user.keyboard("{F9}");
+    expect(screen.queryByRole("heading", { name: /^Thu/ })).not.toBeInTheDocument();
+  });
+
+  test("báo giá lại vì menu đổi: nút khóa đến khi có tổng mới, dù đơn không đổi", async () => {
+    const { shop, add } = await open();
+    await add();
+    await shown("29.000đ");
+    const release = shop.hold("quoteOrder");
+    reconnect();
+    await waitFor(() => expect(reason()).toBe("Đang tính tiền"));
+    expect(collect()).toBeDisabled();
+    release();
+    await waitFor(() => expect(collect()).toBeEnabled());
+  });
+
+  test("chưa biết tình trạng ca thì nút khóa", async () => {
+    const shop = sampleShop();
+    const release = shop.hold("getCurrentShift");
+    const { add } = await open({ shop });
+    await add();
+    await shown("29.000đ");
+    expect(reason()).toBe("Đang kiểm tra ca");
+    expect(collect()).toBeDisabled();
+    release();
+    await waitFor(() => expect(collect()).toBeEnabled());
   });
 
   test("bản app chưa có phần thu tiền thì nút khóa và nói vậy", async () => {

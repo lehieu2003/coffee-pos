@@ -26,6 +26,36 @@ describe("dòng hàng", () => {
     expect(quantities(cart())).toEqual([1, 1]);
   });
 
+  test("đưa dòng vừa bỏ về đúng chỗ; món đã được thêm lại thì cộng số lượng", async () => {
+    const { run, cart } = await open();
+    await run((c) => c.add(item()));
+    await run((c) => c.add(item({ variant_id: "v-l", quantity: 2 })));
+    await run((c) => c.add(item({ note: "nóng" })));
+    const before = cart().lines;
+    const [, second] = before;
+    if (!second) throw new Error("thiếu dòng");
+    await run((c) => c.remove(second.id));
+    expect(await run((c) => c.restore(second, 1))).toBeNull();
+    expect(cart().lines).toEqual(before);
+    await run((c) => c.remove(second.id));
+    await run((c) => c.add(item({ variant_id: "v-l" })));
+    await run((c) => c.restore(second, 1));
+    expect(quantities(cart())).toEqual([1, 1, 3]);
+  });
+
+  test("hoàn tác dòng cuối cùng thì ghi chú của đơn cũng trở lại", async () => {
+    const { run, cart } = await open();
+    await run((c) => c.add(item()));
+    await run((c) => c.hold("bàn 5"));
+    await run((c) => c.resume(c.held[0]?.id ?? ""));
+    const [only] = cart().lines;
+    if (!only) throw new Error("thiếu dòng");
+    await run((c) => c.remove(only.id));
+    expect(cart().note).toBe("");
+    await run((c) => c.restore(only, 0));
+    expect(cart()).toMatchObject({ note: "bàn 5", lines: [only] });
+  });
+
   test("đổi số lượng, thay, bỏ dòng và xóa cả giỏ", async () => {
     const { run, cart } = await open();
     await run((c) => c.add(item()));
