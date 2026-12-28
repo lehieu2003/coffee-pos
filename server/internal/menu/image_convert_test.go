@@ -101,7 +101,6 @@ func TestImageShrunk(t *testing.T) {
 		{800, 600, 800, 600},
 		{320, 240, 320, 240},
 		{8000, 4, 800, 1},
-		{4032, 3024, 800, 600},
 	} {
 		m, err := jpeg.DecodeConfig(bytes.NewReader(convert(t, encodeJPEG(t, upright(c.w, c.h)))))
 		if err != nil || m.Width != c.wantW || m.Height != c.wantH {

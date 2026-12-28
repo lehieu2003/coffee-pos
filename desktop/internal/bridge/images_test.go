@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +161,7 @@ func TestDamagedImageFetchedAgain(t *testing.T) {
 func TestImageCacheCleansItself(t *testing.T) {
 	c := imageCache{dir: filepath.Join(t.TempDir(), "images"), limit: 100}
 	content := []byte(picture + strings.Repeat(" ", 28-len(picture)) + "\xff\xd9") // 30 byte
-	name := func(i int) string { return strings.Replace(pictureID, "aa", "a"+string(rune('0'+i)), 1) }
+	name := func(i int) string { return strings.Replace(pictureID, "aa", "a"+strconv.Itoa(i), 1) }
 	old := time.Now().Add(-time.Hour)
 	for i := range 3 {
 		c.store(name(i), content)

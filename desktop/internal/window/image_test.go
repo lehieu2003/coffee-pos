@@ -6,7 +6,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"encoding/json"
 	"image"
 	"image/jpeg"
 	"io"
@@ -20,7 +20,9 @@ func serveImages(mux *http.ServeMux) {
 		body, _ := io.ReadAll(r.Body)
 		sum := sha256.Sum256(body)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = fmt.Fprintf(w, `{"size":%d,"type":%q,"sum":%q}`, len(body), r.Header.Get("Content-Type"), hex.EncodeToString(sum[:]))
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"size": len(body), "type": r.Header.Get("Content-Type"), "sum": hex.EncodeToString(sum[:]),
+		})
 	})
 	mux.HandleFunc("GET /v1/product-images/{id}", func(w http.ResponseWriter, _ *http.Request) {
 		var b bytes.Buffer

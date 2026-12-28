@@ -40,7 +40,9 @@ func imageID(method, path string) string {
 	return ""
 }
 
-func isUpload(method, path string) bool { return method == http.MethodPut && uploadPath.MatchString(path) }
+func isUpload(method, path string) bool {
+	return method == http.MethodPut && uploadPath.MatchString(path)
+}
 
 // fetchImage tải một ảnh rồi giữ lại trên máy này.
 func (b *Bridge) fetchImage(ctx context.Context, id string, r request) (reply, error) {

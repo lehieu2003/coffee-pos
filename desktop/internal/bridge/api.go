@@ -160,7 +160,7 @@ func writeContent(w http.ResponseWriter, status int, contentType string, body []
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.WriteHeader(status)
-	_, _ = w.Write(body)
+	_, _ = w.Write(body) //nolint:gosec // Chỉ là JSON hoặc JPEG đã kiểm tra, và nosniff cấm coi nó là HTML.
 }
 
 func writeProblem(w http.ResponseWriter, status int, p *Problem) {
