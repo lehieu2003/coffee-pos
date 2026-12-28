@@ -18,7 +18,7 @@ Thiết kế: `docs/superpowers/specs/`. Kế hoạch từng bước: `docs/supe
 - Test server dùng PostgreSQL thật qua testcontainers, không mock database.
 - Code sinh ra được commit và không sửa tay.
 - Bước 1 chưa có `Idempotency-Key`, SSE và Mosquitto; chúng vào bước 2 và 3.
-- Việc ghi làm đổi menu, đơn, ca hay thông tin quán thì gọi `events.Notify(ctx, tx, events.<Topic>)` trong chính transaction đó, và chỉ khi dữ liệu thật sự đổi.
+- Việc ghi làm đổi menu, đơn, ca hay thông tin quán thì gọi `tx.Notify(ctx, work.Topic<Tên>)` trong chính transaction đó (`events.Notify` ở module chưa chuyển), và chỉ khi dữ liệu thật sự đổi.
 
 ## Tổ chức code
 
@@ -26,7 +26,7 @@ Dự án theo **clean architecture**: đọc `docs/architecture.md` trước khi
 
 - Chia theo trách nhiệm: mỗi file một việc, tên file nói được việc đó. File code quá khoảng 300 dòng hoặc làm hai việc thì tách. File test chia theo hành vi, quá khoảng 500 dòng thì tách.
 - React: `features/<tính năng>/`, hoặc một phần con như `features/sales/checkout/`, có `screen.tsx` để ghép, `model` cho quy tắc thuần, `api` cho truy vấn và việc ghi, `components` cho thành phần. Phần dùng chung nằm ở `platform/` và `shared/`.
-- Go: `modules/<tính năng>/` có `model`, `business`, `repository`. `business` không import `pgx` hay `net/http`; `transport` chỉ đổi HTTP sang use case.
+- Go: `modules/<tính năng>/` có `model`, `business`, `repository`; mẫu là `modules/settings`. `business` không import `pgx` hay `net/http`, và ghi dữ liệu qua cổng của `internal/work`; `transport` chỉ đổi HTTP sang use case và chọn mã HTTP theo mã lỗi.
 - Không lặp code giữa các package. Cũng không tạo lớp trừu tượng hay thư mục chưa ai dùng.
 
 ## Giao diện React
@@ -58,7 +58,7 @@ App mở giao diện React trong `desktop/frontend/`. Phần Go cho nó là `des
 | Lệnh | Việc |
 |---|---|
 | `make generate` | Sinh lại code, gồm kiểu TypeScript của API và của hàm bind |
-| `make lint` | golangci-lint, gồm cả định dạng `gofumpt`; `tsc`, oxlint và prettier |
+| `make lint` | golangci-lint, gồm cả định dạng `gofumpt`, và test luật import của server; `tsc`, oxlint và prettier |
 | `make test` | Test `api`, `server` với `-race`; test `desktop` và `mygo vet`; Vitest |
 | `make build` | Build ra `server/bin/` và `desktop/build/` |
 | `make e2e` | Playwright: giao diện trong Chromium và WebKit với server thật trong Docker; không nằm trong `make check`. Chạy một phần: `make e2e ARGS="foundation --project webkit"` |

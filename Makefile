@@ -20,7 +20,7 @@ OASDIFF := github.com/oasdiff/oasdiff@v1.46.0
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.12.0@sha256:58f379f5dc85dd049c9795f66706745f7cf9c8638f5149f4a5b87c0d42de4149
 # Giao diện React của app desktop.
 PNPM := pnpm --dir desktop/frontend
-VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/version.Version
+VERSION_VAR := github.com/lehieu2003/coffee-pos/server/internal/platform/version.Version
 
 # Lệnh go báo lỗi với module chưa có file Go nào.
 has_go = test -f $(1)/go.mod || { echo "$(1): không có module này" >&2; exit 1; }; \
@@ -59,6 +59,11 @@ test-scripts:
 
 lint-%:
 	@$(call has_go,$*); cd $* && $(GOLANGCI_LINT) run --build-tags window
+
+# Chạy cả test của các luật import.
+lint-server:
+	@$(call has_go,server); cd server && $(GOLANGCI_LINT) run --build-tags window
+	@.github/scripts/layers_test.sh $(GOLANGCI_LINT)
 
 lint-deploy:
 	docker run --rm -v "$(CURDIR):/mnt:ro" $(SHELLCHECK_IMAGE) -x -S warning $(wildcard deploy/bin/*.sh deploy/test/*.sh)

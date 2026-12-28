@@ -912,7 +912,7 @@ fi
 mkdir "$tmp/locking"
 git -C "$root" ls-files -co --exclude-standard -z api server .dockerignore | (cd "$root" && xargs -0 tar -cf -) | tar -xf - -C "$tmp/locking"
 printf '%s\n' '-- +goose Up' 'ALTER TABLE products ADD COLUMN test_only integer;' \
-  >"$tmp/locking/server/internal/db/migrations/99999_test_only.sql"
+  >"$tmp/locking/server/internal/platform/db/migrations/99999_test_only.sql"
 parallel docker build -q -f "$tmp/locking/server/Dockerfile" --build-arg VERSION=3.0.0 -t "$repo:locking" "$tmp/locking" >/dev/null
 parallel build_test hang-migrate server --build-arg FAKE_MIGRATE=hang
 # Phần late cần image riêng: hai phần cùng tải và xóa một image thì lệnh tải có lúc báo "content digest not found".

@@ -18,7 +18,7 @@ import (
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth/authtest"
-	"github.com/lehieu2003/coffee-pos/server/internal/dbtest"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/dbtest"
 )
 
 const (

@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/apierr"
-	"github.com/lehieu2003/coffee-pos/server/internal/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/db"
 )
 
 func invalid(field, message string) error {

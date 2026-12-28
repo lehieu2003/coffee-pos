@@ -20,12 +20,14 @@ import (
 	"golang.org/x/term"
 
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/config"
-	"github.com/lehieu2003/coffee-pos/server/internal/db"
-	"github.com/lehieu2003/coffee-pos/server/internal/events"
-	"github.com/lehieu2003/coffee-pos/server/internal/httpapi"
-	"github.com/lehieu2003/coffee-pos/server/internal/idempotency"
-	"github.com/lehieu2003/coffee-pos/server/internal/version"
+	settingsbiz "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/business"
+	settingsrepo "github.com/lehieu2003/coffee-pos/server/internal/modules/settings/repository"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/config"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/db"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/idempotency"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/version"
+	"github.com/lehieu2003/coffee-pos/server/internal/transport/httpapi"
 )
 
 // CI dựa vào "Cách dùng:" và mã thoát 2 để biết một bản cũ chưa có lệnh nào đó.
@@ -119,8 +121,9 @@ func serve(ctx context.Context, out io.Writer, getenv func(string) string) error
 		return err
 	}
 	hub := events.NewHub(pool, logger)
+	services := httpapi.Services{Settings: settingsbiz.NewService(settingsrepo.New(pool))}
 	server := &http.Server{
-		Handler:           httpapi.New(pool, cfg, logger, hub),
+		Handler:           httpapi.New(pool, cfg, logger, hub, services),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      35 * time.Second,

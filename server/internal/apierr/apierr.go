@@ -1,5 +1,4 @@
-// Package apierr là lỗi mà API trả cho app. Nó nằm riêng để service dùng được mà không import httpapi,
-// vì httpapi đã import các service.
+// Package apierr là lỗi nghiệp vụ hiện cho người dùng. Nó không biết HTTP: httpapi chọn mã HTTP theo mã lỗi.
 package apierr
 
 import "slices"
@@ -45,10 +44,11 @@ func Codes() []string {
 
 // Error là lỗi hiện cho người dùng. Trả về dạng giá trị, không phải con trỏ.
 type Error struct {
-	Status  int    // mã HTTP
 	Code    string // một trong các hằng số Code
 	Message string // tiếng Việt, cho người dùng
 	Field   string // như variants[0].price; rỗng khi không xác định được
+	// Status chỉ còn package menu đặt và httpapi không đọc. Xóa khi chuyển menu.
+	Status int
 }
 
 func (e Error) Error() string { return e.Code + ": " + e.Message }

@@ -49,15 +49,18 @@ changed() {
 }
 
 all="api server desktop frontend deploy"
+with_window="api server desktop frontend window deploy"
 
 changed "server/ chạy cả deploy vì image đổi" server/main.go "server deploy"
 changed "chỉ docs/" docs/a.md ""
-changed "chỉ desktop/" desktop/main.go "desktop"
+changed "chỉ desktop/" desktop/main.go "desktop window"
 changed "giao diện React chạy cả desktop vì app nhúng nó" desktop/frontend/src/app/App.tsx "desktop frontend"
+changed "phần giao diện gọi Go chạy cả cửa sổ thật" desktop/frontend/src/platform/api.ts "desktop frontend window"
+changed "cách build giao diện chạy cả cửa sổ thật" desktop/frontend/vite.config.ts "desktop frontend window"
 changed "chỉ deploy/" deploy/compose.yaml "deploy"
 changed ".dockerignore ảnh hưởng image" .dockerignore "deploy"
 changed "api/ chạy tất cả" api/openapi.yaml "$all"
-changed ".github/ chạy tất cả" .github/workflows/ci.yml "$all"
+changed ".github/ chạy tất cả" .github/workflows/ci.yml "$with_window"
 changed "Makefile chạy tất cả" Makefile "$all"
 changed ".golangci.yml chạy tất cả" .golangci.yml "$all"
 changed "tên có dấu" server/món.sql "server deploy"
@@ -73,7 +76,7 @@ git mv server/old.sql docs/old.sql
 git commit -qm move
 expect "chuyển từ server/ sang docs/" "$base" "server deploy"
 
-expect "before toàn số 0" 0000000000000000000000000000000000000000 "$all"
+expect "before toàn số 0" 0000000000000000000000000000000000000000 "$with_window"
 
 # Commit có thật nhưng thiếu tree, nên git diff lỗi.
 broken=$(git cat-file commit "$base" | sed '1s/.*/tree 1111111111111111111111111111111111111111/' |

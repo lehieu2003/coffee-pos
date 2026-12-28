@@ -11,7 +11,7 @@ import (
 
 	"github.com/lehieu2003/coffee-pos/server/internal/audit"
 	"github.com/lehieu2003/coffee-pos/server/internal/auth"
-	"github.com/lehieu2003/coffee-pos/server/internal/events"
+	"github.com/lehieu2003/coffee-pos/server/internal/platform/events"
 )
 
 // Category là một danh mục. Thẻ json của các kiểu trong package này dùng cho nhật ký.

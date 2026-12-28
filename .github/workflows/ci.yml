@@ -28,6 +28,7 @@ jobs:
       server: ${{ steps.filter.outputs.server }}
       desktop: ${{ steps.filter.outputs.desktop }}
       frontend: ${{ steps.filter.outputs.frontend }}
+      window: ${{ steps.filter.outputs.window }}
       deploy: ${{ steps.filter.outputs.deploy }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -170,7 +171,8 @@ jobs:
   desktop-window:
     name: desktop-window (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    # Trên main thì mọi thay đổi của app đều được thử, xem changed-parts.sh.
+    if: needs.changes.outputs.window == 'true' || github.event_name == 'push' && needs.changes.outputs.desktop == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     strategy:

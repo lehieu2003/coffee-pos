@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/http"
 	"runtime"
 	"strings"
 	"time"
@@ -33,7 +32,7 @@ type HashParams struct {
 var passwords = NewHasher(HashParams{Memory: 64 * 1024, Time: 3, Threads: 2}, hashLimit(runtime.GOMAXPROCS(0)), 5*time.Second)
 
 var errBusy error = apierr.Error{
-	Status: http.StatusServiceUnavailable, Code: apierr.CodeUnavailable,
+	Code:    apierr.CodeUnavailable,
 	Message: "Máy chủ đang bận, vui lòng thử lại sau ít giây",
 }
 

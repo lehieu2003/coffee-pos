@@ -3,7 +3,6 @@ package auth
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/netip"
 	"sync"
 	"time"
@@ -33,7 +32,7 @@ func limitIP(ip netip.Addr) netip.Addr {
 }
 
 func tooManyAttempts(message string) error {
-	return apierr.Error{Status: http.StatusTooManyRequests, Code: apierr.CodeTooManyAttempts, Message: message}
+	return apierr.Error{Code: apierr.CodeTooManyAttempts, Message: message}
 }
 
 // ipLimiter giới hạn số lần đăng nhập đang được xử lý của mỗi IP.
