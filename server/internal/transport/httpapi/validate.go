@@ -79,9 +79,7 @@ func validateBody(r *http.Request, schema *openapi3.Schema) error {
 	data, err := io.ReadAll(r.Body)
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		return APIError{
-			Status: http.StatusRequestEntityTooLarge, Code: apierr.CodePayloadTooLarge, Message: "Nội dung gửi lên quá lớn",
-		}
+		return APIError{Code: apierr.CodePayloadTooLarge, Message: "Nội dung gửi lên quá lớn"}
 	}
 	if err != nil {
 		return invalidRequest("Không đọc được nội dung gửi lên", "")

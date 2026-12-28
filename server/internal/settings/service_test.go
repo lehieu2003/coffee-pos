@@ -3,7 +3,6 @@ package settings_test
 import (
 	"context"
 	"errors"
-	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -86,7 +85,7 @@ func TestStaleVersionChangesNothing(t *testing.T) {
 	stale.ShopName = "Tên cũ"
 	_, err := s.Update(ctx, 1, stale)
 	var apiErr apierr.Error
-	if !errors.As(err, &apiErr) || apiErr.Status != http.StatusConflict || apiErr.Code != apierr.CodeVersionConflict {
+	if !errors.As(err, &apiErr) || apiErr.Code != apierr.CodeVersionConflict {
 		t.Errorf("lỗi = %v, cần version_conflict", err)
 	}
 	if got, err := s.Get(ctx); err != nil || got.ShopName != input.ShopName || got.Version != 2 {
@@ -144,7 +143,7 @@ func TestPublicURLNeedsDomain(t *testing.T) {
 		in.PublicURL = url
 		_, err := s.Update(ctx, 1, in)
 		var apiErr apierr.Error
-		if !errors.As(err, &apiErr) || apiErr.Status != http.StatusBadRequest || apiErr.Code != apierr.CodeInvalidRequest ||
+		if !errors.As(err, &apiErr) || apiErr.Code != apierr.CodeInvalidRequest ||
 			apiErr.Field != "public_url" || apiErr.Message == "" {
 			t.Errorf("%s: lỗi = %v, cần invalid_request ở public_url", url, err)
 		}

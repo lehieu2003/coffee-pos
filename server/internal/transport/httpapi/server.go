@@ -148,9 +148,7 @@ func (rt *router) HandleFunc(pattern string, next func(http.ResponseWriter, *htt
 				return
 			}
 			if rule.permission != "" && !session.Principal.Can(rule.permission) {
-				rt.fail.write(w, r, APIError{
-					Status: http.StatusForbidden, Code: apierr.CodeForbidden, Message: "Bạn không có quyền làm việc này",
-				})
+				rt.fail.write(w, r, APIError{Code: apierr.CodeForbidden, Message: "Bạn không có quyền làm việc này"})
 				return
 			}
 			r = r.WithContext(auth.WithSession(r.Context(), session))
@@ -184,12 +182,12 @@ func (rt *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	handler.ServeHTTP(probe, r)
 	if probe.status == http.StatusMethodNotAllowed {
 		w.Header().Set("Allow", probe.header.Get("Allow"))
-		rt.fail.write(w, r, APIError{
-			Status: http.StatusMethodNotAllowed, Code: apierr.CodeInvalidRequest, Message: "Đường dẫn này không nhận phương thức đã gửi",
-		})
+		// Lỗi của HTTP, không phải của nghiệp vụ, nên không lấy mã HTTP theo mã lỗi.
+		rt.fail.send(w, r, http.StatusMethodNotAllowed,
+			APIError{Code: apierr.CodeInvalidRequest, Message: "Đường dẫn này không nhận phương thức đã gửi"})
 		return
 	}
-	rt.fail.write(w, r, APIError{Status: http.StatusNotFound, Code: apierr.CodeNotFound, Message: "Không có đường dẫn này"})
+	rt.fail.write(w, r, APIError{Code: apierr.CodeNotFound, Message: "Không có đường dẫn này"})
 }
 
 // headerProbe giữ trạng thái và header, bỏ nội dung.

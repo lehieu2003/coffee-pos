@@ -3,7 +3,6 @@ package settings
 
 import (
 	"context"
-	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
@@ -83,7 +82,7 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 func (s *Service) Update(ctx context.Context, version int64, in Input) (Settings, error) {
 	if !validPublicURL(in.PublicURL) {
 		return Settings{}, apierr.Error{
-			Status: http.StatusBadRequest, Code: apierr.CodeInvalidRequest, Message: PublicURLMessage, Field: "public_url",
+			Code: apierr.CodeInvalidRequest, Message: PublicURLMessage, Field: "public_url",
 		}
 	}
 	var after Settings
@@ -94,7 +93,7 @@ func (s *Service) Update(ctx context.Context, version int64, in Input) (Settings
 		}
 		if before.Version != version {
 			return apierr.Error{
-				Status: http.StatusConflict, Code: apierr.CodeVersionConflict,
+				Code:    apierr.CodeVersionConflict,
 				Message: "Thông tin quán vừa được người khác sửa, hãy tải lại rồi sửa tiếp",
 			}
 		}

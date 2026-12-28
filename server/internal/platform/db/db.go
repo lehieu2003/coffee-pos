@@ -101,6 +101,13 @@ func IsUnavailable(err error) bool {
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 
+// IsLockFailure cho biết PostgreSQL đã hủy câu lệnh vì deadlock (40P01) hoặc quá lock_timeout (55P03). Transaction đã
+// bị hủy và gửi lại sau có thể được.
+func IsLockFailure(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "55P03")
+}
+
 // ErrCommitUnclear nghĩa là lệnh commit đã gửi nhưng không biết PostgreSQL đã ghi hay chưa. Người gọi không được coi là chưa ghi:
 // API trả 500 internal, để app đọc lại hoặc gửi lại bằng cùng Idempotency-Key.
 var ErrCommitUnclear = errors.New("không rõ transaction đã ghi hay chưa")

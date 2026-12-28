@@ -4,7 +4,6 @@ package staff
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"strconv"
 	"time"
@@ -30,17 +29,17 @@ const (
 
 var (
 	errForbidden = apierr.Error{
-		Status: http.StatusForbidden, Code: apierr.CodeForbidden, Message: "Bạn không có quyền làm việc này",
+		Code: apierr.CodeForbidden, Message: "Bạn không có quyền làm việc này",
 	}
 	errNotFound = apierr.Error{
-		Status: http.StatusNotFound, Code: apierr.CodeNotFound, Message: "Không tìm thấy nhân viên này",
+		Code: apierr.CodeNotFound, Message: "Không tìm thấy nhân viên này",
 	}
 	errDuplicateUsername = apierr.Error{
-		Status: http.StatusConflict, Code: apierr.CodeDuplicateName, Field: "username",
+		Code: apierr.CodeDuplicateName, Field: "username",
 		Message: "Tên đăng nhập này đã có, có thể ở một tài khoản đã khóa",
 	}
 	errLastManager = apierr.Error{
-		Status: http.StatusConflict, Code: apierr.CodeLastManager,
+		Code:    apierr.CodeLastManager,
 		Message: "Không thể khóa hoặc bỏ vai trò của quản lý đang hoạt động cuối cùng",
 	}
 )

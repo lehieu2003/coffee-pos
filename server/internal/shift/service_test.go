@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"reflect"
 	"strings"
 	"sync"
@@ -132,21 +131,21 @@ func (f *fixture) sell(payment *order.PaymentInput) (order.Order, error) {
 	})
 }
 
-func wantError(t *testing.T, what string, err error, status int, code, field string) {
+func wantError(t *testing.T, what string, err error, code, field string) {
 	t.Helper()
 	var e apierr.Error
 	if !errors.As(err, &e) {
 		t.Errorf("%s: lỗi = %v, cần %s", what, err, code)
 		return
 	}
-	if e.Status != status || e.Code != code || e.Field != field || e.Message == "" {
-		t.Errorf("%s: lỗi = %+v, cần %d %s field=%q", what, e, status, code, field)
+	if e.Code != code || e.Field != field || e.Message == "" {
+		t.Errorf("%s: lỗi = %+v, cần %s field=%q", what, e, code, field)
 	}
 }
 
 func wantConflict(t *testing.T, what string, err error, code string) {
 	t.Helper()
-	wantError(t, what, err, http.StatusConflict, code, "")
+	wantError(t, what, err, code, "")
 }
 
 func isCode(err error, code string) bool {
@@ -296,11 +295,11 @@ func TestCloseRules(t *testing.T) {
 	s := f.count(t, id, 510000)
 	wantConflict(t, "lần đếm cũ, dù khớp", try(id, s.Counts[0].ID, "ghi chú"), apierr.CodeInvalidState)
 	for name, count := range map[string]uuid.UUID{"lần đếm không có": uuid.New(), "lần đếm của ca khác": old.Counts[1].ID} {
-		wantError(t, name, try(id, count, "ghi chú"), http.StatusBadRequest, apierr.CodeInvalidRequest, "count_id")
+		wantError(t, name, try(id, count, "ghi chú"), apierr.CodeInvalidRequest, "count_id")
 	}
-	wantError(t, "thừa tiền", try(id, s.Counts[1].ID, ""), http.StatusBadRequest, apierr.CodeNoteRequired, "note")
+	wantError(t, "thừa tiền", try(id, s.Counts[1].ID, ""), apierr.CodeNoteRequired, "note")
 	s = f.count(t, id, 490000)
-	wantError(t, "thiếu tiền", try(id, s.Counts[2].ID, ""), http.StatusBadRequest, apierr.CodeNoteRequired, "note")
+	wantError(t, "thiếu tiền", try(id, s.Counts[2].ID, ""), apierr.CodeNoteRequired, "note")
 	s = f.count(t, id, 500000)
 	s = must[Shift](t)(f.Close(f.ctx, uuid.New(), id, CloseInput{CountID: s.Counts[3].ID}))
 	if s.Status != StatusClosed || len(s.Counts) != 4 || s.Result.Difference != 0 {
@@ -317,7 +316,7 @@ func TestCloseRules(t *testing.T) {
 		"chốt": try(missing, uuid.New(), ""), "đếm": second(f.Count(f.ctx, uuid.New(), missing, 1)),
 		"thu chi": second(f.AddMovement(f.ctx, uuid.New(), missing, in)),
 	} {
-		wantError(t, name, err, http.StatusNotFound, apierr.CodeNotFound, "")
+		wantError(t, name, err, apierr.CodeNotFound, "")
 	}
 	wantConflict(t, "thu chi lúc đếm", func() error {
 		next := f.open(t, 0).ID
@@ -553,10 +552,10 @@ func TestListShifts(t *testing.T) {
 	must[Page](t)(f.List(f.ctx, Filter{From: &far, To: &far}))
 	early := far.AddDate(0, 0, -1)
 	_, err := f.List(f.ctx, Filter{From: &far, To: &early})
-	wantError(t, "khoảng ngày ngược", err, http.StatusBadRequest, apierr.CodeInvalidRequest, "from")
+	wantError(t, "khoảng ngày ngược", err, apierr.CodeInvalidRequest, "from")
 	for _, cursor := range []string{"sai", "%%%", first.NextCursor + "x", first.NextCursor[:len(first.NextCursor)-4], "MjAyNi0xMi0yN1QwMDowMDowMFo"} {
 		_, err := f.List(f.ctx, Filter{Cursor: cursor})
-		wantError(t, "con trỏ "+cursor, err, http.StatusBadRequest, apierr.CodeInvalidRequest, "cursor")
+		wantError(t, "con trỏ "+cursor, err, apierr.CodeInvalidRequest, "cursor")
 	}
 }
 

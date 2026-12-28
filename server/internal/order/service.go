@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -163,15 +162,15 @@ func businessDay(t time.Time) time.Time {
 func (s *Service) clock() time.Time { return s.now().UTC().Truncate(time.Microsecond) }
 
 func invalid(field, message string) error {
-	return apierr.Error{Status: http.StatusBadRequest, Code: apierr.CodeInvalidRequest, Message: message, Field: field}
+	return apierr.Error{Code: apierr.CodeInvalidRequest, Message: message, Field: field}
 }
 
 func conflict(code, field, message string) error {
-	return apierr.Error{Status: http.StatusConflict, Code: code, Message: message, Field: field}
+	return apierr.Error{Code: code, Message: message, Field: field}
 }
 
 var (
-	errNotFound      = apierr.Error{Status: http.StatusNotFound, Code: apierr.CodeNotFound, Message: "Không tìm thấy đơn"}
+	errNotFound      = apierr.Error{Code: apierr.CodeNotFound, Message: "Không tìm thấy đơn"}
 	errShiftRequired = conflict(apierr.CodeShiftRequired, "", "Cần mở ca trước khi bán hàng và thu tiền")
 	errTotalChanged  = conflict(apierr.CodeTotalChanged, "expected_total", "Giá vừa thay đổi, hãy xem lại tổng tiền mới")
 )

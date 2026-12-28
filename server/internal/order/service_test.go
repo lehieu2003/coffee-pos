@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"reflect"
 	"strings"
 	"sync"
@@ -139,27 +138,27 @@ func (f *fixture) create(t *testing.T, in CreateInput) Order {
 	return must[Order](t)(f.Create(f.ctx, uuid.New(), in))
 }
 
-func wantError(t *testing.T, what string, err error, status int, code, field string) string {
+func wantError(t *testing.T, what string, err error, code, field string) string {
 	t.Helper()
 	var e apierr.Error
 	if !errors.As(err, &e) {
 		t.Errorf("%s: lỗi = %v, cần %s", what, err, code)
 		return ""
 	}
-	if e.Status != status || e.Code != code || e.Field != field || e.Message == "" {
-		t.Errorf("%s: lỗi = %+v, cần %d %s field=%q", what, e, status, code, field)
+	if e.Code != code || e.Field != field || e.Message == "" {
+		t.Errorf("%s: lỗi = %+v, cần %s field=%q", what, e, code, field)
 	}
 	return e.Message
 }
 
 func wantConflict(t *testing.T, what string, err error, code, field string) string {
 	t.Helper()
-	return wantError(t, what, err, http.StatusConflict, code, field)
+	return wantError(t, what, err, code, field)
 }
 
 func wantInvalid(t *testing.T, what string, err error, field string) {
 	t.Helper()
-	wantError(t, what, err, http.StatusBadRequest, apierr.CodeInvalidRequest, field)
+	wantError(t, what, err, apierr.CodeInvalidRequest, field)
 }
 
 func equal(t *testing.T, what string, got, want any) {
@@ -658,7 +657,7 @@ func TestPayWithCash(t *testing.T) {
 		wantInvalid(t, name+" khi tạo đơn", err, "payment.tendered")
 	}
 	_, err := f.Pay(f.ctx, uuid.New(), uuid.New(), *cash(1))
-	wantError(t, "đơn không có", err, http.StatusNotFound, apierr.CodeNotFound, "")
+	wantError(t, "đơn không có", err, apierr.CodeNotFound, "")
 
 	paid := must[Order](t)(f.Pay(f.manager, uuid.New(), o.ID, *cash(50000)))
 	if p := paid.Payment; paid.Status != StatusPaid || paid.PaymentStatus != Paid || p == nil || p.Method != MethodCash || p.Demo ||
@@ -738,7 +737,7 @@ func TestCancelOrder(t *testing.T) {
 	_, err = f.Pay(f.ctx, uuid.New(), o.ID, *cash(45000))
 	wantConflict(t, "thu đơn đã hủy", err, apierr.CodeInvalidState, "")
 	_, err = f.Cancel(f.ctx, uuid.New(), uuid.New(), "x")
-	wantError(t, "đơn không có", err, http.StatusNotFound, apierr.CodeNotFound, "")
+	wantError(t, "đơn không có", err, apierr.CodeNotFound, "")
 
 	var n int
 	f.scan(t, &n, `SELECT count(*) FROM audit_logs WHERE action = 'order.cancel' AND entity_type = 'order' AND entity_id = $1
@@ -989,5 +988,5 @@ func TestListOrders(t *testing.T) {
 	_, err := f.List(f.ctx, Filter{From: day(27), To: day(26)})
 	wantInvalid(t, "khoảng ngày ngược", err, "from")
 	_, err = f.Get(f.ctx, uuid.New())
-	wantError(t, "đơn không có", err, http.StatusNotFound, apierr.CodeNotFound, "")
+	wantError(t, "đơn không có", err, apierr.CodeNotFound, "")
 }

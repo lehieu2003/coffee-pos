@@ -3,7 +3,6 @@ package idempotency
 import (
 	"context"
 	"errors"
-	"net/http"
 	"reflect"
 	"sync"
 	"testing"
@@ -69,7 +68,7 @@ func count(t *testing.T, pool *pgxpool.Pool, table string) int {
 func wantConflict(t *testing.T, what string, err error) {
 	t.Helper()
 	var e apierr.Error
-	if !errors.As(err, &e) || e.Code != apierr.CodeIdempotencyConflict || e.Status != http.StatusConflict {
+	if !errors.As(err, &e) || e.Code != apierr.CodeIdempotencyConflict {
 		t.Errorf("%s: lỗi = %v, cần idempotency_conflict", what, err)
 	}
 }

@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"time"
 
 	"github.com/google/uuid"
@@ -24,7 +23,7 @@ import (
 const retention = 7 * 24 * time.Hour
 
 var errConflict = apierr.Error{
-	Status: http.StatusConflict, Code: apierr.CodeIdempotencyConflict,
+	Code:    apierr.CodeIdempotencyConflict,
 	Message: "Yêu cầu này đã được gửi trước đó với nội dung khác",
 }
 

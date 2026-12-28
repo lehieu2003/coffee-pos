@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -56,14 +55,14 @@ type LoginResult struct {
 	Principal Principal
 }
 
-func invalidCredentials(message, field string, status int) error {
-	return apierr.Error{Status: status, Code: apierr.CodeInvalidCredentials, Message: message, Field: field}
+func invalidCredentials(message, field string) error {
+	return apierr.Error{Code: apierr.CodeInvalidCredentials, Message: message, Field: field}
 }
 
 var (
-	errLogin = invalidCredentials("Tên đăng nhập hoặc mật khẩu không đúng", "", http.StatusUnauthorized)
-	// Không dùng 401 để app không hiểu nhầm là hết phiên.
-	errCurrentPassword = invalidCredentials("Mật khẩu hiện tại không đúng", "current_password", http.StatusBadRequest)
+	errLogin = invalidCredentials("Tên đăng nhập hoặc mật khẩu không đúng", "")
+	// httpapi dựa vào field này để không trả 401, thứ làm app hiểu nhầm là hết phiên.
+	errCurrentPassword = invalidCredentials("Mật khẩu hiện tại không đúng", "current_password")
 )
 
 // Login tạo phiên mới. Tên không tồn tại, mật khẩu sai và tài khoản bị khóa trả cùng một lỗi.
