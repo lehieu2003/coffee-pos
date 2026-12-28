@@ -1,10 +1,8 @@
 import { act } from "@testing-library/react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { FakeHost } from "@/test/host";
-import { resetCart } from ".";
-import { hoa, item, lan, open, restart } from "./fixtures";
-
-beforeEach(resetCart);
+import { hasPending, resetCart } from ".";
+import { filled, hoa, item, lan, open, restart, sale } from "./fixtures";
 
 const quantities = (cart: { lines: readonly { quantity: number }[] }) => cart.lines.map((l) => l.quantity);
 
@@ -69,6 +67,14 @@ describe("dòng hàng", () => {
     expect(cart().lines).toHaveLength(50);
   });
 
+  test("dòng không còn thì báo, không coi như đã xong", async () => {
+    const { run, cart } = await open();
+    await run((c) => c.add(item()));
+    expect(await run((c) => c.setQuantity("x", 2))).toMatchObject({ code: "line_gone" });
+    expect(await run((c) => c.replace("x", item({ note: "nóng" })))).toMatchObject({ code: "line_gone" });
+    expect(cart().lines).toMatchObject([{ quantity: 1, note: "" }]);
+  });
+
   test("input là nội dung của createOrder, không có giá hay tên", async () => {
     const { run, cart } = await open();
     await run((c) => c.add(item({ quantity: 2, note: "nóng" })));
@@ -114,21 +120,21 @@ describe("lưu trên máy", () => {
     expect((await restart(app)).cart().lines).toEqual([]);
   });
 
-  test("các lần ghi nhanh liên tiếp không ghi đè sai thứ tự", async () => {
+  test("bấm liên tiếp ở các lúc khác nhau thì các lần ghi vẫn đúng thứ tự", async () => {
     const app = await open();
-    let delay = 20;
+    const delays = [40, 20, 5, 0];
     let running = 0;
+    let most = 0;
     app.host.override["Files.Save"] = async (name: string, content: string) => {
-      expect(++running).toBe(1);
-      await new Promise((resolve) => setTimeout(resolve, (delay -= 5)));
+      most = Math.max(most, ++running);
+      await new Promise((resolve) => setTimeout(resolve, delays.shift() ?? 0));
       app.host.files.set(name, content);
       running--;
     };
-    await app.run(async (c) => {
-      for (let i = 0; i < 5; i++) c.add(item());
-      await new Promise((resolve) => setTimeout(resolve, 60));
-    });
-    expect(quantities((await restart(app)).cart())).toEqual([5]);
+    for (let i = 0; i < 4; i++) await app.run((c) => c.add(item()));
+    await app.run(() => new Promise((resolve) => setTimeout(resolve, 100)));
+    expect(most).toBe(1);
+    expect(quantities((await restart(app)).cart())).toEqual([4]);
   });
 
   test("ghi lỗi thì giỏ còn trong bộ nhớ và có trạng thái để báo; thử lại được", async () => {
@@ -157,6 +163,18 @@ describe("lưu trên máy", () => {
     expect(copies.map(([, text]) => JSON.parse(text))).toEqual([content]);
     // Đúng tên mà Files nhận.
     expect(copies[0]?.[0]).toMatch(/^[a-z0-9]([a-z0-9._-]{0,98}[a-z0-9])?$/);
+  });
+
+  test("cảnh báo file hỏng còn sau khi mở lại app, đến khi thu ngân xác nhận đã đọc", async () => {
+    const app = await filled();
+    const [name = ""] = [...app.host.files.keys()];
+    app.host.files.set(name, "hỏng");
+    const second = await restart(await restart(app));
+    expect(second.cart().damaged).toBe(true);
+    expect(app.host.files.size).toBe(2); // File mới và đúng một bản hỏng.
+    await second.run((c) => c.confirmDamaged());
+    expect(second.cart().damaged).toBe(false);
+    expect((await restart(second)).cart().damaged).toBe(false);
   });
 
   test.each([
@@ -228,5 +246,31 @@ describe("lưu chờ", () => {
     await run((c) => c.dropHeld(id));
     expect(cart().held).toEqual([]);
     expect(await run((c) => c.resume(id))).toMatchObject({ code: "held_gone" });
+  });
+});
+
+describe("hasPending", () => {
+  const server = "https://pos.example";
+
+  test("thấy khóa của mọi người trên máy, kể cả khi chưa mở giỏ", async () => {
+    const app = await filled();
+    expect(await hasPending(server)).toBe(false);
+    await app.run((c) => c.begin(sale(c)));
+    const other = await restart(app, hoa);
+    expect(await hasPending(server)).toBe(true);
+    other.unmount();
+    resetCart();
+    expect(await hasPending(server)).toBe(true);
+    expect(await hasPending("https://khac.example")).toBe(false);
+  });
+
+  test.each(["hỏng", null])("không biết chắc thì coi như còn", async (content) => {
+    const app = await filled();
+    const [name = ""] = [...app.host.files.keys()];
+    if (content) app.host.files.set(name, content);
+    else app.host.override["Files.Load"] = () => Promise.reject(new Error("lỗi đĩa"));
+    app.unmount();
+    resetCart();
+    expect(await hasPending(server)).toBe(true);
   });
 });

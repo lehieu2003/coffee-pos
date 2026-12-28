@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import type { Schemas } from "@/lib/api";
 import { useSession } from "@/lib/session";
-import type { CartItem, CartLine, HeldCart, OwnCart, Pending, SaleRequest } from "./data";
+import type { CartItem, CartLine, FoundOrder, HeldCart, OwnCart, Pending, SaleRequest } from "./data";
 import { CartEditor } from "./editor";
 import type { CartError } from "./errors";
 import { orderInput } from "./lines";
@@ -11,7 +11,10 @@ import { CartStore } from "./store";
 export interface Cart {
   /** Chỉ "ready" mới dùng được giỏ. "failed" là không đọc được file; gọi `retry`. */
   status: "loading" | "ready" | "failed";
-  /** File cũ bị hỏng: giỏ bắt đầu trống và bản hỏng được giữ lại trên máy. */
+  /**
+   * File cũ bị hỏng: giỏ bắt đầu trống và bản hỏng được giữ lại trên máy. Cảnh báo này chung cho cả máy và còn sau khi mở
+   * lại app, đến khi gọi `confirmDamaged`.
+   */
   damaged: boolean;
   /** Lần ghi gần nhất bị lỗi: thay đổi chỉ còn trong bộ nhớ. */
   unsaved: boolean;
@@ -52,8 +55,14 @@ export interface Cart {
    * Ném `CartError` khi không được gửi, như khóa quá hạn.
    */
   send(): Promise<Schemas["Order"]>;
-  /** Bỏ khóa sau khi thu ngân đã tự kiểm tra trên server. `done` là việc đó đã được ghi. Không gọi tự động. */
-  settle(done: boolean): CartError | null;
+  /**
+   * Báo điều thu ngân đã thấy khi tra cứu: đơn vừa đọc từ server, hoặc null khi đã xem mà không có. Bỏ khóa, rồi cập nhật
+   * giỏ theo trạng thái của đơn: đã trả thì trống, còn chờ thì nhớ đơn đó, đã hủy hay không có thì giỏ mở lại. Không còn
+   * khóa thì cập nhật `order`. Trả về `wrong_order` khi đơn không thể là của lần gửi này. Không gọi tự động với null.
+   */
+  settle(found: FoundOrder | null): CartError | null;
+  /** Thu ngân đã đọc cảnh báo `damaged`. */
+  confirmDamaged(): void;
   /** Đọc lại hoặc ghi lại file sau khi lỗi. */
   retry(): void;
 }
@@ -76,8 +85,8 @@ export function useCart(): Cart {
   const { server_url, staff } = useSession();
   const { store, editor, sale } = cartOf(server_url);
   const id = staff?.id ?? "";
-  useEffect(() => store.open(), [store]);
-  const { status, damaged, unsaved, file } = useSyncExternalStore(store.subscribe, store.snapshot);
+  useEffect(() => void store.open(), [store]);
+  const { status, unsaved, file } = useSyncExternalStore(store.subscribe, store.snapshot);
   const actions = useMemo(
     () => ({
       add: (item: CartItem) => editor.add(id, item),
@@ -91,7 +100,8 @@ export function useCart(): Cart {
       input: (expectedTotal: number) => orderInput(store.cart(id).lines, expectedTotal),
       begin: (request: SaleRequest) => sale.begin(id, request),
       send: () => sale.send(id),
-      settle: (done: boolean) => sale.settle(id, done),
+      settle: (found: FoundOrder | null) => sale.settle(id, found),
+      confirmDamaged: () => store.confirmDamaged(),
       retry: () => store.retry(),
     }),
     [store, editor, sale, id],
@@ -99,8 +109,21 @@ export function useCart(): Cart {
   return useMemo(() => {
     const { lines, note, order, pending } = store.cart(id);
     const locked = pending ? "pending" : order ? "order" : null;
-    return { status, damaged, unsaved, held: file.held, lines, note, order, pending, locked, ...actions };
-  }, [store, id, status, damaged, unsaved, file, actions]);
+    return { status, unsaved, damaged: file.damaged, held: file.held, lines, note, order, pending, locked, ...actions };
+  }, [store, id, status, unsaved, file, actions]);
+}
+
+/**
+ * Cho biết máy này còn việc ghi chưa rõ kết quả với máy chủ `server_url`, của bất kỳ nhân viên nào. Không đọc được file, hoặc
+ * file từng hỏng mà chưa ai xác nhận, thì cũng trả true vì không biết chắc.
+ *
+ * Hỏi trước khi đổi máy chủ: khóa nằm theo địa chỉ, nên đổi sang tên khác của cùng một máy cũng làm nó không còn thấy.
+ */
+export async function hasPending(server_url: string): Promise<boolean> {
+  const { store } = cartOf(server_url);
+  await store.open();
+  const { status, file } = store.snapshot();
+  return status !== "ready" || file.damaged || Object.values(file.carts).some((cart) => cart.pending !== null);
 }
 
 /** Chỉ dành cho test: quên mọi thứ trong bộ nhớ, như khi tắt app. */

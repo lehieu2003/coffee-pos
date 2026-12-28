@@ -4,12 +4,12 @@ import { fileName, parseFile } from "./file";
 
 export interface Snapshot {
   status: "loading" | "ready" | "failed";
-  damaged: boolean;
   unsaved: boolean;
   file: CartFile;
 }
 
-const isEmpty = (cart: OwnCart) => cart.lines.length === 0 && !cart.note && !cart.order && !cart.pending;
+const isEmpty = (cart: OwnCart) =>
+  cart.lines.length === 0 && !cart.note && !cart.order && !cart.pending && !cart.refused;
 
 /**
  * Giỏ và khóa của mọi nhân viên trên máy này với một máy chủ. Tất cả nằm trong một file, vì mỗi lần `Files.save` thay
@@ -18,8 +18,8 @@ const isEmpty = (cart: OwnCart) => cart.lines.length === 0 && !cart.note && !car
 export class CartStore {
   readonly #name: string;
   readonly #listeners = new Set<() => void>();
-  #snapshot: Snapshot = { status: "loading", damaged: false, unsaved: false, file: emptyFile };
-  #opened = false;
+  #snapshot: Snapshot = { status: "loading", unsaved: false, file: emptyFile };
+  #loading: Promise<void> | null = null;
 
   // Các lần ghi xếp hàng. Lần ghi nào cũng ghi bản mới nhất, nên lần đã được ghi kèm thì bỏ qua.
   #tail: Promise<unknown> = Promise.resolve();
@@ -37,15 +37,14 @@ export class CartStore {
 
   snapshot = (): Snapshot => this.#snapshot;
 
-  /** Đọc file ở lần gọi đầu tiên. */
-  open(): void {
-    if (this.#opened) return;
-    this.#opened = true;
-    void this.#load();
+  /** Đọc file ở lần gọi đầu tiên. Xong khi đã đọc, kể cả khi đọc lỗi. */
+  open(): Promise<void> {
+    this.#loading ??= this.#load();
+    return this.#loading;
   }
 
   retry(): void {
-    if (this.#snapshot.status === "failed") void this.#load();
+    if (this.#snapshot.status === "failed") this.#loading = this.#load();
     else if (this.#snapshot.unsaved) this.save();
   }
 
@@ -60,7 +59,7 @@ export class CartStore {
       const file = content === null ? emptyFile : parseFile(content);
       // Bản hỏng có thể chứa khóa chưa rõ kết quả, nên phải giữ được nó rồi mới ghi đè.
       if (!file) await Files.save(`${this.#name}.broken-${Date.now()}`, JSON.stringify(content));
-      this.#set({ status: "ready", file: file ?? emptyFile, damaged: !file });
+      this.#set({ status: "ready", file: file ?? { ...emptyFile, damaged: true } });
       if (!file) this.save();
     } catch {
       this.#set({ status: "failed" });
@@ -76,11 +75,18 @@ export class CartStore {
   /** Đổi trong bộ nhớ mà chưa ghi. */
   show(staff: string, cart: OwnCart, held = this.#snapshot.file.held): void {
     const { [staff]: _, ...others } = this.#snapshot.file.carts;
-    this.#set({ file: { version: 1, carts: isEmpty(cart) ? others : { ...others, [staff]: cart }, held } });
+    this.#set({ file: { ...this.#snapshot.file, carts: isEmpty(cart) ? others : { ...others, [staff]: cart }, held } });
   }
 
   putHeld(held: HeldCart[]): void {
     this.#set({ file: { ...this.#snapshot.file, held } });
+    this.save();
+  }
+
+  /** Thu ngân đã đọc cảnh báo file hỏng. */
+  confirmDamaged(): void {
+    if (this.#snapshot.status !== "ready") return;
+    this.#set({ file: { ...this.#snapshot.file, damaged: false } });
     this.save();
   }
 

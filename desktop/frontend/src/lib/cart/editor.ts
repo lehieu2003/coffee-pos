@@ -16,7 +16,7 @@ export class CartEditor {
     const cart = this.store.cart(staff);
     const lines = change(cart.lines);
     if (lines instanceof CartError) return lines;
-    this.store.put(staff, { ...cart, lines, note: lines.length > 0 ? cart.note : "" });
+    this.store.put(staff, lines.length > 0 ? { ...cart, lines } : emptyCart);
     return null;
   }
 
@@ -25,13 +25,15 @@ export class CartEditor {
   }
 
   replace(staff: string, id: string, item: CartItem): CartError | null {
-    return this.edit(staff, (lines) => (lines.some((l) => l.id === id) ? place(lines, item, id) : [...lines]));
+    return this.edit(staff, (lines) => place(lines, item, id));
   }
 
   setQuantity(staff: string, id: string, quantity: number): CartError | null {
-    return this.edit(staff, (lines) =>
-      isQuantity(quantity) ? lines.map((l) => (l.id === id ? { ...l, quantity } : l)) : new CartError("quantity"),
-    );
+    return this.edit(staff, (lines) => {
+      if (!lines.some((l) => l.id === id)) return new CartError("line_gone");
+      if (!isQuantity(quantity)) return new CartError("quantity");
+      return lines.map((l) => (l.id === id ? { ...l, quantity } : l));
+    });
   }
 
   hold(staff: string, note: string): CartError | null {

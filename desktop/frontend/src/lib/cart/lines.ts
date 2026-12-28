@@ -28,8 +28,9 @@ export function orderInput(lines: Lines, expected_total: number): Schemas["Order
   };
 }
 
-/** Đặt `item` vào dòng `id`, hoặc vào cuối khi không có dòng đó; giống một dòng khác thì gộp vào dòng ấy. */
+/** Đặt `item` vào dòng `id`, hoặc thành dòng mới ở cuối khi không nêu `id`; giống một dòng khác thì gộp vào dòng ấy. */
 export function place(lines: Lines, item: CartItem, id?: string): CartLine[] | CartError {
+  if (id !== undefined && !lines.some((l) => l.id === id)) return new CartError("line_gone");
   const cleaned = clean(item);
   const same = lines.find((l) => l.id !== id && contentOf(l) === contentOf(cleaned));
   const quantity = cleaned.quantity + (same?.quantity ?? 0);

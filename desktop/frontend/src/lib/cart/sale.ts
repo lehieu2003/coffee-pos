@@ -1,10 +1,10 @@
-import type { Schemas } from "@/lib/api";
+import { ApiError, type Schemas } from "@/lib/api";
 import { getSession, subscribeSession } from "@/lib/session";
-import type { Pending, SaleRequest } from "./data";
+import type { FoundOrder, OwnCart, Pending, SaleRequest } from "./data";
 import { CartError } from "./errors";
 import { orderInput } from "./lines";
-import { factOf, resolve, type Fact } from "./outcome";
-import { isExpired, isRefused, post } from "./request";
+import { afterError, afterOrder } from "./outcome";
+import { isExpired, post } from "./request";
 import type { CartStore } from "./store";
 
 /** Ghi khóa, gửi, và bỏ khóa của các việc ghi về đơn. */
@@ -40,16 +40,20 @@ export class CartSale {
       }
     }
 
-    const key = crypto.randomUUID();
-    this.store.show(staff, { ...cart, pending: { key, operation, order_id, body, at: new Date().toISOString() } });
-    this.#unsent = key;
+    const { refused } = cart;
+    const reused = operation === "createOrder" && refused?.body === body && !isExpired(refused) ? refused : null;
+    const pending = reused ?? { key: crypto.randomUUID(), operation, order_id, body, at: new Date().toISOString() };
+    // Khóa bị từ chối vẫn được nhớ đến khi bán xong, tra cứu xong hoặc giỏ trống; xem outcome.ts và editor.ts. Nhớ lâu hơn
+    // thì đơn của khách sau có thể nhận lại đơn của khách này.
+    this.store.show(staff, { ...cart, pending });
+    this.#unsent = reused ? null : pending.key;
     this.#recording = this.store.write().catch(() => {
       this.#recording = Promise.resolve();
       this.store.put(staff, { ...this.store.cart(staff), pending: null });
       throw new CartError("save_failed");
     });
     await this.#recording;
-    return key;
+    return pending.key;
   }
 
   send(staff: string): Promise<Schemas["Order"]> {
@@ -63,14 +67,16 @@ export class CartSale {
     return promise;
   }
 
-  settle(staff: string, done: boolean): CartError | null {
+  settle(staff: string, found: FoundOrder | null): CartError | null {
     if (this.store.snapshot().status !== "ready") return new CartError("not_ready");
     const cart = this.store.cart(staff);
-    const { pending } = cart;
-    if (!pending) return null;
-    if (this.#isSending(pending)) return new CartError("sending");
-    const fact = pending.operation === "cancelOrder" ? "cancelled" : "paid";
-    this.store.put(staff, resolve(cart, pending, done ? fact : "nothing"));
+    const { pending, order } = cart;
+    if (!pending && !order) return null;
+    if (pending && this.#isSending(pending)) return new CartError("sending");
+    const id = pending ? pending.order_id : (order?.id ?? null);
+    if (found && !(id === null ? found.total === totalOf(pending) : found.id === id))
+      return new CartError("wrong_order");
+    this.store.put(staff, afterOrder(cart, id, found));
     return null;
   }
 
@@ -96,24 +102,23 @@ export class CartSale {
     });
     try {
       const order = await post(pending, waiting.signal);
-      const paid = pending.operation !== "createOrder" || order.payment_status === "PAID";
-      this.#finish(
-        staff,
-        pending,
-        pending.operation === "cancelOrder" ? "cancelled" : paid ? "paid" : "waiting",
-        order,
-      );
+      this.#finish(staff, pending, (cart) => afterOrder(cart, pending.order_id, order));
       return order;
     } catch (err) {
-      if (isRefused(pending, err, first)) this.#finish(staff, pending, factOf(err));
+      if (err instanceof ApiError) this.#finish(staff, pending, (cart) => afterError(cart, pending, err, first));
       throw err;
     } finally {
       unsubscribe();
     }
   }
 
-  #finish(staff: string, pending: Pending, fact: Fact, order?: Schemas["Order"]): void {
+  /** Bỏ khóa theo `next`; null là giữ. Chỉ khi khóa đó còn là khóa hiện tại, vì trả lời có thể đến muộn. */
+  #finish(staff: string, pending: Pending, next: (cart: OwnCart) => OwnCart | null): void {
     const cart = this.store.cart(staff);
-    if (cart.pending?.key === pending.key) this.store.put(staff, resolve(cart, pending, fact, order));
+    const after = cart.pending?.key === pending.key ? next(cart) : null;
+    if (after) this.store.put(staff, after);
   }
 }
+
+/** Tổng mà thu ngân đã thấy khi gửi `createOrder`; server chỉ tạo đơn có đúng tổng này. */
+const totalOf = (pending: Pending | null): unknown => pending && JSON.parse(pending.body).expected_total;

@@ -38,12 +38,14 @@ const cart = object<OwnCart>({
   note: text,
   order: optional(object<NonNullable<OwnCart["order"]>>({ id: text, number: text })),
   pending: optional(pending),
+  refused: optional(pending),
 });
 
 const file = object<CartFile>({
   version: (value) => value === 1,
   carts: (value) => isObject(value) && Object.values(value).every(cart),
   held: list(object<HeldCart>({ id: text, at: time, note: text, lines: list(line) })),
+  damaged: (value) => typeof value === "boolean",
 });
 
 /** Đọc nội dung file, hoặc null khi file hỏng hay do bản app khác ghi. */

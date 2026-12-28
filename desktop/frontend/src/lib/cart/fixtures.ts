@@ -1,9 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
 import { expect } from "vitest";
 import type { Schemas } from "@/lib/api";
 import { startSession } from "@/lib/session";
 import { FakeHost, staff } from "@/test/host";
-import { resetCart, useCart, type Cart, type CartItem } from ".";
+import { at, handle } from "@/test/server";
+import { resetCart, useCart, type Cart, type CartItem, type FoundOrder, type SaleRequest } from ".";
 
 export const lan = staff("lan", ["orders.sell"]);
 export const hoa = staff("hoa", ["orders.sell"]);
@@ -24,9 +26,19 @@ export function item(patch: Partial<CartItem> = {}): CartItem {
   };
 }
 
-export const paid = (id = "o1") => ({ id, number: "042", status: "PAID", payment_status: "PAID", total: 35000 });
-export const waiting = (id = "o1") => ({ ...paid(id), status: "PENDING_PAYMENT", payment_status: "UNPAID" });
-export const cancelled = (id = "o1") => ({ ...waiting(id), status: "CANCELLED" });
+export const paid = (id = "o1"): FoundOrder => ({
+  id,
+  number: "042",
+  status: "PAID",
+  payment_status: "PAID",
+  total: 35000,
+});
+export const waiting = (id = "o1"): FoundOrder => ({
+  ...paid(id),
+  status: "PENDING_PAYMENT",
+  payment_status: "UNPAID",
+});
+export const cancelled = (id = "o1"): FoundOrder => ({ ...waiting(id), status: "CANCELLED" });
 
 export const cash: Schemas["PaymentInput"] = { method: "cash", tendered: 50000 };
 
@@ -64,3 +76,40 @@ export const failureOf = (work: Promise<unknown>): Promise<unknown> =>
     },
     (err: unknown) => err,
   );
+
+interface Seen {
+  path: string;
+  key: string | null;
+  body: string;
+}
+
+/** Ghi lại mọi yêu cầu ghi về đơn, và trả lời lần thứ n bằng `reply(n)`. */
+export function orders(reply: (n: number) => Response | Promise<Response>): Seen[] {
+  const seen: Seen[] = [];
+  handle(
+    http.post(at("/v1/orders*"), async ({ request }) => {
+      const body = await request.text();
+      seen.push({ path: new URL(request.url).pathname, key: request.headers.get("Idempotency-Key"), body });
+      return reply(seen.length);
+    }),
+  );
+  return seen;
+}
+
+export const answer = (order: object) => HttpResponse.json(order);
+export const sale = (c: Cart, tendered = 50000): SaleRequest => ({
+  operation: "createOrder",
+  body: { ...c.input(35000), payment: { ...cash, tendered } },
+});
+export const pay: SaleRequest = { operation: "payOrder", order_id: "o1", body: { method: "transfer" } };
+export const cancel: SaleRequest = { operation: "cancelOrder", order_id: "o1", body: { reason: "Quay lại sửa" } };
+export const collect = async (c: Cart, request: SaleRequest) => {
+  await c.begin(request);
+  return c.send();
+};
+
+export async function filled() {
+  const app = await open();
+  await app.run((c) => c.add(item()));
+  return app;
+}

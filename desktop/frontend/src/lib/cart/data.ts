@@ -50,14 +50,24 @@ export interface OwnCart {
   /** Đơn đã tạo từ giỏ này và đang chờ thanh toán. */
   order: { id: string; number: string } | null;
   pending: Pending | null;
+  /**
+   * `createOrder` bị từ chối ở lần gửi lại, trong khi lần gửi trước có thể còn trên đường và được ghi sau đó. Gửi lại đúng
+   * nội dung này thì phải dùng lại khóa này, để server gộp hai yêu cầu làm một.
+   */
+  refused: Pending | null;
 }
+
+/** Những gì cần biết về một đơn trên server để cập nhật giỏ. */
+export type FoundOrder = Pick<Schemas["Order"], "id" | "number" | "total" | "status" | "payment_status">;
 
 /** Nội dung file: giỏ của từng nhân viên, và các giỏ lưu chờ chung của máy. */
 export interface CartFile {
   version: 1;
   carts: Record<string, OwnCart>;
   held: HeldCart[];
+  /** File trước bị hỏng và thu ngân chưa xác nhận đã đọc cảnh báo. */
+  damaged: boolean;
 }
 
-export const emptyCart: OwnCart = { lines: [], note: "", order: null, pending: null };
-export const emptyFile: CartFile = { version: 1, carts: {}, held: [] };
+export const emptyCart: OwnCart = { lines: [], note: "", order: null, pending: null, refused: null };
+export const emptyFile: CartFile = { version: 1, carts: {}, held: [], damaged: false };
